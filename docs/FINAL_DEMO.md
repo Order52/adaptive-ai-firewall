@@ -306,3 +306,7 @@ Run on the real lab from a dedicated attacker address (10.77.10.222 on ATK01), d
 Figures: `docs/figures/fig-dashboard-enforced-arc.png` (all three active), `fig-dashboard-enforced-expired.png` (after expiry).
 
 Known quirk: the first "Block at FW01" click in the run created no policy (its idempotency key matched the AI's earlier, never-applied block proposal); repeating it applied normally. Not yet investigated.
+
+### Dark theme and phone width (checked 2026-12-07, live controller)
+
+Dark theme (`fig-dashboard-dark.png`) and a 390 px phone viewport in light and dark (`fig-dashboard-phone.png`) render with no console errors and no horizontal page scroll. On a phone the layout stacks and the nav becomes an icon strip. Limit: the topology scales down with the width, so node labels are too small to read on a phone; use a tablet or larger for the demo. The console uses no third-party libraries (ADR-015: plain HTML/CSS/JS, nothing fetched), so there is nothing to vendor or licence-check.
