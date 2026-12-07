@@ -61,6 +61,8 @@ and expire on their own.
 The dashboard opens on **Live**, a console meant to be presented without leaving it. Press **P**
 (or *Presenter view*) for large type, a dark theme and no chrome; **Esc** leaves it.
 
+![Live console during a real password-guessing attack](figures/fig-dashboard-live-attack.png)
+
 ![Live console in presenter view](figures/fig-dashboard-presenter.png)
 
 * **Topology (drawn by the dashboard, no GNS3 page):** the real nodes and zones of the lab
@@ -80,7 +82,7 @@ The dashboard opens on **Live**, a console meant to be presented without leaving
   the policy's own record) and **Learned** (champion and challenger scores for that source,
   whether its window was learned, the promotion gate result).
 * **Launching an attack:** with an **admin** token the dock above the topology has one button per
-  allow-listed scenario (SQL injection, port scan, SSH guessing, content discovery). They call
+  allow-listed scenario (SQL injection, port scan, SSH guessing, content discovery, password guessing). They call
   the same `/api/demo/start/<id>` as the Demo tab, with the same confirmation, and every ADR-046
   safety property is unchanged (disabled by default, forced-command SSH, `Purpose.DEMO` never
   evidence). A viewer token sees the run state read-only.
@@ -92,11 +94,10 @@ The dashboard opens on **Live**, a console meant to be presented without leaving
   applied (the ladder says so), so the full *watch to rate limit to block to verified to
   expired* arc on the real backends needs either an operator action from the case file
   (*Rate-limit / Deny at WAF / Block at FW01, 5 min*, validator check then confirm, operator
-  token) or `assisted`/`auto` mode with the caveat of step 2. Brute-force login is **not** a
-  demo button: `web-bruteforce-login` exists in `config/scenarios.yaml`, but no verified tool
-  command for the JSON `/login` body is recorded, and ADR-046's allow-list lives in three places
-  (`DemoConfig.scenarios`, `scripts/demo_control.sh`, `scripts/demo_attack.sh`) that must be
-  extended together once one is.
+  token) or `assisted`/`auto` mode with the caveat of step 2. Password guessing
+  (`web-bruteforce-login`) is a demo button since 2026-12-07: a curl loop of wrong passwords at
+  the JSON `/login` (answers 401), added to all three allow-list places (`DemoConfig.scenarios`,
+  `scripts/demo_control.sh`, `scripts/demo_attack.sh`).
 
 ## 1. The lab and its isolation (2 min)
 
