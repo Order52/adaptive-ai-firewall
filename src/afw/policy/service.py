@@ -532,6 +532,13 @@ class PolicyService:
                 report.transitions.append((p.policy_id, "enforced", "restored"))
 
             if p.state in (S.APPLIED_UNVERIFIED, S.UNKNOWN, S.ENFORCED):
+                if p.is_expired(now):
+                    # Expired while APPLYING, sweep deferred it to UNKNOWN rather than
+                    # EXPIRING (the apply/observe for this cycle was still in flight). Now
+                    # that this cycle's read-back is in, route it to EXPIRING instead of
+                    # treating a stale "still blocked" observation as grounds to enforce it.
+                    self._transition(p, S.EXPIRING, "reconciler", now, "expired", report)
+                    continue
                 if has is True:
                     if p.state is not S.ENFORCED:
                         self._verify_and_enforce(p, now, report)

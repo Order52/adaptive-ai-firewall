@@ -1,15 +1,18 @@
 from __future__ import annotations
 
+from datetime import timedelta
 from ipaddress import IPv4Address
 
 import pytest
 from sqlalchemy import create_engine
 
+from afw.domain.common import new_id
 from afw.domain.policy import (
     ContractTarget,
     CountryTarget,
     InvalidTransition,
     OperatingMode,
+    Policy,
     PolicyIntent,
     PolicyKind,
     PolicyOrigin,
@@ -291,6 +294,39 @@ def test_country_policy_rejections(svc, target, needle):
     assert p.state is S.REJECTED
     assert needle in p.history[-1].note
     assert not backend.state.blocked_sources
+
+
+def test_expired_applying_policy_is_not_resurrected_as_enforced(svc, clock):
+    # Regression: a policy that expired while still APPLYING (the apply/observe for that
+    # cycle hadn't resolved) is deferred by the sweep to UNKNOWN, not EXPIRING directly,
+    # "resolved next cycle, then expired". If the backend's read-back is stale (still
+    # reports the source blocked from an earlier cycle), _advance must not treat that as
+    # grounds to verify-and-enforce an already-expired policy.
+    service, backend, _ = svc
+    now = clock()
+    p = Policy(
+        policy_id=new_id("pol"),
+        idempotency_key="test-expired-applying",
+        intent=intent(duration=30),
+        state=PolicyState.APPLYING,
+        mode_at_creation=OperatingMode.AUTO,
+        created_at=now - timedelta(seconds=40),
+        updated_at=now - timedelta(seconds=40),
+        effective_at=now - timedelta(seconds=40),
+        expires_at=now - timedelta(seconds=10),  # already expired
+    )
+    service.repo.save(p)
+    # Stale read-back: the backend still reports this source blocked from an earlier
+    # cycle. `fail_next` makes this cycle's apply fail without updating backend.state,
+    # so observe() returns the stale (still-blocked) snapshot.
+    backend.state = backend.state.model_copy(
+        update={"blocked_sources": frozenset({IPv4Address(ATTACKER)})}
+    )
+    backend.fail_next = 1
+    service.reconcile()
+    after = service.repo.get(p.policy_id)
+    assert after.state is not S.ENFORCED
+    assert after.state in (S.EXPIRING, S.EXPIRED)
 
 
 def test_unapplied_proposals_do_not_affect_traffic_but_enforced_ones_do(svc):
