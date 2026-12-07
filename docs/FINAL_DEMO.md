@@ -56,6 +56,48 @@ control demo in step 6. The token decides what the page lets you do; the server 
 you request yourself, from the dashboard or MCP, are applied and verified even in monitor mode,
 and expire on their own.
 
+## Presenting from the dashboard alone (added 2026-12-07)
+
+The dashboard opens on **Live**, a console meant to be presented without leaving it. Press **P**
+(or *Presenter view*) for large type, a dark theme and no chrome; **Esc** leaves it.
+
+![Live console in presenter view](figures/fig-dashboard-presenter.png)
+
+* **Topology (drawn by the dashboard, no GNS3 page):** the real nodes and zones of the lab
+  (ATK01, USR01, FW01, WAF01, APP01, DB01, CTRL01, DESK01; the six zone switches are the small
+  dots). Every cross-zone path meets at FW01, so every zone hangs off it. Each moving dot is a
+  request the controller **observed** (a WAF-blocked request stops at WAF01 and flashes red; one
+  that reached the app continues to APP01; an IDS-only probe stops at FW01). At most 14 dots per
+  1.5 s are drawn and the badge says "showing N of M" when it samples. The attacker node pulses
+  faster as its source's risk rises. The badges under FW01 and WAF01 are read back from the
+  devices (`/api/health`), not inferred.
+* **Case file (right):** the selected source (the highest-risk live one, or click a source chip;
+  **F** returns to following the top source). Risk meter with the configured watch, rate-limit
+  and block thresholds, then four sections (keys **1**-**4**): **Response** (watch, rate limit,
+  block, verified on the backend, expired: each rung is a recorded policy transition, "proposed,
+  never applied" in monitor mode), **Why** (evidence points and the occlusion feature drivers per
+  detector), **Evidence** (independent versus discounted categories; the validator's verdict from
+  the policy's own record) and **Learned** (champion and challenger scores for that source,
+  whether its window was learned, the promotion gate result).
+* **Launching an attack:** with an **admin** token the dock above the topology has one button per
+  allow-listed scenario (SQL injection, port scan, SSH guessing, content discovery). They call
+  the same `/api/demo/start/<id>` as the Demo tab, with the same confirmation, and every ADR-046
+  safety property is unchanged (disabled by default, forced-command SSH, `Purpose.DEMO` never
+  evidence). A viewer token sees the run state read-only.
+* **Replay last attack (R):** re-plays the controller's own **recorded** history of the richest
+  recent attack source (its requests, assessments and policies, with dead air skipped). It is
+  labelled REPLAY on the stage and in the case file. Use it if the lab is down or an attack is
+  not running; do not present it as live.
+* **Honest limits:** in `monitor` mode the AI's own rate-limit and block decisions are never
+  applied (the ladder says so), so the full *watch to rate limit to block to verified to
+  expired* arc on the real backends needs either an operator action from the case file
+  (*Rate-limit / Deny at WAF / Block at FW01, 5 min*, validator check then confirm, operator
+  token) or `assisted`/`auto` mode with the caveat of step 2. Brute-force login is **not** a
+  demo button: `web-bruteforce-login` exists in `config/scenarios.yaml`, but no verified tool
+  command for the JSON `/login` body is recorded, and ADR-046's allow-list lives in three places
+  (`DemoConfig.scenarios`, `scripts/demo_control.sh`, `scripts/demo_attack.sh`) that must be
+  extended together once one is.
+
 ## 1. The lab and its isolation (2 min)
 
 * `uv run afw lab status` and the dashboard's topology/resources: 8 VMs, 6 zone

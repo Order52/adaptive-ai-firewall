@@ -3,15 +3,20 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>AFW Control Plane</title>
+<title>AFW Console</title>
+<link rel="icon" href="data:,">
 <link rel="stylesheet" href="/static/app.css">
 </head>
 <body>
 <header class="top">
-  <div class="brand">AI-Adaptive-Firewall <span class="muted">control plane</span></div>
+  <div class="brand"><span class="mark" aria-hidden="true"></span>AI-Adaptive-Firewall <span class="muted">operator console</span></div>
   <div class="chips" id="chips"></div>
-  <button id="mcp-btn" class="ghost" type="button">Connect AI agent</button>
-  <button id="token-btn" class="ghost" type="button">API token</button>
+  <div class="push-right">
+    <button id="presenter-btn" class="ghost" type="button" aria-pressed="false" title="Presenter view (P)">Presenter view</button>
+    <button id="theme-btn" class="ghost" type="button" title="Switch light/dark theme">Theme</button>
+    <button id="mcp-btn" class="ghost" type="button">Connect AI agent</button>
+    <button id="token-btn" class="ghost" type="button">API token</button>
+  </div>
 </header>
 <form id="token-form" class="tokenbar" hidden>
   <label for="token-input">API token (viewer role is enough to watch)</label>
@@ -22,6 +27,21 @@
 
 <main>
   <section class="status" id="status" aria-live="polite"><div class="status-main"><span class="status-dot"></span><div><div class="status-title">Connecting…</div><div class="status-sub"></div></div></div><ul class="status-reasons" id="status-reasons"></ul></section>
+  <div class="tab" data-tab="live" hidden>
+  <div class="dock" id="dock" aria-label="Attack launcher and data source"></div>
+  <div class="livegrid">
+    <div class="live-left">
+      <div class="stage">
+        <div class="stage-badge" id="stage-badge"></div>
+        <svg id="topo" viewBox="0 0 1080 680" role="img" aria-labelledby="topo-title"><title id="topo-title">Live network topology</title></svg>
+        <div class="legend" id="legend"></div>
+      </div>
+      <div class="feed" aria-label="What just happened"><h3>What just happened</h3><ol id="feed"><li><time></time><span class="empty">Waiting for data…</span></li></ol></div>
+    </div>
+    <div class="live-right"><div class="case" id="case"><div class="empty">Waiting for the controller…</div></div></div>
+  </div>
+  <div class="sr-only" id="announce" aria-live="polite"></div>
+  </div>
   <div class="tab" data-tab="overview" hidden>
   <section class="tiles" id="tiles" aria-label="Key figures"></section>
 
@@ -176,5 +196,6 @@
 </main>
 <div id="tooltip" role="tooltip" hidden></div>
 <script src="/static/app.js"></script>
+<script src="/static/live.js"></script>
 </body>
 </html>

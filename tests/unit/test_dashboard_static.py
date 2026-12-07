@@ -1,0 +1,57 @@
+"""Static dashboard guards (ADR-015): offline, CSP-compatible, and no unescaped attacker strings."""
+
+from __future__ import annotations
+
+import re
+from pathlib import Path
+
+STATIC = Path(__file__).resolve().parents[2] / "src" / "afw" / "dashboard" / "static"
+
+
+def _read(name: str) -> str:
+    return (STATIC / name).read_text(encoding="utf-8")
+
+
+def test_shell_loads_only_local_assets_and_no_inline_script():
+    html = _read("index.html")
+    # script-src 'self': no inline scripts, no handlers, nothing fetched from another origin
+    assert re.search(r"<script(?![^>]*\bsrc=)[^>]*>", html) is None
+    assert re.search(r"\son[a-z]+\s*=", html) is None
+    assert not re.findall(r"""(?:src|href)=["']https?://""", html)
+    for asset in re.findall(r'src="/static/([^"]+)"', html):
+        assert (STATIC / asset).exists(), asset
+    assert 'data-tab="live"' in html and "live.js" in html
+
+
+def test_live_console_uses_only_documented_endpoints():
+    js = _read("live.js")
+    called = set(re.findall(r'api\(\s*[`"](/api/[a-z/_]+)', js))
+    assert called <= {
+        "/api/overview",
+        "/api/policies",
+        "/api/events",
+        "/api/assessments",
+        "/api/health",
+        "/api/learning/shadow",
+        "/api/learning/challenger",
+        "/api/config",
+        "/api/demo/status",
+        "/api/demo/config",
+        "/api/policies/simulate",
+        "/api/policies/",  # last: /{id}/explain
+    }, called
+    # the console never starts anything itself: launching goes through app.js's confirm dialog
+    assert "demoStart(" in js and "/api/demo/start" not in js
+
+
+def test_demo_scenarios_offered_match_the_three_place_allow_list():
+    """The dashboard labels only scenarios the host scripts and DemoConfig all accept."""
+    from afw.config import DemoConfig
+
+    allowed = set(DemoConfig().scenarios)
+    for script in ("demo_control.sh", "demo_attack.sh"):
+        text = (STATIC.parents[3] / "scripts" / script).read_text(encoding="utf-8")
+        for s in allowed:
+            assert s in text, (script, s)
+    labelled = set(re.findall(r'"((?:web|net)-[a-z-]+)":', _read("live.js")))
+    assert labelled <= allowed, labelled - allowed

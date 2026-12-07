@@ -122,7 +122,7 @@ async function renderBaseline() {
     svg += `<rect x="${X(b.q05)}" y="${y + 4}" width="${Math.max(2, X(b.q99) - X(b.q05))}" height="10" rx="4" fill="var(--band)"/>`;
     svg += `<line x1="${X(b.median)}" x2="${X(b.median)}" y1="${y + 1}" y2="${y + 17}" stroke="var(--text-secondary)" stroke-width="2"/>`;
     svg += `<circle cx="${X(v)}" cy="${y + 9}" r="5" fill="${out ? "var(--critical)" : "var(--series-1)"}" stroke="var(--surface-1)" stroke-width="2"/>`;
-    svg += `<text x="${W - R + 8}" y="${y + 13}" style="fill:var(--text-primary)">${fmt(v)}${out ? " ⚠" : ""}</text>`;
+    svg += `<text x="${W - R + 8}" y="${y + 13}" style="fill:var(--text-primary)">${fmt(v)}${out ? " (outside)" : ""}</text>`;
     svg += `<rect class="hit" data-i="${i}" x="0" y="${y}" width="${W}" height="${rowH}" fill="transparent"/>`;
     rows.push(`<b>${esc(f)}</b> (${esc(b.unit)})<br>current: ${fmt(v, 3)}<br>median ${fmt(b.median, 3)} · q05 ${fmt(b.q05, 3)} · q99 ${fmt(b.q99, 3)}<br>${esc(b.description)}${out ? "<br><b>outside benign q01–q99</b>" : ""}`);
   });
@@ -160,7 +160,7 @@ function renderSources(o) {
   if (!o.live_sources.length) { tb.innerHTML = `<tr><td colspan="5" class="empty">No active sources in the last 2 minutes.</td></tr>`; return; }
   tb.innerHTML = o.live_sources.map((s) => {
     const [c, l] = BAND[s.band] || BAND.none;
-    const dets = s.detections.map((d) => `${esc(d.detector.replace("_", " "))}: ${fmt(d.score, 3)} / ${fmt(d.threshold, 3)}${d.anomalous ? " ⚠" : ""}`).join("<br>") || "–";
+    const dets = s.detections.map((d) => `${esc(d.detector.replace("_", " "))}: ${fmt(d.score, 3)} / ${fmt(d.threshold, 3)}${d.anomalous ? " (above threshold)" : ""}`).join("<br>") || "–";
     return `<tr data-ip="${esc(s.source_ip)}" class="${s.source_ip === selected ? "sel" : ""}"><td class="mono">${esc(s.source_ip)}</td><td>${badge(c, `${fmt(s.risk, 1)} ${l}`)}</td><td>${esc(s.categories.join(", ") || "–")}</td><td class="num">${s.requests}</td><td class="mono">${dets}</td></tr>`;
   }).join("");
   tb.querySelectorAll("tr[data-ip]").forEach((tr) => tr.addEventListener("click", () => { selected = tr.dataset.ip; renderSources(o); renderBaseline(); }));
@@ -212,7 +212,7 @@ async function renderAdaptation() {
   try { a = await api("/api/adaptation"); } catch (_) { return; }
   const mon = a.monitor;
   const reports = a.drift_reports.slice(0, 5).map((d) => `<div class="ev"><b>${tShort(d.detected_at)}</b> · ${esc(d.signals.join(", "))} · <b>${esc(d.assessment)}</b> (${d.distinct_sources} sources)<br><span class="mono">${esc(JSON.stringify(d.details))}</span></div>`).join("");
-  const evals = a.evaluations.slice(0, 3).map((e) => `<div class="ev"><b>Candidate profile v${e.candidate_profile_version}</b> — ${badge(e.passed ? "var(--neutral)" : "var(--critical)", e.passed ? "validation-FPR gate passed" : "gate failed")}<br>${e.checks.map((c) => `<span class="check">${c.passed ? "✔" : "✘"} ${esc(c.name)} ${c.value !== null ? `= ${fmt(c.value, 4)}` : ""}${c.limit !== null ? ` (limit ${fmt(c.limit, 4)})` : ""}</span>`).join("<br>")}</div>`).join("");
+  const evals = a.evaluations.slice(0, 3).map((e) => `<div class="ev"><b>Candidate profile v${e.candidate_profile_version}</b> — ${badge(e.passed ? "var(--neutral)" : "var(--critical)", e.passed ? "validation-FPR gate passed" : "gate failed")}<br>${e.checks.map((c) => `<span class="check">${c.passed ? "pass" : "FAIL"} ${esc(c.name)} ${c.value !== null ? `= ${fmt(c.value, 4)}` : ""}${c.limit !== null ? ` (limit ${fmt(c.limit, 4)})` : ""}</span>`).join("<br>")}</div>`).join("");
   const caveat = `<div class="sub" style="margin-top:6px">“Passed” here is the bootstrap validation-FPR gate only — <b>not</b> a generalization or sensitivity qualification. On unseen users and the predeclared selection gates (P6/P7/A3, <code>RESULTS.md</code>) no candidate has qualified; none is promoted.</div>`;
   $("#adaptation").innerHTML = `${mon ? `<dl class="kv"><dt>shadow windows accepted</dt><dd>${mon.accepted_windows}</dd><dt>rejected (reputation gate)</dt><dd class="mono">${esc(JSON.stringify(mon.rejected))}</dd><dt>new routes (sources)</dt><dd class="mono">${esc(JSON.stringify(mon.new_routes))}</dd><dt>new app versions</dt><dd class="mono">${esc(JSON.stringify(mon.new_versions))}</dd><dt>shadow anomaly rate</dt><dd>${fmt(mon.shadow_anomaly_rate, 3)}</dd></dl>` : `<div class="empty">No trusted profile loaded.</div>`}
     <h3>Drift reports</h3>${reports || `<div class="empty">None.</div>`}<h3>Candidate evaluations</h3>${evals ? evals + caveat : `<div class="empty">None.</div>`}`;
@@ -249,7 +249,7 @@ function renderTelemetry(o) {
 }
 
 const kvList = (o) => `<dl class="kv">${Object.entries(o).map(([k, v]) => `<dt>${esc(k)}</dt><dd class="mono">${esc(typeof v === "object" && v !== null ? JSON.stringify(v) : v ?? "–")}</dd>`).join("")}</dl>`;
-const checks = (cs) => cs.map((c) => `<span class="check">${c.passed ? "✔" : "✘"} ${esc(c.name)}${c.value !== null && c.value !== undefined ? ` = ${fmt(c.value, 4)}` : ""}${c.limit !== null && c.limit !== undefined ? ` (limit ${fmt(c.limit, 4)})` : ""}${c.detail ? ` — ${esc(c.detail)}` : ""}</span>`).join("<br>");
+const checks = (cs) => cs.map((c) => `<span class="check">${c.passed ? "pass" : "FAIL"} ${esc(c.name)}${c.value !== null && c.value !== undefined ? ` = ${fmt(c.value, 4)}` : ""}${c.limit !== null && c.limit !== undefined ? ` (limit ${fmt(c.limit, 4)})` : ""}${c.detail ? ` — ${esc(c.detail)}` : ""}</span>`).join("<br>");
 
 const nz = (o) => (o && Object.keys(o).length ? o : "none since controller start");
 
@@ -428,11 +428,12 @@ async function renderFirewall() {
   ${rows ? `<div class="table-wrap short"><table><thead><tr><th>Time</th><th>Kind</th><th>Target</th><th>State</th></tr></thead><tbody>${rows}</tbody></table></div>` : `<div class="empty">No enforcement decisions yet.</div>`}`;
 }
 
-const TABS = [["overview", "Overview"], ["threats", "Threats"], ["network", "Network"], ["firewall", "Firewall & controls"], ["learning", "Learning"], ["system", "System"], ["demo", "Demo"]];
+const TABS = [["live", "Live"], ["overview", "Overview"], ["threats", "Threats"], ["network", "Network"], ["firewall", "Firewall & controls"], ["learning", "Learning"], ["system", "System"], ["demo", "Demo"]];
 function showTab(name) {
-  if (!TABS.some(([k]) => k === name)) name = "overview";
+  if (!TABS.some(([k]) => k === name)) name = "live";
   document.querySelectorAll(".tab").forEach((t) => { t.hidden = t.dataset.tab !== name; });
-  document.querySelectorAll("#nav a").forEach((l) => { const on = l.dataset.tab === name; l.classList.toggle("on", on); l.setAttribute("aria-selected", on); });
+  document.querySelectorAll("#nav a").forEach((l) => { const on = l.dataset.tab === name; l.classList.toggle("on", on); l.setAttribute("aria-selected", on); if (on) l.setAttribute("aria-current", "page"); else l.removeAttribute("aria-current"); });
+  document.dispatchEvent(new CustomEvent("afw:tab", { detail: name }));
   try { localStorage.setItem("afw_tab", name); } catch (_) { /* ignore */ }
   if (location.hash !== "#" + name) history.replaceState(null, "", "#" + name);
 }
@@ -441,7 +442,7 @@ function buildNav() {
   $("#nav").addEventListener("click", (e) => { const a = e.target.closest("a[data-tab]"); if (a) { e.preventDefault(); showTab(a.dataset.tab); } });
   let t = location.hash.slice(1);
   if (!t) { try { t = localStorage.getItem("afw_tab") || ""; } catch (_) { /* ignore */ } }
-  showTab(t || "overview");
+  showTab(t || "live");
 }
 buildNav();
 window.addEventListener("hashchange", () => showTab(location.hash.slice(1)));
@@ -655,7 +656,7 @@ async function renderStatus() {
   el.querySelector(".status-title").textContent = s.title;
   el.querySelector(".status-sub").textContent = s.sub;
   $("#status-reasons").innerHTML = s.items.map((i) => `<li>${esc(i)}</li>`).join("");
-  document.title = (s.level === "ok" ? "" : "● ") + "AFW Control Plane";
+  document.title = (s.level === "ok" ? "" : "(!) ") + "AFW Console";
 }
 
 // ------------------------------------------------------------ threats + network + config
