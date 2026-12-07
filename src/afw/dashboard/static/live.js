@@ -509,10 +509,11 @@ function renderDock() {
     <span class="spacer"></span>
     <span class="lbl">Demo attack</span>
     ${cfg && cfg.enabled && admin ? `<span class="segs">${scen.map((s) => `<button type="button" class="seg" data-demo="${esc(s)}" ${live ? "disabled" : ""}>${esc(SCEN_SHORT[s] || s)}</button>`).join("")}</span>${live ? `<button type="button" class="danger" data-demo-abort>Abort</button>` : ""}`
-      : `<span class="muted">${cfg && !cfg.enabled ? "disabled in this lab's config" : admin ? "loading" : "launching needs an admin token"}</span>`}
+      : `${cfg && !cfg.enabled ? `<span class="muted">disabled in this lab's config</span>` : admin ? `<span class="muted">loading</span>` : `<span class="warn-text">Your token is "${esc(ROLE)}": launching needs an admin token.</span> <button type="button" class="primary" data-need-token>Enter admin token</button>`}`}
     <span class="runstate">${dm ? `${esc(st)}${dm.scenario ? ` · ${esc(SCEN_SHORT[dm.scenario] || dm.scenario)}` : ""}` : ""}</span>`;
   if (html === dockKey) return;
   dockKey = html; const d = $("#dock"); d.innerHTML = html;
+  const nt = $("[data-need-token]", d); if (nt) nt.addEventListener("click", () => { const f = $("#token-form"); f.hidden = false; $("#token-input").focus(); });
   const pb = $("[data-pause]", d); if (pb) pb.addEventListener("click", togglePause);
   const hb = $("[data-help]", d); if (hb) hb.addEventListener("click", openHelp);
   $$("[data-src]", d).forEach((b) => b.addEventListener("click", () => (b.dataset.src === "replay" ? startReplay() : stopReplay())));
