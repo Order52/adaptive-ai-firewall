@@ -31,6 +31,9 @@ applications:
       - {route: /reviews, methods: [POST], content_types: [application/json], max_body_bytes: 2048}
 
 safety:
+  # ADR-047 (owner-approved 2026-12-07): behaviour alone is observe-only; two detectors reading the
+  # same features are not independent corroboration. Offline: 0 of 14 legit sources restricted, 7 of 7 attackers contained.
+  behavior_only_rate_limit: false
   protected:
     - {network: 10.77.50.0/24, reason: management network and recovery path}
     - {network: 10.77.30.0/24, reason: WAF/DMZ infrastructure}

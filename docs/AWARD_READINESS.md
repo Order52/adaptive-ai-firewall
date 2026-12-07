@@ -12,7 +12,7 @@ Status words: **PASS**, **FAIL**, **NOT_RUN** (cannot be judged yet), **OPEN** (
 
 | Gate | What | Status | Evidence | What remains (who) |
 |---|---|---|---|---|
-| W1 | Release criteria R1 to R8, quality gates | **PASS** | `RELEASE_CRITERIA.md`; this pass: `ruff check src tests` clean, `mypy src` clean (116 files), full pytest run green (480 passed, 14 live-lab skipped) | nothing |
+| W1 | Release criteria R1 to R8, quality gates | **PASS** | `RELEASE_CRITERIA.md`; this pass: `ruff check src tests` clean, `mypy src` clean (116 files), full pytest run green (481 passed, 14 live-lab skipped) | nothing |
 | W2 | Live lab, `afw lab verify` 41/41, readiness | **PASS** on 2026-11-17 / 12-06; not re-run by this pass (it probes the live lab) | `artifacts/evidence/release-rehearsal-2026-11-17/`, `final-year-2026-12-06/` | re-run `afw lab verify` before the demo (team) |
 | A1 | Live correction of a false positive (unseen user) | **FAIL** (challenger 74.5 % vs champion 100 %, needed at most 50 %) | `final-year-2026-11-21/ad1-report.json` | Both attempts of its stop rule are spent. A re-test needs a new design written first (owner). Offline analogue with a more varied profile (E1.1): HST flag rate 0.588 vs 0.939, also **FAIL** (`award-2026-12-07/e11-a1-analogue.json`) |
 | A2 | Poisoning not worse | **PASS** | `final-year-2026-11-21/adaptation-experiment-ad2.json` | residual risk stays documented (4 or more colluding sources) |
@@ -20,7 +20,7 @@ Status words: **PASS**, **FAIL**, **NOT_RUN** (cannot be judged yet), **OPEN** (
 | A4 | Restart safe | **PASS** (1182 before and after) | `final-year-2026-11-21/README.md` | nothing |
 | D1 | Containment (brute force, SQL injection) | **PASS** (3 of 3 and 4 of 4 runs, all attackers contained) | `award-2026-12-07/baseline-v2-all-runs.json`, `final-year-2026-12-06/scorecard.json` | nothing |
 | D2 | Speed (brute force, SQL injection) | **PASS** (median 2.0 to 5.2 s, limit 180 s) | same | nothing |
-| D3 | No collateral harm | **FAIL** under the ML strategy (2 of 2 legitimate users restricted in all 7 runs; success 0.46 / 0.555). **Offline fix passes as development evidence** (E1.2, 0 of 14 restricted, success 1.0, 7 of 7 contained) | `award-2026-12-07/e12-behavior-observe-only-v2.json`, `e12-v2.scorecard.json`; ADR-047 | Owner decides ADR-047 (or keeps `statistical`, ADR-045). Fresh confirmation series of 6 runs by the team (`TEAM_RUN_CHECKLIST.md` §3). Not a pass until then |
+| D3 | No collateral harm | **FAIL** under the ML strategy (2 of 2 legitimate users restricted in all 7 runs; success 0.46 / 0.555). **Offline fix passes as development evidence** (E1.2, 0 of 14 restricted, success 1.0, 7 of 7 contained) | `award-2026-12-07/e12-behavior-observe-only-v2.json`, `e12-v2.scorecard.json`; ADR-047 | ADR-047 **accepted by the owner 2026-12-07 and set in `config/lab.yaml` (not yet deployed to CTRL01: `afw lab deploy --limit ctrl01`)**. Fresh confirmation series of 6 runs by the team (`TEAM_RUN_CHECKLIST.md` §3). Not a pass until then |
 | D4 | Value over baselines (brute force + SQL injection pooled) | **PASS** (M2 1.00, M1 1.00, M0 0.00). Caveat: M2 equals M1, the ML arm shows no measured advantage over the statistical default | `award-2026-12-07/baseline-v2-all-runs.json` | nothing; state the caveat in the viva |
 | D1 to D4 `net-portscan`, `net-ssh-guessing` | **NOT_RUN**, and for SSH structurally unpassable as the scorecard is built (ATK01 has no HTTP window; IDS-only evidence is observe-only and scores 12 to 16 against a WATCH threshold of 25) | `award-2026-12-07/net-ids-only.json`; `docs/TEAM_RUN_CHECKLIST.md` §2 | Owner: define a network-family gate or exclude these families from D1 to D4, **before** the next runs. Then 1 test + 1 validation run per family (team) |
 | D5 | New family (`web-content-discovery`) | **NOT_RUN**: 1 introduction + 1 variant recorded, protocol needs 2 variants and a validation run | `final-year-2026-12-06/README.md`; `NEW_THREAT_EXPERIMENT.md` | 1 variant + 1 validation run, then the `supervised --withhold` command (team) |
@@ -44,7 +44,7 @@ request success 0.46 (brute force) and 0.555 (SQL injection), attackers containe
 
 Conclusion: the principled fix is to stop letting two detectors that read the same features authorize a
 restriction by agreeing (ADR-047, proposed, not applied). More benign coverage helps but does not close
-the gap on its own. The shipped default is unchanged, and D3 is **not** claimed as met.
+the gap on its own. The lab config now sets it (ADR-047 accepted); the code default is unchanged, and D3 is **not** claimed as met until fresh runs confirm it.
 
 ### W2: A3 `sensitive_invariance` on `auth_fail_frac`
 
