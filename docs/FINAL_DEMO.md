@@ -173,8 +173,8 @@ at `127.0.0.1:15901` (§11.1's tunnel now forwards it).
 
 ### 8b. Offline results on public attack captures (add 3 min)
 
-Separate gate from the live lab; say so first. Details: `OFFLINE_THIRD_CAPTURE.md`,
-`ERRATUM_FORGETTING.md`, `ERRATUM_STATIC_BASELINE.md`.
+Separate gate from the live lab; say so first. Details: `engineering/OFFLINE_THIRD_CAPTURE.md`,
+`engineering/ERRATUM_FORGETTING.md`, `engineering/ERRATUM_STATIC_BASELINE.md`.
 
 * Three independent CIC-IDS2017 days, replayed offline through our own pipeline.
 * With a correctly configured Suricata (our first baseline was misconfigured and is
@@ -237,9 +237,9 @@ Separate gate from the live lab; say so first. Details: `OFFLINE_THIRD_CAPTURE.m
 
 | Question | Honest answer | Where |
 |---|---|---|
-| Does it detect attacks? | On recorded public captures yes (family-specific, modest sample); in our own lab not measured yet: needs labelled team runs | `OFFLINE_THIRD_CAPTURE.md` |
-| Why not enforce mode? | v2 restricts most new legitimate users | §3a–3b |
-| Is the AI better than static rules? | Unknown until the four-way comparison on attack runs | runbook §4.1 |
+| Does it detect attacks? | On recorded public captures yes (family-specific, modest sample); in our own lab, now measured for brute force and SQL injection (contained, under 6s) | `engineering/OFFLINE_THIRD_CAPTURE.md`, `FINAL_YEAR_PLAN.md` §5 |
+| Why not enforce mode? | v2 restricts most new legitimate users; the real attack runs confirmed the ML strategy also restricts legitimate users under attack (gate D3 fails), which is why the default is now `statistical` (ADR-045) | §3a–3b, `FINAL_YEAR_PLAN.md` §5 |
+| Is the AI better than static rules? | Yes, measured for brute force + SQL injection: both the statistical and ML arms beat static rules (which caught 0); the ML arm does not measurably beat the statistical arm on these runs | runbook §4.1, `FINAL_YEAR_PLAN.md` §5 (D4) |
 | Does it adapt? | Learns and detects drift live; no challenger has passed the gate; nothing promoted | §6b, step 7 |
 | What if a model file is corrupt? | Refused before a switch; at start-up the controller runs without ML and reports degraded | ADR-040 |
 | Can an attacker poison learning? | Bounded by taint, tenure, rate and share caps; ≥ 4 colluding sources remain a risk | M4 |

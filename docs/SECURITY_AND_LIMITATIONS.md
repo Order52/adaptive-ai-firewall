@@ -43,10 +43,19 @@ updates) are covered in `CI_CD.md`.
 
 ## Limitations (honest)
 
-- **No attack-side results.** Attack recall, scenarios A/B/E and the incremental value
-  of the AI under attack are **BLOCKED** on team-run attack scenarios. This project
-  does not generate attack traffic. The M6 harness and the evaluation machinery are
-  complete and tested; benign-side training, inference and FPR are real and measured.
+- **Attack-side results, partial.** Since 2026-11-21/2026-12-06, team-run brute-force and
+  SQL-injection attack scenarios have been measured against the predeclared gates
+  D1-D4 (`docs/FINAL_YEAR_PLAN.md` §5): both are contained, fast, and beat static rules,
+  but **both fail no-collateral-harm under the ML strategy** (legitimate users
+  restricted), which is why the controller's default strategy is now `statistical`
+  (ADR-045). Port scan, SSH guessing, content discovery and a qualifying promotion
+  still need more team runs. **This project generates no attack traffic of its own** —
+  these runs used the team's standard tools, through the M6 harness, from the lab's own
+  isolated attacker host. The one narrow, disclosed exception is the dashboard's
+  admin-only, disabled-by-default demo trigger (ADR-046), which re-runs these same
+  fixed, team-reviewed scenarios on demand for live presentation; its traffic is tagged
+  dataset purpose `demo` and is refused everywhere a result above is computed, so it can
+  never substitute for, or be mistaken as, one of these evaluation runs.
 - **High false-positive rate under a workload shift.** The v2 detectors, trained on one
   5.4-minute run of six addresses at one request cadence, flagged 13 % (robust stats) to
   72 % (Isolation Forest) of windows when the same personas ran at a slower cadence ten

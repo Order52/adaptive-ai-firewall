@@ -15,7 +15,7 @@ addresses, safety limits): `config/lab.yaml`.
 | APP01 | APP | 10.77.40.10 | Rental application v1.0.0 | 8000 (WAF01 only); rsyslog RELP-over-mTLS sender (ADR-038); heartbeat timer |
 | DB01 | DB | 10.77.60.10 | PostgreSQL 16 (container) | 5432 (APP01 only) |
 | USR01 | USERS | 10.77.20.10 (+ probe .250) | Benign clients (`traffic/benign_personas.py`), probe agent, live XFCE/Firefox desktop (GNS3 VNC console, 2048 MB/2 vCPU, added 2026-11-05) | probe 9180 (CTRL01 only); console VNC (GNS3-managed, host-local) |
-| ATK01 | ATTACK | 10.77.10.10 (+ probe .250) | Team attack host (team tooling only), probe agent | probe 9180 (CTRL01 only) |
+| ATK01 | ATTACK | 10.77.10.10 (+ probe .250) | Attack host: the team's own tooling, plus (ADR-046) the same fixed tools re-run by the dashboard's admin-only demo trigger via CTRL01→host forced-command SSH; probe agent | probe 9180 (CTRL01 only) |
 | SW-* | — | — | One switch per zone | — |
 | HOST-MGMT | MGMT | 10.77.50.254 | Host TAP `afw-mgmt0`; route 10.77.0.0/16 via FW01 | — |
 | MAINT-NAT | — | — | Maintenance uplink | — |
@@ -34,6 +34,7 @@ harness also refuses the MGMT and DB networks as attack targets.
 | `~/.config/afw/opnsense/` | OPNsense controller and provisioner keys |
 | `~/.config/afw/ssh_config`, `lab_ed25519` | SSH to lab guests |
 | `~/.config/afw/runs/` | M6 attack-run journal |
+| `~/.config/afw/demo/` | Demo-trigger SSH key + known_hosts for CTRL01→host (ADR-046); the host's own `authorized_keys` carries the matching forced-command entry |
 | CTRL01 `/var/lib/afw/` | `afw.sqlite3`, datasets, model store, `geo/` (DB-IP database and metadata) |
 | CTRL01 `/var/lib/afw/pre-m3-20261027.sqlite3` | DB backup taken before M3 |
 
@@ -50,6 +51,7 @@ harness also refuses the MGMT and DB networks as attack targets.
 | `correlation/` | Evidence items, independence rules, risk engine, IDS-only assessment |
 | `policy/` | Decision engine, validator (safety), lifecycle service, reconciler |
 | `enforcement/` | OPNsense alias backend, WAF helper backend, in-memory backend |
+| `demo/` | Dashboard-triggered live demo attack (ADR-046): forced-command SSH to the host, fixed scenario allow-list, status/start/abort lifecycle |
 | `services/` | Runtime controller loop, learning service, shadow learner, challenger lifecycle, explanations |
 | `persistence/` | SQLAlchemy schema, Alembic migrations 0001–0003, repositories |
 | `api/` | FastAPI app, token auth, roles |
@@ -75,8 +77,8 @@ Other directories:
 | Surface | Commands / endpoints |
 |---|---|
 | CLI `afw` | `serve`, `config-check`; `db upgrade`; `token issue`; `dataset list/capture`; `train bootstrap/promote/rollback/status`; `experiment replay/online-replay/evaluate/adaptation`; `challenger evaluate/status`; `scenario list/begin/mark/end/abort/watchdog/manifest`; `geoip install/lookup`; `lab build/start/stop/status/recreate/provision-fw/provision-ids/deploy/layout/verify` |
-| REST API (`/api/...`) | health, overview, resources, events, detections, assessments, sources/{ip}; policies (+ simulate, approve, reject, revoke, explain); mode, strategy, feedback; profiles (diff, candidates, promote, rollback, reject), models, adaptation, experiments, audit; learning/shadow, learning/challenger (+ evaluate, promote, rollback); geo/status, geo/lookup, geo/preview |
-| Dashboard | `https://10.77.50.10:8080/` (SSH tunnel: `ssh -N -L 18080:10.77.50.10:8080 …` → `https://localhost:18080/`) |
+| REST API (`/api/...`) | health, overview, resources, events, detections, assessments, sources/{ip}; policies (+ simulate, approve, reject, revoke, explain); mode, strategy, feedback; profiles (diff, candidates, promote, rollback, reject), models, adaptation, experiments, audit; learning/shadow, learning/challenger (+ evaluate, promote, rollback); geo/status, geo/lookup, geo/preview; demo/config, demo/status, demo/start/{scenario}, demo/abort (ADR-046, admin only) |
+| Dashboard | `https://10.77.50.10:8080/` (SSH tunnel: `ssh -N -L 18080:10.77.50.10:8080 …` → `https://localhost:18080/`); its "Demo" tab (admin only, `demo.enabled` gated) triggers a live attack scenario |
 | MCP server `afw` | Read: overview, detections, risk_assessments, model_status, profiles, adaptation_status, shadow_learning, challenger_lifecycle, active_policies, policy_history, explain_policy, experiment_results, geo_preview, geo_lookup, verify_isolation, lab_* tools. Write, validated: simulate_block, block_source, unblock, approve/reject_policy, set_mode, country_policy (simulated only), feedback, start/stop/restart_node (CTRL01 refused) |
 
 ## 5. Versions

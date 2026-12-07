@@ -35,6 +35,7 @@ audit trail, all on one screen.*
 | What it defends against, and how | [`docs/THREAT_MODEL.md`](docs/THREAT_MODEL.md) |
 | What's proven, what's limited, and what's honestly unfinished | [`docs/SECURITY_AND_LIMITATIONS.md`](docs/SECURITY_AND_LIMITATIONS.md) |
 | Full milestone-by-milestone status and acceptance gates | [`docs/PROJECT_STATUS.md`](docs/PROJECT_STATUS.md) |
+| The direct final-report answer: demonstrated, failed, still open, vs. the original vision | [`docs/FINAL_REPORT.md`](docs/FINAL_REPORT.md) |
 | How this is tested, scanned, and shipped as a container | [`docs/CI_CD.md`](docs/CI_CD.md) |
 
 ## What's real vs. simulated
@@ -219,7 +220,7 @@ The "Start here" table above covers what most readers need. Everything else:
 |---|---|
 | `docs/VALIDATION_MATRIX.md` | Every acceptance criterion → tests → evidence |
 | `docs/COMPONENT_INVENTORY.md` | Nodes, ports, source tree, entry points |
-| `docs/ARCHITECTURE_DECISIONS.md` | Architecture decision records (ADR-001…044) |
+| `docs/ARCHITECTURE_DECISIONS.md` | Architecture decision records (ADR-001…046) |
 | `docs/AI_RESEARCH.md` | Research question, contribution, detectors, leakage controls |
 | `docs/ADAPTATION_DESIGN.md` | Online learning, promotion gate, rollback, in depth |
 | `docs/EXPERIMENTS.md` / `docs/RESULTS.md` | Methodology and measured results, including negative ones |

@@ -140,11 +140,14 @@ its operation were brought to release quality; none of this changes the detectio
 
 ## 4. Outstanding gaps, in priority order
 
-1. **Team attack runs (unblocks B, E, the M3 live gate, half of G).** At least 3 runs
-   per scenario family through `afw scenario begin/mark/end` → `afw scenario manifest`
-   → `afw dataset capture` → `afw dataset validate` → `afw experiment evaluate
-   --streaming`. Procedure: `engineering/P3_TEAM_ATTACK_RUNBOOK.md`. Also confirms the
-   SV-1 fix live (pure brute force is expected to be rate limited, not blocked).
+1. **Team attack runs (unblocks B, E, the M3 live gate, half of G) — partly done.**
+   Brute force (3 runs) and SQL injection (4 runs, as of 2026-12-06) now have the ≥3
+   independent runs the scorecard needs and are scored: contained, fast, but the ML
+   strategy fails no-collateral-harm (D3) on both, which is why `statistical` is now the
+   default (ADR-045, `docs/FINAL_YEAR_PLAN.md` §5). Port scan, SSH guessing and
+   content-discovery still need at least one more run each. Procedure:
+   `engineering/P3_TEAM_ATTACK_RUNBOOK.md`. Also confirmed the SV-1 fix live (pure
+   brute force is rate limited, not blocked, as expected).
 2. **AUTH conflict: the controls are fixed; the candidate is not (A3, human decision
    next).**
    - The login-scoped controls passed every friction criterion on 5 unseen sets.
@@ -187,8 +190,11 @@ its operation were brought to release quality; none of this changes the detectio
 
 * **Ready to present as a working, carefully engineered system**, with real
   infrastructure, verified enforcement, governed adaptation and honest negative results.
-* **Not ready to claim detection effectiveness or adaptive value under attack.** That
-  needs item 1 above, which only the team can do.
+* **Partly ready to claim detection effectiveness under attack.** Brute force and SQL
+  injection are now measured live (contained, fast, but ML causes collateral harm —
+  D3 fails; the default strategy was changed because of this). Port scan, SSH guessing,
+  content discovery and a qualifying promotion still need item 1 above, which only the
+  team can do. Full detail: `FINAL_REPORT.md`.
 * The team must be able to run `FINAL_DEMO.md` and explain `ARCHITECTURE.md`,
   `ADAPTATION_DESIGN.md` and `RESULTS.md` §3 themselves (Gate G).
 
@@ -209,6 +215,7 @@ its operation were brought to release quality; none of this changes the detectio
 | 11 | Final demo | `FINAL_DEMO.md` |
 | 12 | Validation matrix | `VALIDATION_MATRIX.md` |
 | 13 | Project status | this file |
+| 20 | Final report (direct answers) | `FINAL_REPORT.md` |
 | 14 | Security review | `SECURITY_CHECKLIST.md` |
 | 15 | Service levels, capacity, drills | `SLO.md` |
 | 16 | Runbooks | `runbooks/README.md` |

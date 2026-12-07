@@ -36,7 +36,7 @@ Gate definitions are unchanged from the directive. Evidence paths are relative t
 |---|---|---|---|
 | Real telemetry from multiple sensor types | WAF access + audit, app events (mTLS), Suricata IDS (FW01); `test_telemetry*.py`, `test_provenance.py` | `m2-2026-10-27/live-provenance.txt`, `m5-2026-10-27/live-envelope.txt` | MET |
 | Demonstrated live inference | Live controller scoring real windows; IDS-only view live | `real-benign-baseline-2026-10-17.md`, `m2-2026-10-27/live-shadow-final.txt` | MET |
-| Reproducible labelled attack evaluation | M6 harness (`test_scenario_harness.py`, 14 tests); `afw dataset validate` (`test_dataset_validation.py`); `afw experiment evaluate [--streaming]` with IDS alerts replayed | Harness only; **no team attack runs exist** | BLOCKED-EXT |
+| Reproducible labelled attack evaluation | M6 harness (`test_scenario_harness.py`, 14 tests); `afw dataset validate` (`test_dataset_validation.py`); `afw experiment evaluate [--streaming]` with IDS alerts replayed | Since 2026-11-21: `web-bruteforce-login` (3 runs) and `web-sqli-probe` (4 runs, as of 2026-12-06) scored against D1-D4 (`docs/FINAL_YEAR_PLAN.md` §5, `artifacts/evidence/final-year-2026-11-21/`, `artifacts/evidence/final-year-2026-12-06/`); `net-portscan`, `net-ssh-guessing`, `web-content-discovery` still under 3 runs each | PARTIAL: 2 of 4 known families measured; the rest BLOCKED-EXT (insufficient runs) |
 | Correct false-positive and false-negative measurements | P1 predeclared protocol: FP per tumbling window (CIs over users), per user and per request (each counted once), on unseen users, a later period and workload shifts (`afw experiment benign-generalization`, `test_benign_generalization.py`); FN requires attack runs | `p1-2026-10-28/p1-eval.json`; FN: none | PARTIAL: FP measured with real denominators (v2: 13/16 unseen users restricted; v3 candidate: 0/16, but fails the sensitivity criterion); FN BLOCKED-EXT |
 
 ## Gate C: Genuine adaptation
@@ -66,8 +66,8 @@ Gate definitions are unchanged from the directive. Evidence paths are relative t
 
 | Criterion | Tests / procedure | Evidence | Status |
 |---|---|---|---|
-| Fair comparisons against static rules and non-adaptive ML | M0/M1/M2 plus streaming-ML and hybrid arms through the identical pipeline (`test_experiments.py`); predeclared four-way protocol (runbook §4.1) | `real-benign-baseline-2026-10-17.md` (benign only) | PARTIAL: benign-only (equal safety, different cost); four-way comparison BLOCKED-EXT |
-| Quantified incremental benefit where demonstrated | `afw experiment evaluate` with run-level CIs | none | BLOCKED-EXT (needs attack runs) |
+| Fair comparisons against static rules and non-adaptive ML | M0/M1/M2 plus streaming-ML and hybrid arms through the identical pipeline (`test_experiments.py`); predeclared four-way protocol (runbook §4.1) | `real-benign-baseline-2026-10-17.md` (benign only); attack-side: `artifacts/evidence/final-year-2026-12-06/` (brute force + SQLi, 8 runs pooled) | PARTIAL: benign-only comparison MET; attack-side now measured for 2 of 4 known families (below), not the remaining 2; four-way comparison on those 2 still BLOCKED-EXT |
+| Quantified incremental benefit where demonstrated | `afw experiment evaluate` with run-level CIs; `afw experiment scorecard` D4 | D4 pooled over brute force + SQLi (8 runs): M2 recall 1.0 / containment 1.0 vs M0 0.0 vs M1 (statistical) 1.0/1.0 — **PASS**, but note M2 does not exceed M1 on these runs; the measured gap is over the static baseline (M0), not over the statistical arm (`docs/FINAL_YEAR_PLAN.md` §5) | PARTIAL: PASS for brute force + SQLi pooled; `net-portscan`/`net-ssh-guessing`/content-discovery still BLOCKED-EXT (insufficient runs) |
 | Honest documentation where adaptation does not help | RESULTS §3 (champion FPR under a workload shift, corrected), M4 caveats | `RESULTS.md`, `engineering/M4_ADAPTATION_EXPERIMENTS.md` | MET |
 
 ## Gate F: Security and operations
@@ -85,7 +85,7 @@ Gate definitions are unchanged from the directive. Evidence paths are relative t
 | Criterion | Where | Status |
 |---|---|---|
 | Clear research question and contribution | `AI_RESEARCH.md` §1–2 | MET |
-| Sound methodology and unbiased evaluation | `EXPERIMENTS.md`; leakage controls in code; run-level CIs; synthetic refusal | MET for the benign/adaptation half; attack half BLOCKED-EXT |
+| Sound methodology and unbiased evaluation | `EXPERIMENTS.md`; leakage controls in code; run-level CIs; synthetic refusal | MET for the benign/adaptation half; attack half now measured for brute force + SQLi (D1-D4, `docs/FINAL_YEAR_PLAN.md` §5), remaining 2 known families + D5 still BLOCKED-EXT |
 | Reproducible results | Commands, dataset ids, timestamps and versions in each evidence file | PARTIAL: datasets live on CTRL01 `/var/lib/afw/datasets` (not in Git) |
 | Detailed limitations | `SECURITY_AND_LIMITATIONS.md`, `THREAT_MODEL.md`, per-milestone docs | MET |
 | Professional documentation | The 13 deliverables (this directory) | MET |
@@ -110,9 +110,9 @@ Gate definitions are unchanged from the directive. Evidence paths are relative t
 | Gate | Status |
 |---|---|
 | A Infrastructure | **MET** |
-| B Detection | **NOT MET**: attack evaluation BLOCKED-EXT |
+| B Detection | **PARTIAL**: brute force + SQLi measured (containment/speed PASS, **collateral-harm D3 FAILS** under ML, which is why `statistical` is now the default, ADR-045); port scan, SSH guessing, content discovery still BLOCKED-EXT (insufficient runs) |
 | C Genuine adaptation | **PARTIAL**: live learning, pivots and restart restore on CTRL01; no promotion (gate refuses: no attack recall data; sensitivity) |
 | D Enforcement | **MET** |
-| E Independent value | **NOT MET**: benign-only comparison; attack-side value BLOCKED-EXT |
+| E Independent value | **PARTIAL**: benign-only comparison MET; attack-side D4 measured and PASSES for brute force + SQLi pooled, but only over the static baseline (M2 does not exceed the statistical arm on these runs); remaining families' attack-side value still BLOCKED-EXT |
 | F Security and operations | **MET**: HTTPS API (ADR-023 revised), all telemetry mTLS, audited and constrained MCP, tested recovery |
 | G Academic defensibility | **PARTIAL**: team demonstration BLOCKED-EXT |

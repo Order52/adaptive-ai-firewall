@@ -79,6 +79,6 @@ rehearsal and mis-measured retention was wrong.
 ## 6. Corrections applied
 
 Every document that claimed "no forgetting" now points here:
-`FINAL_REPORT.md`, `ARCHITECTURE_VS_GOALS.md`, `COMPLETE_DOSSIER.md`, `RESULTS.md` §3h,
+`FINAL_REPORT.md`, `ARCHITECTURE_VS_GOALS.md`, `archive/COMPLETE_DOSSIER_2026-10-29.md`, `RESULTS.md` §3h,
 `archive/STATUS_LIMITATIONS_FIXES.md`, `engineering/GATE_STATES.md`,
 `engineering/REVISED_ASSESSMENT.md`, `engineering/OFFLINE_INDEPENDENCE.md`.

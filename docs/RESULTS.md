@@ -6,13 +6,25 @@ The evaluation chapter for the dissertation, updated 2026-10-27 with the M2–M7
 hand-tuned for presentation. The measurement index is in §10. Where a result
 could not be produced, this chapter says so plainly rather than estimating.
 
-> **Scope note.** All AI results in this chapter are **benign-only**. The adversarial
-> arm of the evaluation (attack recall, scenarios A/B/E, the incremental value of ML
-> under attack) requires labelled attack telemetry that is supplied by the project
-> team, not generated here. The replay machinery that produces those numbers is
-> complete and tested on synthetic fixtures (for correctness) and on real benign data;
-> it emits the attack metrics unchanged once attack traces exist. This is a data
-> dependency, not a missing capability.
+> **Scope note.** All AI results in this chapter (§1-§8) are **benign-only**, as they were
+> when each section was written. The adversarial arm of the evaluation (attack recall,
+> scenarios A/B/E, the incremental value of ML under attack) required labelled attack
+> telemetry supplied by the project team, not generated here at the time; the replay
+> machinery that produces those numbers was complete and tested on synthetic fixtures
+> (for correctness) and on real benign data, emitting the attack metrics unchanged once
+> attack traces existed.
+>
+> **That data dependency is now partly resolved.** Since 2026-11-21, team-supplied attack
+> runs exist and have been scored against the predeclared gates D1-D4
+> (`docs/FINAL_YEAR_PLAN.md` §5, `artifacts/evidence/final-year-2026-11-21/`,
+> `artifacts/evidence/final-year-2026-12-06/`): brute force and SQL injection are
+> measured (containment and speed PASS; **no-collateral-harm (D3) FAILS** — the ML
+> strategy restricted legitimate background users in both families, which is why the
+> controller's default strategy was changed to `statistical`, ADR-045); port scan, SSH
+> guessing and the new-family content-discovery comparison still have fewer than the 3
+> independent runs the scorecard requires. See §9 for the up-to-date summary; the
+> sections below are left as originally written, dated, rather than rewritten in
+> hindsight.
 
 ## 1. Evaluation method
 
@@ -577,8 +589,17 @@ On real lab traffic the system:
 * enforces through the real firewall and WAF with verification;
 * recovers from controller and sensor failures with bounded, measured delays (§7, §7b).
 
-The adversarial half of the evaluation (attack recall, incremental value under attack)
-is blocked on team-run attack scenarios. The harness for it (M6) is complete.
+**Update, 2026-12-07 — the adversarial half is no longer blocked, and is partly measured.**
+Team-supplied attack runs against brute force and SQL injection are both contained
+(D1/D2 PASS) but **both fail no-collateral-harm (D3)**: the ML strategy restricted
+legitimate background users in every run of both families (0.46-0.57 legitimate-request
+success, against a 0.98 requirement). The statistical arm matched the ML arm's
+containment and speed with zero measured false positives on the same runs, which is why
+`ADR-045` made it the controller's default. Port scan, SSH guessing and the new-family
+content-discovery comparison each have 2 of the 3 independent runs the scorecard
+requires, so D1-D5 for those families are `NOT_RUN`, not failed or passed. Full numbers,
+per-run evidence and the scorecard output are in `docs/FINAL_YEAR_PLAN.md` §5-6 and
+`artifacts/evidence/final-year-2026-11-21/`, `artifacts/evidence/final-year-2026-12-06/`.
 
 ## 10. Measurement index
 

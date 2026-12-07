@@ -2,7 +2,10 @@
 
 _This document defines how the AI-Adaptive-Firewall is evaluated and records what
 has actually been run. It distinguishes **synthetic correctness fixtures** (software
-tests only) from **real lab evidence** (citable). Updated 2026-10-17 (session 3)._
+tests only) from **real lab evidence** (citable). Methodology sections written
+2026-10-17 (session 3); the "what has actually been run" / "what is BLOCKED" sections
+below were updated 2026-12-07 once team attack runs existed — see
+`docs/FINAL_YEAR_PLAN.md` for the full, dated gate log._
 
 ## Evaluation arms
 
@@ -64,22 +67,36 @@ only by evaluation code, never by the detectors (leakage-controlled, ADR-010).
   tumbling windows; CIs bootstrapped over sources. Method and results:
   `engineering/M4_ADAPTATION_EXPERIMENTS.md`.
 
-### Attack runs (M6) — HARNESS READY, RUNS BY THE TEAM
+### Attack runs (M6) — RUN BY THE TEAM, PARTLY SCORED
 - Scenario registry `config/scenarios.yaml` (lab-owned targets only), ground-truth
   journal, kill switch, watchdog, manifests generated from the journal.
 - `afw experiment evaluate --datasets …` aggregates M0/M1/M2 per arm with the **run**
   as the unit (95 % bootstrap CI over runs, none below 3 runs). Synthetic datasets are
   refused. See `engineering/M6_ATTACK_EVALUATION.md`.
+- **Since 2026-11-21**, the team has run and scored `web-bruteforce-login` (3 test runs)
+  and `web-sqli-probe` (4 runs, as of 2026-12-06) against the predeclared gates D1-D4
+  (`docs/FINAL_YEAR_PLAN.md` §2, §5): containment and speed **PASS** for both, but
+  **no-collateral-harm (D3) FAILS for both** under the ML strategy (legitimate
+  background users restricted) — the reason the controller's default strategy was
+  changed to `statistical` (ADR-045). `net-portscan`, `net-ssh-guessing` and the
+  `web-content-discovery` new-family comparison (D5) each have 2 of the 3 runs the
+  scorecard requires, so they remain `NOT_RUN`. Evidence:
+  `artifacts/evidence/final-year-2026-11-21/`, `artifacts/evidence/final-year-2026-12-06/`.
 
-## What is BLOCKED (and why)
+## What is still BLOCKED, and what is now measured
 
-- **Attack/adversarial recall and scenarios A (auth abuse), B (SQLi/CRS), E (held-out
-  novelty)** require real **attack** telemetry. Generating an attack-scenario driver
-  is out of scope for this project; the team runs attacks with standard tools through
-  the M6 harness. The evaluation machinery is complete and
-  tested; it will produce citable M0/M1/M2 attack metrics the moment those traces exist.
-- **Multi-repetition variance (≥5 runs/scenario/mode)** and **ablations** depend on the
-  same attack data for the adversarial arms; benign-side repetitions are feasible now.
+- **Resolved for two families:** brute force and SQL injection now have real,
+  team-supplied attack telemetry, scored above. The evaluation machinery referenced
+  below was already complete and tested; it now has produced the citable M0/M1/M2
+  attack metrics it was built for.
+- **Still open:** port scan, SSH guessing and content-discovery recall (fewer than 3
+  runs each); the held-out novelty comparison D5; multi-repetition variance
+  (≥5 runs/scenario/mode) and ablations on the attack arms, which need more runs than
+  exist yet. Generating an attack-scenario driver to close this gap faster remains out
+  of scope for this project (the team runs attacks with standard tools through the M6
+  harness); the one narrow, disclosed exception is the dashboard's own admin-only demo
+  trigger (ADR-046), whose traffic is tagged dataset purpose `demo` and is refused by
+  this same evaluation machinery, so it can never be mistaken for one of the runs above.
 
 ## How to reproduce (once attack traces exist)
 
