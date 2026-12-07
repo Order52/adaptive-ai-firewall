@@ -22,7 +22,7 @@ Status words: **PASS**, **FAIL**, **NOT_RUN** (cannot be judged yet), **OPEN** (
 | D2 | Speed (brute force, SQL injection) | **PASS** (median 2.0 to 5.2 s, limit 180 s) | same | nothing |
 | D3 | No collateral harm | **FAIL** under the ML strategy (2 of 2 legitimate users restricted in all 7 runs; success 0.46 / 0.555). **Offline fix passes as development evidence** (E1.2, 0 of 14 restricted, success 1.0, 7 of 7 contained) | `award-2026-12-07/e12-behavior-observe-only-v2.json`, `e12-v2.scorecard.json`; ADR-047 | ADR-047 **accepted by the owner 2026-12-07 and set in `config/lab.yaml` and deployed to CTRL01 on 2026-12-07 (config file only)**. Fresh confirmation series of 6 runs by the team (`TEAM_RUN_CHECKLIST.md` §3). Not a pass until then |
 | D4 | Value over baselines (brute force + SQL injection pooled) | **PASS** (M2 1.00, M1 1.00, M0 0.00). Caveat: M2 equals M1, the ML arm shows no measured advantage over the statistical default | `award-2026-12-07/baseline-v2-all-runs.json` | nothing; state the caveat in the viva |
-| D1 to D4 `net-portscan`, `net-ssh-guessing` | **NOT_RUN**, and for SSH structurally unpassable as the scorecard is built (ATK01 has no HTTP window; IDS-only evidence is observe-only and scores 12 to 16 against a WATCH threshold of 25) | `award-2026-12-07/net-ids-only.json`; `docs/TEAM_RUN_CHECKLIST.md` §2 | Owner: define a network-family gate or exclude these families from D1 to D4, **before** the next runs. Then 1 test + 1 validation run per family (team) |
+| D1 to D4 `net-portscan`, `net-ssh-guessing` | **NOT_RUN**, and for SSH structurally unpassable as the scorecard is built (ATK01 has no HTTP window; IDS-only evidence is observe-only and scores 12 to 16 against a WATCH threshold of 25) | `award-2026-12-07/net-ids-only.json`; `docs/TEAM_RUN_CHECKLIST.md` §2 | Network-family gate N1 to N3 **approved 2026-12-07** (`engineering/NET_FAMILY_GATE_PROPOSAL.md`); it applies to the next 3 test runs of each family; its scorecard code lands with the first run's data. Then 1 test + 1 validation run per family (team) |
 | D5 | New family (`web-content-discovery`) | **NOT_RUN**: 1 introduction + 1 variant recorded, protocol needs 2 variants and a validation run | `final-year-2026-12-06/README.md`; `NEW_THREAT_EXPERIMENT.md` | 1 variant + 1 validation run, then the `supervised --withhold` command (team) |
 | Holdouts | `low-and-slow-bruteforce`, `net-slow-scan` | **NOT_RUN** (never gated, evaluated once) | none | 3 + 2 runs, last (team) |
 | G1 | Demo run end to end by the team | **OPEN** | `FINAL_DEMO.md` | team |
@@ -90,11 +90,7 @@ arm, with the same collateral pattern; its D5 learning comparison needs the thir
 
 ## 3. Other findings that hold the project back (reported, not refactored)
 
-1. **A committed attack generator contradicts the project's own claim.** `scratch/scaled_attack.py`
-   (commit `77efc7d`) is an asyncio attacker generator ("200-vs-189 scaled test"), while
-   `FINAL_YEAR_PLAN.md`, README and ADR-032 say the project contains no attack generator. Either move it out of the repository
-   or document it as the throwaway it says it is, and never feed its output to the evaluator (it would
-   be refused as synthetic only if its manifest says so). Owner decision.
+1. **Attack generators removed (owner-approved 2026-12-07).** `scratch/scaled_attack.py` and `scratch/attack_mix.py` (commit `77efc7d`) were ad-hoc attacker generators that contradicted the claim that the project contains none (ADR-032). They are deleted from this branch; git history keeps them. `scratch/scaled_benign.py` stays.
 2. **Raw datasets exist only on CTRL01.** `artifacts/` holds results, `var/` only an empty database; the 56 datasets
    (84 MB) that every claim rests on live in `/var/lib/afw/datasets`. A disk loss would remove the
    evidence. `scripts/archive_datasets.sh` exists; run it and keep an off-host hashed copy (team).
@@ -108,7 +104,7 @@ arm, with the same collateral pattern; its D5 learning comparison needs the thir
    with no attack source as a run that did not contain it. Fix only by a predeclared amendment.
 7. **ML adds nothing measurable over statistics on the measured families** (D4: M2 = M1). Say so in the viva,
    alongside the cost figure (about 800 times the scoring latency, `RESULTS.md` §4).
-8. Decisions waiting for the owner: ADR-047 and ADR-048 (proposed), the network-family gate, `scaled_attack.py`.
+8. Owner decisions 2026-12-07: ADR-047 applied and deployed; ADR-048 accepted (gate unchanged); the network-family gate (`engineering/NET_FAMILY_GATE_PROPOSAL.md`) approved; generators removed.
 
 ## 4. What only the team can do
 

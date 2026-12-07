@@ -21,7 +21,7 @@ synthetic data (ADR-032, ADR-046), and a run that goes badly stays in the result
 Both are about the definition of the gate, so they must be written down before data exists (the same
 rule as every other predeclaration here). Neither is a result.
 
-(Ready-to-approve proposal: `engineering/NET_FAMILY_GATE_PROPOSAL.md`.)
+(Decided 2026-12-07: gate N1 to N3 in `engineering/NET_FAMILY_GATE_PROPOSAL.md` is approved; the owner decision below is settled, record the `/api/network` verdicts during every network run.)
 
 1. **`net-ssh-guessing` cannot pass D1 or D2 as the scorecard is built.** D1 counts attack sources
    that have an HTTP window; ATK01's SSH attempts are dropped by FW01 before they reach the

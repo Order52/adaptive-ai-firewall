@@ -1,8 +1,7 @@
-# Proposal: a detection gate for the network families (owner decision, not yet in force)
+# Network-family detection gate (APPROVED by the owner 2026-12-07; in force for the next 3 test runs per family)
 
 Written 2026-12-07, before any further `net-portscan` or `net-ssh-guessing` run exists. It changes no
-existing threshold and moves no result. It becomes a gate only when the owner approves it and commits that
-approval **before** the next network run.
+existing threshold and moves no result. Approved by the owner on 2026-12-07, before any further network run.
 
 ## Why the current gates cannot judge these families
 
