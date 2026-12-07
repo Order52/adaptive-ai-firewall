@@ -344,7 +344,7 @@ function learnedPanel(ip, a) {
     <dt>eligibility, top exclusions</dt><dd>${ex || "none"}</dd>
     <dt>promotion gate</dt><dd>${ev ? (ev.passed ? "passed, frozen, waiting for a human admin" : `refused${fails.length ? ` (${fails.map(esc).join(", ")})` : ""}`) : "no evaluation yet"}; no model promoted</dd></dl>`;
 }
-const SECS = [["response", "Response"], ["why", "Why"], ["evidence", "Evidence"], ["learned", "Learned"]];
+const SECS = [["response", "Response"], ["why", "Why flagged"], ["evidence", "Safety check"], ["learned", "AI learning"]];
 function renderCase() {
   const host = $("#case");
   if (L.err && !L.d.overview) { host.innerHTML = `<div class="empty">${esc(L.err)}</div>`; return; }
@@ -495,7 +495,7 @@ function renderFeed() {
 }
 
 // ------------------------------------------------------------------ dock: data source + launcher
-const SCEN_SHORT = { "web-sqli-probe": "SQL injection", "net-portscan": "Port scan", "net-ssh-guessing": "SSH guessing", "web-content-discovery": "Content discovery" };
+const SCEN_SHORT = { "web-sqli-probe": "SQL injection", "net-portscan": "Port scan", "net-ssh-guessing": "SSH guessing", "web-content-discovery": "Content discovery", "web-bruteforce-login": "Password guessing" };
 let dockKey = "";
 function renderDock() {
   const dm = L.d.demo, cfg = typeof DEMO_CFG !== "undefined" ? DEMO_CFG : null;
@@ -622,15 +622,15 @@ setVisible(location.hash.slice(1) === "live" || !location.hash.slice(1) && (() =
 
 // ------------------------------------------------------------------ theme + presenter mode
 function applyTheme(t) { document.documentElement.setAttribute("data-theme", t); }
-let userTheme = "dark"; // dark is the console default; light is an explicit, remembered choice
-try { userTheme = localStorage.getItem("afw_theme") || "dark"; } catch (_) { /* default */ }
+let userTheme = "light"; // light enterprise theme by default; dark is an explicit, remembered choice
+try { userTheme = localStorage.getItem("afw_theme") || "light"; } catch (_) { /* default */ }
 applyTheme(userTheme);
 $("#theme-btn").addEventListener("click", () => { userTheme = userTheme === "dark" ? "light" : "dark"; applyTheme(userTheme); try { localStorage.setItem("afw_theme", userTheme); } catch (_) { /* ignore */ } });
 function setPresenter(on) {
   document.documentElement.classList.toggle("presenter", on);
   $("#presenter-btn").setAttribute("aria-pressed", on);
   $("#presenter-btn").textContent = on ? "Exit presenter view" : "Presenter view";
-  if (on) { applyTheme("dark"); showTab("live"); } else applyTheme(userTheme);
+  if (on) showTab("live");
   try { if (on && !document.fullscreenElement && document.documentElement.requestFullscreen) document.documentElement.requestFullscreen().catch(() => {}); else if (!on && document.fullscreenElement) document.exitFullscreen().catch(() => {}); } catch (_) { /* optional */ }
 }
 $("#presenter-btn").addEventListener("click", () => setPresenter(!document.documentElement.classList.contains("presenter")));

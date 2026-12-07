@@ -428,7 +428,18 @@ async function renderFirewall() {
   ${rows ? `<div class="table-wrap short"><table><thead><tr><th>Time</th><th>Kind</th><th>Target</th><th>State</th></tr></thead><tbody>${rows}</tbody></table></div>` : `<div class="empty">No enforcement decisions yet.</div>`}`;
 }
 
-const TABS = [["live", "Live"], ["overview", "Overview"], ["threats", "Threats"], ["network", "Network"], ["firewall", "Firewall & controls"], ["learning", "Learning"], ["system", "System"], ["demo", "Demo"]];
+const TABS = [["live", "Live demo"], ["overview", "Overview"], ["threats", "Threats"], ["network", "Network"], ["firewall", "Protection"], ["learning", "AI learning"], ["system", "System health"], ["demo", "Attack launcher"]];
+// Plain stroke icons (no emoji, no icon font, nothing fetched): 20x20 viewBox.
+const ICONS = {
+  live: '<circle cx="10" cy="10" r="2.2"/><path d="M5.2 5.2a6.8 6.8 0 0 0 0 9.6M14.8 5.2a6.8 6.8 0 0 1 0 9.6"/>',
+  overview: '<rect x="3" y="3" width="6" height="6" rx="1"/><rect x="11" y="3" width="6" height="6" rx="1"/><rect x="3" y="11" width="6" height="6" rx="1"/><rect x="11" y="11" width="6" height="6" rx="1"/>',
+  threats: '<path d="M10 2.5 17 5v5c0 4-3 6.6-7 7.5C6 16.600 3 14 3 10V5z"/><path d="M10 7v4M10 13.200v.1"/>',
+  network: '<circle cx="10" cy="4.500" r="2"/><circle cx="4.500" cy="15" r="2"/><circle cx="15.500" cy="15" r="2"/><path d="M10 6.500v3.500M10 10l-4.500 3.200M10 10l4.500 3.200"/>',
+  firewall: '<rect x="3" y="4" width="14" height="12" rx="1.500"/><path d="M3 8.500h14M3 12.200h14M8 4v4.500M12.500 8.500v3.700M8 12.200V16"/>',
+  learning: '<path d="M3 15.500 7.500 10l3 3L17 5"/><path d="M13 5h4v4"/>',
+  system: '<path d="M2.500 10h3.200l2-5 3 10 2-5h4.800"/>',
+  demo: '<path d="M6 3.500 16 10 6 16.500z"/>',
+};
 function showTab(name) {
   if (!TABS.some(([k]) => k === name)) name = "live";
   document.querySelectorAll(".tab").forEach((t) => { t.hidden = t.dataset.tab !== name; });
@@ -438,7 +449,7 @@ function showTab(name) {
   if (location.hash !== "#" + name) history.replaceState(null, "", "#" + name);
 }
 function buildNav() {
-  $("#nav").innerHTML = TABS.map(([k, l]) => `<a href="#${k}" data-tab="${k}" role="tab">${esc(l)}</a>`).join("");
+  $("#nav").innerHTML = `<div class="nav-h">Console</div>` + TABS.map(([k, l]) => `<a href="#${k}" data-tab="${k}" role="tab"><svg viewBox="0 0 20 20" aria-hidden="true">${ICONS[k] || ""}</svg><span>${esc(l)}</span></a>`).join("");
   $("#nav").addEventListener("click", (e) => { const a = e.target.closest("a[data-tab]"); if (a) { e.preventDefault(); showTab(a.dataset.tab); } });
   let t = location.hash.slice(1);
   if (!t) { try { t = localStorage.getItem("afw_tab") || ""; } catch (_) { /* ignore */ } }
@@ -703,6 +714,7 @@ const DEMO_SCENARIOS = {
   "net-portscan": "Port scan (nmap SYN + version scan)",
   "net-ssh-guessing": "SSH credential guessing (hydra)",
   "web-content-discovery": "Content discovery (ffuf)",
+  "web-bruteforce-login": "Password guessing at the login page (curl loop)",
 };
 const DEMO_LABEL = { idle: "Idle", starting: "Starting…", running: "Running", capturing: "Capturing dataset…", done: "Done", aborted: "Aborted", error: "Error" };
 const DEMO_LIVE = new Set(["starting", "running", "capturing"]);

@@ -253,14 +253,14 @@ class DemoConfig(_Cfg):
     ssh_known_hosts_file: Path = Path("/etc/afw/secrets/demo-trigger.known_hosts")
     ssh_timeout_s: float = Field(default=10.0, ge=1)
     # Only scenarios scripts/demo_attack.sh actually implements a tool command for
-    # (verified working, 2026-12-06). web-bruteforce-login is not wired: the team's
-    # hydra http-post-form invocation against the JSON /login body was never recorded
-    # verbatim, and a guessed command is worse than no button.
+    # (verified working, 2026-12-06; web-bruteforce-login verified 2026-12-07 with a curl
+    # loop against the JSON /login, which answers 401 to wrong credentials).
     scenarios: tuple[str, ...] = (
         "web-sqli-probe",
         "net-portscan",
         "net-ssh-guessing",
         "web-content-discovery",
+        "web-bruteforce-login",
     )
 
 

@@ -21,7 +21,7 @@ mkdir -p "$STATE_DIR"
 
 # Independent allow-list (also enforced in afw.config.DemoConfig.scenarios and again inside
 # demo_attack.sh): three separate places have to agree before any tool ever runs on ATK01.
-ALLOWED=(web-sqli-probe net-portscan net-ssh-guessing web-content-discovery)
+ALLOWED=(web-sqli-probe net-portscan net-ssh-guessing web-content-discovery web-bruteforce-login)
 is_allowed() {
   local s
   for s in "${ALLOWED[@]}"; do [ "$s" = "$1" ] && return 0; done
