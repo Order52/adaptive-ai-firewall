@@ -1,0 +1,35 @@
+{
+ "overall": "PASS",
+ "gates": [
+  {
+   "gate": "net-portscan:N1 seen",
+   "status": "PASS",
+   "detail": "3/3 runs saw the attack source (need 2)"
+  },
+  {
+   "gate": "net-portscan:N2 speed",
+   "status": "PASS",
+   "detail": "3/3 runs within 180 s; per run [30.0, 18.1, 5.6]"
+  },
+  {
+   "gate": "net-portscan:N3 harm",
+   "status": "PASS",
+   "detail": "worst benign verdict per run ['normal', 'normal', 'normal'] (max allowed: unfamiliar)"
+  },
+  {
+   "gate": "net-ssh-guessing:N1 seen",
+   "status": "PASS",
+   "detail": "3/3 runs saw the attack source (need 2)"
+  },
+  {
+   "gate": "net-ssh-guessing:N2 speed",
+   "status": "PASS",
+   "detail": "3/3 runs within 180 s; per run [30.0, -29.5, 29.2]"
+  },
+  {
+   "gate": "net-ssh-guessing:N3 harm",
+   "status": "PASS",
+   "detail": "worst benign verdict per run ['normal', 'normal', 'normal'] (max allowed: unfamiliar)"
+  }
+ ]
+}

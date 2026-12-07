@@ -41,7 +41,7 @@ Correction: the team's brute-force (2026-11-07, 3 test + 1 validation) and SQL-i
 - *Live adaptation:* 6 vouched users over 100 minutes, challenger `n_learned` 607 to 1182. On an unseen
   user it flagged 74.5 % of windows against the champion's 100 % (needed at most 50 %): gate A1 fails.
 - *Restart safe* (1182 before and after) and poisoning counts equal to the M4 baseline.
-- Brute force (3) and SQL injection (4 as of 2026-12-06) have the test runs the scorecard needs; port scan, SSH guessing and content discovery have 2 each.
+- Brute force (3) and SQL injection (4 as of 2026-12-06) have the test runs the scorecard needs; port scan, SSH guessing and content discovery each now have 3 (as of 2026-12-07): port scan clears D1-D4, SSH guessing clears the approved N1-N3 shadow-detection substitute (D1/D2 stay structurally unpassable), content discovery is contained in all 3 but its D5 new-family comparison is blocked by a data floor on its fixed introduction run, not by run count. Validation runs for all three remain (`docs/TEAM_RUN_CHECKLIST.md`). ADR-047 (behaviour-only evidence observe-only) is accepted and deployed; D3 passes as development evidence on 12 of 12 attack-bearing runs, with a 6-run fresh confirmation series for brute force + SQL injection still outstanding.
 
 **Since 2026-10-29.**
 
@@ -99,7 +99,7 @@ its operation were brought to release quality; none of this changes the detectio
 | Gate | Status | Main gap |
 |---|---|---|
 | A Infrastructure | **MET** | — |
-| B Detection | **PARTIAL** | Brute force measured (contained 3/3, under 6 s) but ML restricts legitimate users (D3 fails); SQL injection 4 runs, same D3 failure; port scan, SSH guessing and content discovery have 2 runs each (`TEAM_RUN_CHECKLIST.md`) |
+| B Detection | **PARTIAL** | Brute force measured (contained 3/3, under 6 s) but the old config's ML strategy restricts legitimate users (D3 failed); ADR-047 (deployed) removes that harm, confirmed as development evidence on 12/12 attack-bearing runs, fresh 6-run series for brute force + SQL injection still outstanding; port scan now clears D1-D4, SSH guessing clears the N1-N3 substitute (D1/D2 structurally unpassable), content discovery contained but D5 blocked by a data floor (`TEAM_RUN_CHECKLIST.md`) |
 | C Genuine adaptation | **PARTIAL** | Live learning, pivots, restart restore and drift reports observed on CTRL01; **promotion gate exercised live 2026-10-29 on fresh A4 benign data -> correctly refuses** (attack_recall_regression has no data, sensitive_invariance fails); `promote()` refuses a failed evaluation (code + M3 tests). No promotion; monitor mode. `live-governance-2026-10-29/` |
 | D Enforcement | **MET** | Live 2026-10-29: protected MGMT/DB addresses refused by the validator, attack-zone block valid but needs >=2 evidence categories to auto-apply (`live-governance-2026-10-29/`) |
 | E Independent value | **NOT MET** | Benign-only comparison; value under attack BLOCKED-EXT |

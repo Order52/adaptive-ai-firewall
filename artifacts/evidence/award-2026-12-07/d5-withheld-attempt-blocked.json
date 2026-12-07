@@ -1,0 +1,44 @@
+Context impl SQLiteImpl.
+Will assume non-transactional DDL.
+{"reason": "no config/secret", "event": "opnsense_backend_disabled", "level": "warning", "timestamp": "2026-12-07T19:39:25.926445Z"}
+{"reason": "no config/secret", "event": "waf_backend_disabled", "level": "warning", "timestamp": "2026-12-07T19:39:25.926504Z"}
+╭───────────────────── Traceback (most recent call last) ──────────────────────╮
+│ /home/gns3/uot/afw-award/src/afw/cli.py:655 in experiment_supervised         │
+│                                                                              │
+│    652 │   │   vecs = replay_windows(obs, c.cfg.window, catalog)             │
+│    653 │   │   windows += labelled_windows(c.datasets.manifest(ds), vecs,    │
+│        allow_synthetic)                                                      │
+│    654 │   if withhold and intro:                                            │
+│ ❱  655 │   │   out: dict[str, object] = learn_new_family(windows, withhold,  │
+│        intro, te)                                                            │
+│    656 │   elif withhold:                                                    │
+│    657 │   │   out = withheld_family(windows, withhold, te)                  │
+│    658 │   else:                                                             │
+│                                                                              │
+│ /home/gns3/uot/afw-award/src/afw/ml/supervised.py:283 in learn_new_family    │
+│                                                                              │
+│   280 │   if not any(w.family == family for w in test):                      │
+│   281 │   │   raise ValueError(f"the variant runs contain no {family}        │
+│       windows")                                                              │
+│   282 │   frozen = KnownThreatClassifier(seed=seed).fit(base)                │
+│ ❱ 283 │   challenger = KnownThreatClassifier(seed=seed).fit([*base,          │
+│       *confirmed])                                                           │
+│   284 │   intro_before = Counter(v.family for v in frozen.predict([w.fv for  │
+│       w in confirmed]))                                                      │
+│   285 │   before, after = evaluate(frozen, test), evaluate(challenger, test) │
+│   286                                                                        │
+│                                                                              │
+│ /home/gns3/uot/afw-award/src/afw/ml/supervised.py:117 in fit                 │
+│                                                                              │
+│   114 │   │   │   raise ValueError("training needs benign windows and at     │
+│       least one attack family")                                              │
+│   115 │   │   small = {f: n for f, n in counts.items() if n <                │
+│       self.min_per_family}                                                   │
+│   116 │   │   if small:                                                      │
+│ ❱ 117 │   │   │   raise ValueError(f"too few windows per family (need        │
+│       {self.min_per_family}): {small}")                                      │
+│   118 │   │   model = RandomForestClassifier(                                │
+│   119 │   │   │   n_estimators=200,                                          │
+│   120 │   │   │   max_depth=10,                                              │
+╰──────────────────────────────────────────────────────────────────────────────╯
+ValueError: too few windows per family (need 20): {'content_discovery': 4}

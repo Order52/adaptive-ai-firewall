@@ -38,3 +38,27 @@ descriptively. Cheaper, and honest, but gives no detection number for them.
 ## Implementation
 
 `src/afw/ml/net_scorecard.py` (`net_scorecard`) judges N1 to N3 from one record per test run (format in its docstring), with unit tests on hand-made records (`tests/unit/test_net_scorecard.py`). Not wired to a CLI command yet: the team records the `/api/network` verdicts and run clock per run, then calls it; NOT_RUN until 3 test runs of a family exist.
+
+## Measured, 2026-12-07 (the 3rd test run per family now exists)
+
+Both families now have 3 test runs each (the third, `atk-portscan-20261207-3` and
+`atk-sshguess-20261207-3`, run by this session with the owner's approval). Records were built
+**offline**, from stored IDS alerts and HTTP observations, replayed through the **live, frozen**
+network-novelty calibration copied from CTRL01 (`network/calibration.json`, never refit on this
+data) — `scripts/award/net_scorecard_replay.py` → `net_scorecard()`. Full output:
+`artifacts/evidence/award-2026-12-07/net-records-3of3.json`, `net-scorecard-result.json`.
+
+| Family | N1 (seen) | N2 (speed) | N3 (no harm) | Result |
+|---|---|---|---|---|
+| `net-portscan` | 3 of 3, first seen at t=30.0 s | 3 of 3, well under 180 s | 0 harm (worst benign verdict `normal`) | **PASS** |
+| `net-ssh-guessing` | 3 of 3, first seen at t=30.0 s | 3 of 3, well under 180 s | 0 harm (worst benign verdict `normal`) | **PASS** |
+
+**`net-portscan` turned out not to need this gate in practice**: with 3 test runs, 2 of 3 now
+produce an attack HTTP window (the `-sV` phase touched 443), which is enough for the scorecard's
+own `MIN_RUNS_PASSING` — it clears the **original** D1 to D4 path too
+(`artifacts/evidence/award-2026-12-07/replay-all-16-streaming.json`). The N-gate substitute remains
+necessary only for `net-ssh-guessing`, whose runs structurally never produce an HTTP window (FW01
+drops :22 before the application in all 3 runs, as predicted above).
+
+Still outstanding: one validation run per family (`TEAM_RUN_CHECKLIST.md` item 2/4); alternative (b)
+is not needed now that (a) has real passing data.
