@@ -287,13 +287,34 @@ function ladderFor(ip) {
     : { key: "expired", title: "Expired", cls: "off", status: enforcedP.length ? `scheduled${enforcedP[0].expires_at ? " for " + tShort(enforcedP[0].expires_at) : ""}` : "restrictions always expire on their own" };
   return [...rungs, ver, expRung];
 }
-function sparkSvg(series, rules) {
+// Risk history: uPlot (vendored, MIT, see static/vendor/VENDOR.md). Numbers only; no strings are interpolated.
+function riskChartHtml(series) {
   if (series.length < 2) return `<div class="empty">Risk history appears as windows are assessed.</div>`;
-  const pts = series.slice(-48), t0 = T(pts[0].assessed_at), t1 = Math.max(T(pts[pts.length - 1].assessed_at), t0 + 1);
-  const X = (t) => ((t - t0) / (t1 - t0)) * 300, Y = (v) => 40 - (Math.min(100, v) / 100) * 38 - 1;
-  const d = pts.map((a, i) => `${i ? "L" : "M"}${X(T(a.assessed_at)).toFixed(1)},${Y(a.score).toFixed(1)}`).join("");
-  const lines = [["rate_limit", rules.rate_limit], ["block", rules.block]].filter(([, v]) => v != null).map(([, v]) => `<line x1="0" x2="300" y1="${Y(v)}" y2="${Y(v)}"/>`).join("");
-  return `<svg class="spark" viewBox="0 0 300 40" preserveAspectRatio="none" role="img" aria-label="Risk score over the last ${pts.length} windows">${lines}<path d="${d}"/></svg>`;
+  return `<div id="riskchart" class="riskchart" role="img" aria-label="Risk score over the last ${Math.min(series.length, 48)} windows"></div>`;
+}
+let riskPlot = null;
+function drawRiskChart(series, rules) {
+  const el = $("#riskchart");
+  if (riskPlot) { riskPlot.destroy(); riskPlot = null; }
+  if (!el || typeof uPlot === "undefined") return;
+  const pts = series.slice(-48);
+  const css = getComputedStyle(document.documentElement);
+  const ink = css.getPropertyValue("--text-primary").trim() || "#000";
+  const axis = css.getPropertyValue("--axis").trim() || "#999";
+  const mut = css.getPropertyValue("--muted").trim() || "#666";
+  const lines = [rules.watch, rules.rate_limit, rules.block].filter((v) => v != null);
+  riskPlot = new uPlot({
+    width: el.clientWidth || 300, height: 84, pxAlign: false,
+    legend: { show: false }, cursor: { show: false }, select: { show: false },
+    scales: { x: { time: true }, y: { range: [0, 100] } },
+    axes: [{ show: false }, { size: 28, stroke: mut, font: "10px system-ui", grid: { show: false }, ticks: { show: false }, splits: () => lines }],
+    series: [{}, { stroke: ink, width: 1.8, points: { show: false } }],
+    hooks: { draw: [(u) => {
+      const c = u.ctx; c.save(); c.strokeStyle = axis; c.setLineDash([4, 4]); c.lineWidth = 1;
+      for (const v of lines) { const y = Math.round(u.valToPos(v, "y", true)) + 0.5; c.beginPath(); c.moveTo(u.bbox.left, y); c.lineTo(u.bbox.left + u.bbox.width, y); c.stroke(); }
+      c.restore();
+    }] },
+  }, [pts.map((a) => T(a.assessed_at) / 1000), pts.map((a) => Math.min(100, a.score))], el);
 }
 function driverRows(a) {
   const dets = (a && a.detections) || [];
@@ -381,9 +402,10 @@ function renderCase() {
         <div class="case-meta">${esc(zone || "?")} zone${zone && ZONE_NODE[zone] ? ` · via ${ZONE_NODE[zone]}` : ""}${isBg ? ` · ${badge("var(--good)", "demo background traffic (benign)")}` : ""}${L.R ? " · REPLAY" : ""}${s.stale ? " · no longer live" : ""}</div></div>
       <div class="score" style="color:${bandColor(s.band)}">${fmt(s.risk, 0)}<small>${s.band === "none" ? "below watch" : esc(BAND[s.band][1]) + " risk"}</small></div></div>
     <div><div class="meter" role="img" aria-label="Risk ${fmt(s.risk, 0)} of 100"><div class="fill" style="width:${Math.min(100, s.risk)}%;background:${bandColor(s.band)}"></div>${tick(rules.watch, "watch")}${tick(rules.rate_limit, "rate limit")}${tick(rules.block, "block")}</div>
-      ${sparkSvg(as, rules)}</div>
+      ${riskChartHtml(as)}</div>
     <div class="subtabs" role="tablist" aria-label="Case file sections">${SECS.map(([k, l], i) => `<button type="button" role="tab" id="sec-${k}" aria-selected="${k === L.sec}" aria-controls="sec-panel" tabindex="${k === L.sec ? 0 : -1}" data-sec="${k}">${i + 1} ${l}</button>`).join("")}</div>
     <div id="sec-panel" role="tabpanel" aria-labelledby="sec-${L.sec}" class="sect">${body[L.sec]}</div>`;
+  drawRiskChart(as, rules);
   $$("[data-sec]", host).forEach((b) => b.addEventListener("click", () => { L.sec = b.dataset.sec; renderCase(); const nb = $(`#sec-${L.sec}`); if (nb) nb.focus(); }));
   $$("[data-restrict]", host).forEach((b) => b.addEventListener("click", () => restrict(ip, b.dataset.restrict)));
 }

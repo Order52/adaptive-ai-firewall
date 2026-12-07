@@ -241,9 +241,8 @@ form.inline input[id=blk-why] { flex: 1 1 9rem; min-width: 0; }
 .meter .fill { position: absolute; inset: 0 auto 0 0; border-radius: 2px; transition: width 0.7s cubic-bezier(.2,.7,.2,1), background-color 0.4s; }
 .meter .tick { position: absolute; top: -0.3rem; bottom: -0.3rem; width: 2px; background: var(--text-secondary); }
 .meter .tick span { position: absolute; top: 1.35rem; left: 50%; transform: translateX(-50%); font-size: 0.72rem; color: var(--muted); white-space: nowrap; }
-.spark { width: 100%; height: 3.2rem; }
-.spark path { fill: none; stroke: var(--text-primary); stroke-width: 1.6; vector-effect: non-scaling-stroke; }
-.spark line { stroke: var(--axis); stroke-dasharray: 3 3; vector-effect: non-scaling-stroke; }
+.riskchart { width: 100%; height: 84px; }
+.riskchart .u-wrap, .riskchart canvas { max-width: 100%; }
 .ladder { display: grid; gap: 0; counter-reset: rung; }
 .rung { display: grid; grid-template-columns: 1.6rem 1fr; gap: 0 var(--s-3); padding-bottom: var(--s-3); position: relative; }
 .rung::before { content: ""; position: absolute; left: 0.74rem; top: 1.4rem; bottom: -0.1rem; width: 2px; background: var(--grid); }
@@ -367,3 +366,8 @@ html.presenter .top { background: var(--nav-bg); padding: var(--s-2) var(--s-5);
 .z-box { fill: color-mix(in srgb, var(--surface-2) 80%, transparent); }
 .status { box-shadow: var(--shadow); }
 .status[hidden] { display: none; }
+
+@media (max-width: 600px) {
+  .stage { overflow-x: auto; }
+  .stage #topo { min-width: 720px; }
+}

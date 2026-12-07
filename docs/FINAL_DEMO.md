@@ -307,6 +307,16 @@ Figures: `docs/figures/fig-dashboard-enforced-arc.png` (all three active), `fig-
 
 Known quirk: the first "Block at FW01" click in the run created no policy (its idempotency key matched the AI's earlier, never-applied block proposal); repeating it applied normally. Not yet investigated.
 
+### Reuse decisions (searched 2026-12-07; registry data from npm)
+
+| Piece | Options compared | Decision |
+|---|---|---|
+| Risk-history chart | uPlot 1.6.32 (MIT, 51 KB min, last release 2025-03), Apache ECharts 6.1 (Apache-2.0, 60 MB unpacked), D3 7.9 (ISC) | **uPlot, vendored** under `static/vendor/uplot/` with pinned version, licence and sha256 in `VENDOR.md` (checked by a unit test). It is the smallest of the three and draws the threshold lines through a draw hook. Caveat: no release since March 2025, though it is feature-stable. |
+| Topology graph | Cytoscape.js 3.35 (MIT, 5.8 MB unpacked), vis-network 10.1 (Apache-2.0 or MIT, 85 MB unpacked), D3 force | **Hand-written SVG, kept.** The map is eight fixed nodes in the lab's real zones and subnets with FW01 at the centre; a force or auto layout would scramble that meaning, and the graph libraries add MBs to deliver layout we deliberately do not want. Packets, ladder states and badges are specific to this product. |
+| Packet animation | D3 transitions, Cytoscape animations | **Hand-written** (a small `requestAnimationFrame` loop honouring `prefers-reduced-motion`); a library would not know the observed-event semantics. |
+| Event list | virtual-list libraries | **Hand-written**: it shows the last 40 events as escaped text; virtualisation is not needed at that size. |
+| Design reference | Grafana, Wazuh, Security Onion, Cisco-style enterprise consoles (general conventions) | Used for layout conventions only (navy top bar, left rail, KPI strip, light default). No code taken. |
+
 ### Dark theme and phone width (checked 2026-12-07, live controller)
 
-Dark theme (`fig-dashboard-dark.png`) and a 390 px phone viewport in light and dark (`fig-dashboard-phone.png`) render with no console errors and no horizontal page scroll. On a phone the layout stacks and the nav becomes an icon strip. Limit: the topology scales down with the width, so node labels are too small to read on a phone; use a tablet or larger for the demo. The console uses no third-party libraries (ADR-015: plain HTML/CSS/JS, nothing fetched), so there is nothing to vendor or licence-check.
+Dark theme (`fig-dashboard-dark.png`, with the uPlot chart) and a 390 px phone viewport in light and dark (`fig-dashboard-phone.png`) render with no console errors and no horizontal page scroll. On a phone the layout stacks and the nav becomes an icon strip; the topology keeps a readable width (720 px) inside a sideways-scrolling frame instead of shrinking to a thumbnail. ADR-015 holds: every script and stylesheet is served by the controller itself.

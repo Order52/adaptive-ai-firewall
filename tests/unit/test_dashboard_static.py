@@ -55,3 +55,16 @@ def test_demo_scenarios_offered_match_the_three_place_allow_list():
             assert s in text, (script, s)
     labelled = set(re.findall(r'"((?:web|net)-[a-z-]+)":', _read("live.js")))
     assert labelled <= allowed, labelled - allowed
+
+
+def test_vendored_files_match_vendor_md() -> None:
+    """Every vendored file is pinned by sha256 in VENDOR.md, and ships its licence."""
+    import hashlib
+
+    vendor = STATIC / "vendor"
+    notes = (vendor / "VENDOR.md").read_text(encoding="utf-8")
+    files = [p for p in vendor.rglob("*") if p.is_file() and p.name != "VENDOR.md"]
+    assert files
+    for p in files:
+        assert hashlib.sha256(p.read_bytes()).hexdigest() in notes, p
+    assert (vendor / "uplot" / "LICENSE").read_text(encoding="utf-8").startswith("The MIT License")
