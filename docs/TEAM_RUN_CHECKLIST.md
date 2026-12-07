@@ -21,6 +21,8 @@ synthetic data (ADR-032, ADR-046), and a run that goes badly stays in the result
 Both are about the definition of the gate, so they must be written down before data exists (the same
 rule as every other predeclaration here). Neither is a result.
 
+(Ready-to-approve proposal: `engineering/NET_FAMILY_GATE_PROPOSAL.md`.)
+
 1. **`net-ssh-guessing` cannot pass D1 or D2 as the scorecard is built.** D1 counts attack sources
    that have an HTTP window; ATK01's SSH attempts are dropped by FW01 before they reach the
    application, so `attack_sources` is 0 in every such run (`labelled_sources_observed` WARN, expected).
