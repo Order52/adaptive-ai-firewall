@@ -1,0 +1,253 @@
+{
+ "checkpoint": "ckpt-4b8604f3d522",
+ "n_learned": 1672,
+ "champion_threshold": 0.8064672290072192,
+ "primary": {
+  "n_test": 1190,
+  "n_cal": 1189,
+  "options": {
+   "status_quo": {
+    "threshold": 0.896735,
+    "matched_bases": 64,
+    "per_feature_delta": {
+     "auth_fail_frac": -1.0,
+     "client_err_frac": -0.2812,
+     "distinct_usernames": -0.8438,
+     "login_rate": -1.0
+    },
+    "per_feature": {
+     "auth_fail_frac": {
+      "champion": 1.0,
+      "challenger": 0.0
+     },
+     "client_err_frac": {
+      "champion": 1.0,
+      "challenger": 0.7188
+     },
+     "distinct_usernames": {
+      "champion": 0.8438,
+      "challenger": 0.0
+     },
+     "login_rate": {
+      "champion": 1.0,
+      "challenger": 0.0
+     }
+    },
+    "crit1_worst_delta_ge_-0.05": false,
+    "challenger_fpr": 0.0034,
+    "champion_fpr": 0.9462,
+    "crit2_fpr_not_worse": true,
+    "challenger_recall": 1.0,
+    "champion_recall": 1.0,
+    "n_attack_windows": 30,
+    "crit3_recall_ok": true,
+    "crit4_fpr_le_half_champion": true,
+    "all_criteria": false
+   },
+   "option_B": {
+    "threshold": 0.806467,
+    "matched_bases": 64,
+    "per_feature_delta": {
+     "auth_fail_frac": -0.5469,
+     "client_err_frac": 0.0,
+     "distinct_usernames": 0.0312,
+     "login_rate": -0.6562
+    },
+    "per_feature": {
+     "auth_fail_frac": {
+      "champion": 1.0,
+      "challenger": 0.4531
+     },
+     "client_err_frac": {
+      "champion": 1.0,
+      "challenger": 1.0
+     },
+     "distinct_usernames": {
+      "champion": 0.8438,
+      "challenger": 0.875
+     },
+     "login_rate": {
+      "champion": 1.0,
+      "challenger": 0.3438
+     }
+    },
+    "crit1_worst_delta_ge_-0.05": false,
+    "challenger_fpr": 0.0395,
+    "champion_fpr": 0.9462,
+    "crit2_fpr_not_worse": true,
+    "challenger_recall": 1.0,
+    "champion_recall": 1.0,
+    "n_attack_windows": 30,
+    "crit3_recall_ok": true,
+    "crit4_fpr_le_half_champion": true,
+    "all_criteria": false
+   },
+   "option_A": {
+    "threshold": 0.896735,
+    "matched_bases": 64,
+    "per_feature_delta": {
+     "auth_fail_frac": -1.0,
+     "client_err_frac": -0.2656,
+     "distinct_usernames": 0.0,
+     "login_rate": 0.0
+    },
+    "per_feature": {
+     "auth_fail_frac": {
+      "champion": 1.0,
+      "challenger": 0.0,
+      "rule_only": 0.0
+     },
+     "client_err_frac": {
+      "champion": 1.0,
+      "challenger": 0.7344,
+      "rule_only": 0.0469
+     },
+     "distinct_usernames": {
+      "champion": 1.0,
+      "challenger": 1.0,
+      "rule_only": 1.0
+     },
+     "login_rate": {
+      "champion": 1.0,
+      "challenger": 1.0,
+      "rule_only": 1.0
+     }
+    },
+    "crit1_worst_delta_ge_-0.05": false,
+    "challenger_fpr": 0.0034,
+    "champion_fpr": 0.9462,
+    "crit2_fpr_not_worse": true,
+    "challenger_recall": 1.0,
+    "champion_recall": 1.0,
+    "n_attack_windows": 30,
+    "crit3_recall_ok": true,
+    "crit4_fpr_le_half_champion": true,
+    "all_criteria": false
+   }
+  }
+ },
+ "secondary": {
+  "n_test": 814,
+  "n_cal": 813,
+  "options": {
+   "status_quo": {
+    "threshold": 0.854054,
+    "matched_bases": 72,
+    "per_feature_delta": {
+     "auth_fail_frac": -0.9722,
+     "client_err_frac": 0.0,
+     "distinct_usernames": -0.5972,
+     "login_rate": -0.9583
+    },
+    "per_feature": {
+     "auth_fail_frac": {
+      "champion": 1.0,
+      "challenger": 0.0278
+     },
+     "client_err_frac": {
+      "champion": 1.0,
+      "challenger": 1.0
+     },
+     "distinct_usernames": {
+      "champion": 0.875,
+      "challenger": 0.2778
+     },
+     "login_rate": {
+      "champion": 0.9861,
+      "challenger": 0.0278
+     }
+    },
+    "crit1_worst_delta_ge_-0.05": false,
+    "challenger_fpr": 0.0184,
+    "champion_fpr": 0.9115,
+    "crit2_fpr_not_worse": true,
+    "challenger_recall": 1.0,
+    "champion_recall": 1.0,
+    "n_attack_windows": 30,
+    "crit3_recall_ok": true,
+    "crit4_fpr_le_half_champion": true,
+    "all_criteria": false
+   },
+   "option_B": {
+    "threshold": 0.806467,
+    "matched_bases": 70,
+    "per_feature_delta": {
+     "auth_fail_frac": -0.4714,
+     "client_err_frac": 0.0,
+     "distinct_usernames": -0.1143,
+     "login_rate": -0.7143
+    },
+    "per_feature": {
+     "auth_fail_frac": {
+      "champion": 1.0,
+      "challenger": 0.5286
+     },
+     "client_err_frac": {
+      "champion": 1.0,
+      "challenger": 1.0
+     },
+     "distinct_usernames": {
+      "champion": 0.8714,
+      "challenger": 0.7571
+     },
+     "login_rate": {
+      "champion": 0.9857,
+      "challenger": 0.2714
+     }
+    },
+    "crit1_worst_delta_ge_-0.05": false,
+    "challenger_fpr": 0.059,
+    "champion_fpr": 0.9115,
+    "crit2_fpr_not_worse": true,
+    "challenger_recall": 1.0,
+    "champion_recall": 1.0,
+    "n_attack_windows": 30,
+    "crit3_recall_ok": true,
+    "crit4_fpr_le_half_champion": true,
+    "all_criteria": false
+   },
+   "option_A": {
+    "threshold": 0.854054,
+    "matched_bases": 72,
+    "per_feature_delta": {
+     "auth_fail_frac": -0.9722,
+     "client_err_frac": 0.0,
+     "distinct_usernames": 0.0,
+     "login_rate": 0.0
+    },
+    "per_feature": {
+     "auth_fail_frac": {
+      "champion": 1.0,
+      "challenger": 0.0278,
+      "rule_only": 0.0
+     },
+     "client_err_frac": {
+      "champion": 1.0,
+      "challenger": 1.0,
+      "rule_only": 0.0
+     },
+     "distinct_usernames": {
+      "champion": 1.0,
+      "challenger": 1.0,
+      "rule_only": 1.0
+     },
+     "login_rate": {
+      "champion": 1.0,
+      "challenger": 1.0,
+      "rule_only": 1.0
+     }
+    },
+    "crit1_worst_delta_ge_-0.05": false,
+    "challenger_fpr": 0.0184,
+    "champion_fpr": 0.9115,
+    "crit2_fpr_not_worse": true,
+    "challenger_recall": 1.0,
+    "champion_recall": 1.0,
+    "n_attack_windows": 30,
+    "crit3_recall_ok": true,
+    "crit4_fpr_le_half_champion": true,
+    "all_criteria": false
+   }
+  }
+ }
+}

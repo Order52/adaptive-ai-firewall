@@ -1,0 +1,71 @@
+{
+ "atk-portscan-20261126-1": {
+  "ids_alerts": 2,
+  "attack_alerts": 2,
+  "benign_source_alerts": 0,
+  "first_attack_alert": "2026-11-26 19:02:26.942025+00:00",
+  "first_watch_after_s": null,
+  "decisions_on_attack_source": {
+   "none": 2
+  },
+  "max_ids_only_score": 13.0,
+  "watch_threshold": 25.0,
+  "signatures": [
+   "ET SCAN Suspicious inbound to mySQL port 3306"
+  ],
+  "traffic_affecting_possible": false,
+  "max_watch_latency_limit_s": 180.0
+ },
+ "atk-portscan-20261206-2": {
+  "ids_alerts": 4,
+  "attack_alerts": 4,
+  "benign_source_alerts": 0,
+  "first_attack_alert": "2026-12-06 18:17:34.069611+00:00",
+  "first_watch_after_s": null,
+  "decisions_on_attack_source": {
+   "none": 4
+  },
+  "max_ids_only_score": 15.0,
+  "watch_threshold": 25.0,
+  "signatures": [
+   "ET SCAN Suspicious inbound to mySQL port 3306"
+  ],
+  "traffic_affecting_possible": false,
+  "max_watch_latency_limit_s": 180.0
+ },
+ "atk-sshguess-20261126-1": {
+  "ids_alerts": 4,
+  "attack_alerts": 4,
+  "benign_source_alerts": 0,
+  "first_attack_alert": "2026-11-26 19:10:55.367086+00:00",
+  "first_watch_after_s": null,
+  "decisions_on_attack_source": {
+   "none": 4
+  },
+  "max_ids_only_score": 12.0,
+  "watch_threshold": 25.0,
+  "signatures": [
+   "ET SCAN Potential SSH Scan"
+  ],
+  "traffic_affecting_possible": false,
+  "max_watch_latency_limit_s": 180.0
+ },
+ "atk-sshguess-20261206-2": {
+  "ids_alerts": 5,
+  "attack_alerts": 5,
+  "benign_source_alerts": 0,
+  "first_attack_alert": "2026-12-06 18:17:34.069611+00:00",
+  "first_watch_after_s": null,
+  "decisions_on_attack_source": {
+   "none": 5
+  },
+  "max_ids_only_score": 16.0,
+  "watch_threshold": 25.0,
+  "signatures": [
+   "ET SCAN Potential SSH Scan",
+   "ET SCAN Suspicious inbound to mySQL port 3306"
+  ],
+  "traffic_affecting_possible": false,
+  "max_watch_latency_limit_s": 180.0
+ }
+}

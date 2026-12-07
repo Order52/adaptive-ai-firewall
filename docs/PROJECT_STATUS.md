@@ -1,6 +1,6 @@
 # Project status
 
-**Detection and adaptation status as of 2026-10-29 ~13:00Z; engineering, security and operations status as of 2026-11-16.** This is the single status page.
+**Detection and adaptation status as of 2026-12-07 (gate table: `AWARD_READINESS.md`); engineering, security and operations status as of 2026-11-16.** This is the single status page.
 Milestone detail is in `engineering/AUTONOMOUS_PROGRESS.md`; per-criterion evidence is
 in `VALIDATION_MATRIX.md`. Older status files are in `docs/archive/` and are superseded.
 
@@ -41,7 +41,7 @@ Correction: the team's brute-force (2026-11-07, 3 test + 1 validation) and SQL-i
 - *Live adaptation:* 6 vouched users over 100 minutes, challenger `n_learned` 607 to 1182. On an unseen
   user it flagged 74.5 % of windows against the champion's 100 % (needed at most 50 %): gate A1 fails.
 - *Restart safe* (1182 before and after) and poisoning counts equal to the M4 baseline.
-- Only brute force has the 3 test runs the scorecard needs; SQL injection has 1, the rest none.
+- Brute force (3) and SQL injection (4 as of 2026-12-06) have the test runs the scorecard needs; port scan, SSH guessing and content discovery have 2 each.
 
 **Since 2026-10-29.**
 
@@ -99,7 +99,7 @@ its operation were brought to release quality; none of this changes the detectio
 | Gate | Status | Main gap |
 |---|---|---|
 | A Infrastructure | **MET** | — |
-| B Detection | **PARTIAL** | Brute force measured (contained 3/3, under 6 s) but ML restricts legitimate users (D3 fails); SQL injection 1 run; port scan, SSH guessing, content discovery not run |
+| B Detection | **PARTIAL** | Brute force measured (contained 3/3, under 6 s) but ML restricts legitimate users (D3 fails); SQL injection 4 runs, same D3 failure; port scan, SSH guessing and content discovery have 2 runs each (`TEAM_RUN_CHECKLIST.md`) |
 | C Genuine adaptation | **PARTIAL** | Live learning, pivots, restart restore and drift reports observed on CTRL01; **promotion gate exercised live 2026-10-29 on fresh A4 benign data -> correctly refuses** (attack_recall_regression has no data, sensitive_invariance fails); `promote()` refuses a failed evaluation (code + M3 tests). No promotion; monitor mode. `live-governance-2026-10-29/` |
 | D Enforcement | **MET** | Live 2026-10-29: protected MGMT/DB addresses refused by the validator, attack-zone block valid but needs >=2 evidence categories to auto-apply (`live-governance-2026-10-29/`) |
 | E Independent value | **NOT MET** | Benign-only comparison; value under attack BLOCKED-EXT |
