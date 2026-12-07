@@ -50,7 +50,7 @@ const POLICY_STAGE = { watch: "watch", rate_limit: "rate", source_block: "block"
 const L = {
   visible: false, sel: null, pinned: false, mode: "live", // live | replay
   d: { overview: null, policies: [], events: [], assessments: [], health: null, shadow: null, challenger: null, cfg: null, demo: null },
-  err: null, seenEv: new Set(), seenIds: new Set(), seeded: false, pkts: [], linkHot: {}, pktNote: "",
+  paused: false, err: null, seenEv: new Set(), seenIds: new Set(), seeded: false, pkts: [], linkHot: {}, pktNote: "",
   explain: new Map(), R: null, sec: "response", lastKey: "", demoBg: new Set(), announced: "",
 };
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
@@ -397,6 +397,85 @@ async function restrict(ip, kindStr) {
   if (ok) { await act("/api/policies", body, (r) => `Policy ${r.state}`); poll(); }
 }
 
+
+// ------------------------------------------------------------------ story: plain words, milestones, key figures
+// Every sentence is a template filled with recorded facts; nothing is generated or guessed.
+const CAT_WORDS = { waf: "tripping web-application-firewall rules", auth: "failing logins over and over", ids: "being flagged by the network intrusion sensor", behavior_ml: "behaving unlike normal users (machine-learning check)", behavior_stat: "behaving unlike normal users (statistical check)", history: "having been restricted before", network_novelty: "showing unfamiliar network behaviour" };
+const STAGES = [["detect", "Detected", "a risk score crossed the watch line"], ["explain", "Explained", "evidence and feature drivers recorded"], ["decide", "Decided", "the AI proposed a rate limit or block"], ["enforce", "Enforced", "a restriction was applied on the device"], ["verify", "Verified", "the device was read back and probed"], ["expire", "Expired", "the restriction lifted by itself"]];
+function stageState(ip) {
+  const rules = (L.d.cfg && L.d.cfg.risk) || {}, as = assessmentsFor(ip), a = as[as.length - 1], lad = ladderFor(ip);
+  const r = (k) => lad.find((x) => x.key === k) || {};
+  const decided = ["rate", "block"].some((k) => r(k).p), enforced = ["rate", "block"].some((k) => ["on", "done"].includes(r(k).cls));
+  const done = {
+    detect: !!a && a.score >= (rules.watch ?? 25), explain: !!a && a.evidence.length > 0, decide: decided, enforce: enforced,
+    verify: r("verified").cls === "on", expire: r("expired").cls === "done",
+  };
+  let current = null;
+  for (const [k] of STAGES) if (!done[k]) { current = k; break; }
+  return { done, current };
+}
+function narrate(ip) {
+  const s = srcInfo(ip), as = assessmentsFor(ip), a = as[as.length - 1], zone = zoneOf(ip), lad = ladderFor(ip);
+  const who = `<b>${esc(ip)}</b> (${zone === "ATTACK" ? "the attack network" : zone === "USERS" ? "the users network" : esc(zone || "unknown network")})`;
+  if (!a && s.risk === 0) return `${who} is sending normal traffic. Nothing to act on.`;
+  const cats = (a ? a.corroborating_categories : s.categories) || [];
+  const why = cats.map((c) => CAT_WORDS[c] || esc(c)).join(", and ");
+  const evs = L.d.events.filter((e) => e.client_ip === ip), blocked = evs.filter((e) => e.waf_blocked).length;
+  const seen = evs.length ? ` Of its last ${evs.length} observed requests, ${blocked} were stopped by the WAF.` : "";
+  const bandWord = { none: "below the watch line", low: "low", elevated: "elevated", high: "high", critical: "critical" }[s.band] || s.band;
+  const block = lad.find((x) => x.key === "block" && x.p), rate = lad.find((x) => x.key === "rate" && x.p);
+  const top = [block, rate].find((x) => x && x.p);
+  const rl = ((L.d.cfg && L.d.cfg.risk) || {}).rate_limit ?? 45;
+  let resp = s.risk >= rl ? "No restriction has been proposed for it yet." : "It is below the rate-limit line, so no restriction is needed.";
+  if (top) {
+    const what = top.key === "block" ? "a block" : "a rate limit";
+    resp = top.cls === "on" ? `A ${what.replace("a ", "")} is <b>in force</b> and has been verified on the device.` : top.cls === "done" ? `A ${what.replace("a ", "")} was applied and has <b>expired</b> on schedule.` : top.cls === "refused" ? `The safety validator <b>refused</b> ${what}.` : `The AI proposed ${what}, but ${(L.d.overview && L.d.overview.mode) === "monitor" ? "monitor mode records proposals without applying them" : "it has not been applied yet"}.`;
+  }
+  return `${who} is ${why ? why : "acting suspiciously"}. Risk is <b>${fmt(s.risk, 0)} of 100</b> (${bandWord}).${seen} ${resp}`;
+}
+function renderStory() {
+  const host = $("#story"); if (!host) return;
+  const srcs = currentSources(), sel = L.sel;
+  const ev = L.d.events.filter((e) => !protectedIp(e.client_ip));
+  const attack = ev.filter((e) => zoneOf(e.client_ip) === "ATTACK"), users = ev.filter((e) => zoneOf(e.client_ip) === "USERS");
+  const okUsers = users.filter((e) => e.status < 400 || e.status === 401).length;
+  const kpi = (k, v, n) => `<div class="kpi"><span class="k">${esc(k)}</span><span class="v">${esc(v)}</span><span class="n">${esc(n)}</span></div>`;
+  const kpis = L.R ? "" : `<div class="kpis">
+    ${kpi("Attack-zone requests", attack.length, "latest 120 observed overall")}
+    ${kpi("Stopped by WAF", attack.filter((e) => e.waf_blocked).length, "never reached the app")}
+    ${kpi("User requests served", users.length ? `${Math.round((100 * okUsers) / users.length)}%` : "–", users.length ? `${okUsers} of ${users.length}, legitimate traffic unaffected` : "no user traffic in window")}
+    ${kpi("Sources in view", srcs.length, `${srcs.filter((x) => (BAND_RANK[x.band] ?? 0) >= 2).length} suspicious`)}
+    ${kpi("Enforcing", L.d.overview ? L.d.overview.mode : "–", L.d.overview && L.d.overview.mode === "monitor" ? "AI proposes, humans apply" : "AI decisions are applied")}</div>`;
+  let line, strip = "";
+  if (sel && (srcs.some((x) => x.source_ip === sel) || L.R)) {
+    const st = stageState(sel);
+    line = narrate(sel);
+    strip = `<ol class="stages" aria-label="Response progress for ${esc(sel)}">${STAGES.map(([k, t, d], i) => `<li class="${st.done[k] ? "done" : st.current === k ? "now" : ""}" title="${esc(d)}"><span class="n">${i + 1}</span><span class="t">${esc(t)}</span><span class="d">${esc(d)}</span></li>`).join("")}</ol>`;
+  } else {
+    const calm = srcs.length;
+    line = calm ? `All quiet: ${calm} source${calm === 1 ? " is" : "s are"} active and none look suspicious. Launch a demo attack above to watch the system react.` : "All quiet: no traffic from any client right now. Launch a demo attack above, or press R to replay a recorded one.";
+  }
+  host.innerHTML = `<div class="say" role="status"><span class="lbl">In plain words</span><p>${line}</p></div>${strip}${kpis}`;
+}
+function renderHelp() {
+  return `<div class="dialog mcp-dialog" role="dialog" aria-modal="true" aria-label="How to read this screen"><h3>How to read this screen</h3><div class="dlg-body">
+    <p><b>The map</b> is the real lab. Traffic from the <b>attack</b> and <b>users</b> networks all passes through the firewall <b>FW01</b>, then the web-application firewall <b>WAF01</b>, then the app <b>APP01</b> and database <b>DB01</b>. <b>CTRL01</b> is the AI controller that watches and decides.</p>
+    <p><b>Each moving dot</b> is a real request the system observed. Blue is normal. Amber is suspicious. Red was blocked by the WAF. A dot that stops at FW01 was only seen by the network sensor.</p>
+    <p><b>The number</b> is a risk score from 0 to 100 built from independent evidence. It is not a probability. At the watch line the system watches, at the rate-limit line it slows the source, at the block line it cuts it off. A block needs two independent kinds of evidence.</p>
+    <p><b>The six steps</b> show how far the response has got: detected, explained, decided, enforced, verified on the device, expired by itself. Every restriction expires.</p>
+    <p><b>Honest labels:</b> REPLAY means recorded history. In monitor mode the AI's own restrictions are shown as proposals and are not applied.</p>
+    <p class="hint">Keys: P presenter, Space pause, R replay, F follow top risk, [ ] switch source, 1-4 case sections, H this help.</p></div>
+    <div class="dlg-actions"><button type="button" data-no class="primary">Got it</button></div></div>`;
+}
+function openHelp() {
+  const ov = document.createElement("div"); ov.className = "overlay"; ov.innerHTML = renderHelp();
+  const close = () => { ov.remove(); document.removeEventListener("keydown", onKey); };
+  const onKey = (e) => { if (e.key === "Escape") close(); };
+  ov.addEventListener("click", (e) => { if (e.target === ov) close(); });
+  ov.querySelector("[data-no]").addEventListener("click", close);
+  document.addEventListener("keydown", onKey); document.body.appendChild(ov); ov.querySelector("[data-no]").focus();
+}
+
 // ------------------------------------------------------------------ feed
 function renderFeed() {
   const rules = (L.d.cfg && L.d.cfg.risk) || {}, lim = asOf(), out = [];
@@ -426,6 +505,7 @@ function renderDock() {
   const html = `<span class="lbl">Source</span>
     <span class="src-mode segs"><button type="button" class="seg${L.R ? "" : " on"}" data-src="live" aria-pressed="${!L.R}">Live</button><button type="button" class="seg${L.R ? " on" : ""}" data-src="replay" aria-pressed="${!!L.R}" title="Re-play the controller's recorded history of the highest-risk recent source (labelled REPLAY)">Replay last attack</button></span>
     ${L.R ? `<span class="segs">${[1, 4, 10].map((x) => `<button type="button" class="seg${L.R.speed === x ? " on" : ""}" data-speed="${x}">${x}x</button>`).join("")}</span>` : ""}
+    <span class="segs"><button type="button" class="seg${L.paused ? " on" : ""}" data-pause aria-pressed="${L.paused}" title="Freeze the screen (Space)">${L.paused ? "Paused" : "Pause"}</button><button type="button" class="seg" data-help title="How to read this screen (H)">How to read this</button></span>
     <span class="spacer"></span>
     <span class="lbl">Demo attack</span>
     ${cfg && cfg.enabled && admin ? `<span class="segs">${scen.map((s) => `<button type="button" class="seg" data-demo="${esc(s)}" ${live ? "disabled" : ""}>${esc(SCEN_SHORT[s] || s)}</button>`).join("")}</span>${live ? `<button type="button" class="danger" data-demo-abort>Abort</button>` : ""}`
@@ -433,6 +513,8 @@ function renderDock() {
     <span class="runstate">${dm ? `${esc(st)}${dm.scenario ? ` · ${esc(SCEN_SHORT[dm.scenario] || dm.scenario)}` : ""}` : ""}</span>`;
   if (html === dockKey) return;
   dockKey = html; const d = $("#dock"); d.innerHTML = html;
+  const pb = $("[data-pause]", d); if (pb) pb.addEventListener("click", togglePause);
+  const hb = $("[data-help]", d); if (hb) hb.addEventListener("click", openHelp);
   $$("[data-src]", d).forEach((b) => b.addEventListener("click", () => (b.dataset.src === "replay" ? startReplay() : stopReplay())));
   $$("[data-speed]", d).forEach((b) => b.addEventListener("click", () => { if (L.R) { L.R.speed = Number(b.dataset.speed); dockKey = ""; renderDock(); } }));
   $$("[data-demo]", d).forEach((b) => b.addEventListener("click", async () => { await demoStart(b.dataset.demo); pollDemo(); }));
@@ -469,6 +551,7 @@ async function startReplay(forceIp) {
   L.sel = ip; L.pinned = true; L.pkts.forEach((p) => p.c.remove()); L.pkts = []; dockKey = "";
   replayStep(); renderAll();
 }
+function togglePause() { L.paused = !L.paused; if (!L.paused) { dockKey = ""; poll(); } else { dockKey = ""; renderDock(); } }
 function stopReplay() { L.R = null; L.pkts.forEach((p) => p.c.remove()); L.pkts = []; L.pinned = false; dockKey = ""; poll(); renderAll(); }
 let replayTimer = 0;
 function replayStep() {
@@ -491,7 +574,7 @@ function replayStep() {
 
 // ------------------------------------------------------------------ polling
 async function poll() {
-  if (L.R || !L.visible) return;
+  if (L.R || !L.visible || L.paused) return;
   try {
     const [overview_, policies, events, assessments] = await Promise.all([api("/api/overview"), api("/api/policies?limit=120"), api("/api/events?limit=120"), api("/api/assessments?limit=300")]);
     L.err = null; L.d.overview = overview_; L.d.policies = policies; L.d.events = events; L.d.assessments = assessments;
@@ -520,8 +603,9 @@ function announce() {
 }
 function renderAll() {
   if (!L.visible) return;
-  renderTopology(); renderCase(); renderFeed(); renderDock(); announce();
-  $("#legend").innerHTML = `<span><i style="background:var(--series-1)"></i>request, low risk</span><span><i style="background:var(--warning)"></i>elevated / IDS-only</span><span><i style="background:var(--serious)"></i>high</span><span><i style="background:var(--critical)"></i>critical or WAF-blocked</span><span><i class="sq" style="background:var(--accent)"></i>enforcement read back from device</span><span class="legend-extra">Keys: P presenter · [ ] source · F follow top risk · 1-4 sections · R replay</span>`;
+  const sb = $("#status"); if (sb) sb.hidden = !!L.R;
+  renderTopology(); renderCase(); renderStory(); renderFeed(); renderDock(); announce();
+  $("#legend").innerHTML = `<span><i style="background:var(--series-1)"></i>request, low risk</span><span><i style="background:var(--warning)"></i>elevated / IDS-only</span><span><i style="background:var(--serious)"></i>high</span><span><i style="background:var(--critical)"></i>critical or WAF-blocked</span><span><i class="sq" style="background:var(--accent)"></i>enforcement read back from device</span><span class="legend-extra">Keys: P presenter · Space pause · H help · [ ] source · F follow top risk · 1-4 sections · R replay</span>`;
 }
 
 // ------------------------------------------------------------------ tab visibility, timers
@@ -555,6 +639,8 @@ document.addEventListener("keydown", (e) => {
   if (k === "p") setPresenter(!document.documentElement.classList.contains("presenter"));
   else if (k === "escape" && document.documentElement.classList.contains("presenter")) setPresenter(false);
   else if (k >= "1" && k <= "4") { L.sec = SECS[Number(k) - 1][0]; renderCase(); }
+  else if (k === " ") { e.preventDefault(); togglePause(); }
+  else if (k === "h" || k === "?") openHelp();
   else if (k === "f") { L.pinned = false; renderAll(); }
   else if (k === "r") { L.R ? stopReplay() : startReplay(); }
   else if (k === "[" || k === "]") {

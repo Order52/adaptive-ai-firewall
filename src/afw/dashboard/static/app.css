@@ -265,6 +265,36 @@ form.inline input[id=blk-why] { flex: 1 1 9rem; min-width: 0; }
 .feed time { font-family: var(--font-data); color: var(--muted); font-size: 0.82rem; }
 .feed li.k-risk b { color: var(--warning); font-weight: 600; } .feed li.k-pol b { color: var(--accent); font-weight: 600; } .feed li.k-bad b { color: var(--critical); font-weight: 600; }
 
+/* story: plain words, milestones, key figures */
+.story { display: grid; gap: var(--s-3); }
+.say { background: var(--surface-1); border: 1px solid var(--border); border-left: 4px solid var(--accent); border-radius: var(--r-2); padding: var(--s-3) var(--s-4); }
+.say .lbl { font-size: 0.75rem; text-transform: uppercase; letter-spacing: 0.09em; color: var(--muted); }
+.say p { margin: 0.15rem 0 0; font-size: 1.35rem; line-height: 1.35; max-width: 90ch; }
+.say b { font-weight: 650; }
+.stages { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 0; }
+.stages li { display: grid; grid-template-columns: 1.7rem 1fr; gap: 0 var(--s-2); align-items: center; padding: var(--s-2) var(--s-3); border-top: 3px solid var(--grid); background: var(--surface-1); color: var(--muted); }
+.stages li:first-child { border-radius: var(--r-1) 0 0 var(--r-1); } .stages li:last-child { border-radius: 0 var(--r-1) var(--r-1) 0; }
+.stages .n { width: 1.5rem; height: 1.5rem; border-radius: 50%; border: 2px solid var(--axis); display: grid; place-items: center; font: 700 0.75rem var(--font-data); }
+.stages .t { font-weight: 600; }
+.stages .d { grid-column: 2; font-size: 0.74rem; line-height: 1.25; }
+.stages li.done { border-top-color: var(--accent); color: var(--text-primary); }
+.stages li.done .n { background: var(--accent); border-color: var(--accent); color: #04110f; }
+.stages li.now { border-top-color: var(--warning); color: var(--text-primary); background: var(--surface-2); }
+.stages li.now .n { border-color: var(--warning); color: var(--warning); animation: pulse 1.6s infinite; }
+.kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(10.5rem, 1fr)); gap: var(--s-3); }
+.kpi { background: var(--surface-1); border: 1px solid var(--border); border-radius: var(--r-1); padding: var(--s-2) var(--s-3); display: grid; }
+.kpi .k { font-size: 0.74rem; text-transform: uppercase; letter-spacing: 0.07em; color: var(--muted); }
+.kpi .v { font: 650 1.7rem/1.15 var(--font-data); font-variant-numeric: tabular-nums; }
+.kpi .n { font-size: 0.78rem; color: var(--text-secondary); }
+@media (max-width: 900px) { .stages { grid-template-columns: repeat(2, minmax(0, 1fr)); } .say p { font-size: 1.1rem; } }
+html.presenter .say p { font-size: 1.3rem; }
+html.presenter .say { padding: var(--s-2) var(--s-4); }
+html.presenter .stages li { padding: var(--s-1) var(--s-3); }
+html.presenter .kpi { padding: var(--s-1) var(--s-3); }
+html.presenter .kpi .v { font-size: 1.3rem; } html.presenter .kpi .n { display: none; }
+html.presenter .stages .d { display: none; }
+html.presenter .kpis { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+
 /* case file sections */
 .subtabs { display: flex; gap: 0; border-bottom: 1px solid var(--border); margin: 0 calc(var(--s-4) * -1); padding: 0 var(--s-4); }
 .subtabs button { border: 0; border-bottom: 2px solid transparent; border-radius: 0; background: transparent; color: var(--text-secondary); padding: 0.45rem 0.8rem; }
@@ -280,7 +310,10 @@ html.presenter main { padding-top: 0; max-width: none; }
 html.presenter .livegrid { grid-template-columns: minmax(0, 1.7fr) minmax(24rem, 1fr); }
 html.presenter .case { border-color: var(--border-strong); max-height: calc(100vh - 8rem); overflow-y: auto; }
 html.presenter .feed { max-height: 8rem; }
-html.presenter .stage svg { height: calc(100vh - 21rem); min-height: 22rem; }
+html.presenter .stage svg { height: calc(100vh - 24rem); min-height: 20rem; }
+html.presenter .feed { display: none; }
+html.presenter .case { max-height: calc(100vh - 20rem); }
+html.presenter .stage-badge { padding: var(--s-1) var(--s-3); }
 html.presenter .score { font-size: 4.2rem; }
 html.presenter .secondary { display: none; }
 html.presenter .tab:not([data-tab="live"]) { display: none; }
