@@ -48,6 +48,8 @@
     - {s: "{{ afw_home }}/api/api_tokens.yaml", d: api_tokens.yaml}
     - {s: "{{ afw_home }}/pki/CTRL01.pem", d: ctrl01.pem}
     - {s: "{{ afw_home }}/pki/CTRL01.key", d: ctrl01.key}
+    - {s: "{{ afw_home }}/demo/demo-trigger.key", d: demo-trigger.key}
+    - {s: "{{ afw_home }}/demo/demo-trigger.known_hosts", d: demo-trigger.known_hosts}
   notify: restart controller
 - name: Lab configuration
   ansible.builtin.copy: {src: "{{ repo_root }}/config/lab.yaml", dest: /etc/afw/lab.yaml, mode: "0644"}

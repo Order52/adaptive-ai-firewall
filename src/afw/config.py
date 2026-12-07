@@ -235,6 +235,35 @@ class GeoEnforcementConfig(_Cfg):
     egress_source: IPv4Address | None = None  # agent-owned address in a zone the rule covers
 
 
+class DemoConfig(_Cfg):
+    """Admin-triggered live demo attacks, run from the host (ADR-046).
+
+    Disabled by default. When enabled, the controller reaches the host over SSH with a
+    key that is forced, on the host side, to run only ``scripts/demo_control.sh`` —
+    the controller never gains any other ability on the host, and the key cannot run
+    an arbitrary command even if it leaked. ``scenarios`` is a second, independent
+    allow-list (on top of the host-side one in the script) checked before any SSH call
+    is made. Demo runs are captured with ``purpose=demo`` and are refused as evidence
+    by ``experiment evaluate``/``scorecard`` (``ml/run_evaluation.is_demo``)."""
+
+    enabled: bool = False
+    host: IPv4Address = IPv4Address("10.77.50.254")
+    ssh_user: str = "gns3"
+    ssh_key_file: Path = Path("/etc/afw/secrets/demo-trigger.key")
+    ssh_known_hosts_file: Path = Path("/etc/afw/secrets/demo-trigger.known_hosts")
+    ssh_timeout_s: float = Field(default=10.0, ge=1)
+    # Only scenarios scripts/demo_attack.sh actually implements a tool command for
+    # (verified working, 2026-12-06). web-bruteforce-login is not wired: the team's
+    # hydra http-post-form invocation against the JSON /login body was never recorded
+    # verbatim, and a guessed command is worse than no button.
+    scenarios: tuple[str, ...] = (
+        "web-sqli-probe",
+        "net-portscan",
+        "net-ssh-guessing",
+        "web-content-discovery",
+    )
+
+
 class LabConfig(_Cfg):
     name: str
     zones: tuple[ZoneConfig, ...]
@@ -258,6 +287,7 @@ class LabConfig(_Cfg):
     # must carry simulated=True and are labelled as such everywhere.
     geo_simulation: dict[str, tuple[IPv4Address, ...]] = {}
     geo_enforcement: GeoEnforcementConfig = GeoEnforcementConfig()
+    demo: DemoConfig = DemoConfig()
 
     @model_validator(mode="after")
     def _references(self) -> LabConfig:

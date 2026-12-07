@@ -166,6 +166,13 @@
     </article>
   </section>
   </div>
+  <div class="tab" data-tab="demo" hidden>
+  <section class="card">
+    <h2>Live demo attack <span class="badge"><i style="background:var(--warning)"></i>demo-only</span></h2>
+    <p class="sub">Runs a real, fixed attack tool against this lab's own WAF-protected app, exactly as in <code>docs/TEAM_ATTACK_QUICKSTART.md</code>, so the dashboard's detections and policies above can be watched reacting live. Captured as dataset purpose <code>demo</code>: never counted as scorecard evidence, never used to tune anything (ADR-046). Needs an admin token.</p>
+    <div id="demo"></div>
+  </section>
+  </div>
 </main>
 <div id="tooltip" role="tooltip" hidden></div>
 <script src="/static/app.js"></script>

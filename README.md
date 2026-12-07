@@ -53,7 +53,10 @@ to bury:
   an isolated attacker VM — not live internet attackers, because running real
   attack tooling against a public target isn't appropriate for a university project.
   This is disclosed, never hidden; see `docs/engineering/` for individual scenario
-  reports.
+  reports. The dashboard's admin-only, disabled-by-default "Demo" tab (ADR-046)
+  triggers the same fixed scenarios the same way, for live presentation; its traffic
+  is captured as dataset purpose `demo`, refused everywhere a result is judged, and
+  is never a substitute for the team's own evaluation runs above.
 
 ## Quick start
 

@@ -683,6 +683,43 @@ def create_app(c: Container) -> FastAPI:
     def res(_: Viewer) -> dict[str, Any]:
         return resources(c)
 
+    # ------------------------------------------------------------------ demo
+    # Admin-triggered live demo attacks (ADR-046). Disabled by default
+    # (demo.enabled: false); see afw.demo.trigger. Never reachable via MCP.
+    @app.get("/api/demo/config")
+    def demo_config(_: Viewer) -> dict[str, Any]:
+        return {"enabled": c.cfg.demo.enabled, "scenarios": list(c.cfg.demo.scenarios)}
+
+    @app.get("/api/demo/status")
+    def demo_status(_: Viewer) -> dict[str, Any]:
+        from afw.demo.trigger import status
+
+        return status(c.cfg.demo).to_dict()
+
+    @app.post("/api/demo/start/{scenario_id}")
+    def demo_start(scenario_id: str, who: Admin) -> dict[str, Any]:
+        from afw.demo.trigger import DemoDisabled, DemoRefused, start
+
+        try:
+            result = start(c.cfg.demo, scenario_id)
+        except DemoDisabled as exc:
+            raise HTTPException(409, str(exc)) from exc
+        except DemoRefused as exc:
+            raise HTTPException(400, str(exc)) from exc
+        c.audit.record(who.name, "demo.start", scenario_id, result.to_dict())
+        return result.to_dict()
+
+    @app.post("/api/demo/abort")
+    def demo_abort(who: Admin) -> dict[str, Any]:
+        from afw.demo.trigger import DemoDisabled, abort
+
+        try:
+            result = abort(c.cfg.demo)
+        except DemoDisabled as exc:
+            raise HTTPException(409, str(exc)) from exc
+        c.audit.record(who.name, "demo.abort", "", result.to_dict())
+        return result.to_dict()
+
     # ------------------------------------------------------------- dashboard
     if STATIC.exists():
         app.mount("/static", StaticFiles(directory=STATIC), name="static")

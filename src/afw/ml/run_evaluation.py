@@ -14,7 +14,7 @@ from typing import Any
 
 import numpy as np
 
-from afw.ml.datasets import DatasetManifest
+from afw.ml.datasets import DatasetManifest, Purpose
 from afw.ml.experiments import ExperimentReport
 
 MIN_RUNS_FOR_CI = 3
@@ -31,6 +31,12 @@ def is_synthetic(m: DatasetManifest) -> bool:
     return "synthetic" in f"{m.scenario} {m.generator}".lower()
 
 
+def is_demo(m: DatasetManifest) -> bool:
+    """Admin-triggered dashboard demo run (``demo/trigger.py``): real traffic, but never
+    independent evidence, so it is refused here exactly like synthetic data."""
+    return m.purpose is Purpose.DEMO or "demo-trigger" in m.generator.lower()
+
+
 def _ci(values: Sequence[float], seed: int, n_boot: int = 2000) -> list[float] | None:
     if len(values) < MIN_RUNS_FOR_CI:
         return None
@@ -45,11 +51,15 @@ def aggregate(
     manifests: Sequence[DatasetManifest],
     *,
     allow_synthetic: bool = False,
+    allow_demo: bool = False,
     seed: int = 0,
 ) -> dict[str, Any]:
     synthetic = [m.dataset_id for m in manifests if is_synthetic(m)]
     if synthetic and not allow_synthetic:
         raise ValueError(f"synthetic datasets refused for evaluation: {synthetic}")
+    demo = [m.dataset_id for m in manifests if is_demo(m)]
+    if demo and not allow_demo:
+        raise ValueError(f"demo-triggered datasets refused for evaluation: {demo}")
     attack_runs = [r for r in reports if any(a.attack_sources for a in r.arms)]
     per_arm: dict[str, dict[str, list[float]]] = {}
     for rep in attack_runs:
@@ -78,9 +88,15 @@ def aggregate(
         }
         for arm, vals in per_arm.items()
     }
+    label = "lab runs"
+    if synthetic:
+        label = "SYNTHETIC - NOT A RESULT"
+    elif demo:
+        label = "DEMO - NOT A RESULT"
     return {
-        "label": "SYNTHETIC - NOT A RESULT" if synthetic else "lab runs",
+        "label": label,
         "synthetic_datasets": synthetic,
+        "demo_datasets": demo,
         "n_attack_runs": len(attack_runs),
         "runs": [r.dataset_id for r in attack_runs],
         "scenarios": sorted({r.scenario for r in attack_runs}),

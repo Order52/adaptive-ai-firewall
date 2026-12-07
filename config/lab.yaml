@@ -140,3 +140,10 @@ geo_enforcement:
   egress_targets:
     cloudflare-dns: {address: 1.1.1.1, port: 443}
     google-dns: {address: 8.8.8.8, port: 443}
+
+# Live demo-attack trigger from the dashboard (ADR-046). Admin-only, disabled by
+# default elsewhere; enabled here because this lab's own forced-command SSH key
+# (scripts/demo_control.sh) is installed. All other fields use their documented
+# defaults (host/user/key/known_hosts paths, the fixed scenario allow-list).
+demo:
+  enabled: true

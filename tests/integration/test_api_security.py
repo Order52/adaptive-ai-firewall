@@ -48,6 +48,8 @@ ROLE_TABLE: dict[tuple[str, str], Role] = {
             "/api/resources",
             "/api/sources/{ip}",
             "/api/whoami",
+            "/api/demo/config",
+            "/api/demo/status",
         ]
     },
     ("GET", "/api/metrics"): Role.VIEWER,
@@ -75,6 +77,8 @@ ROLE_TABLE: dict[tuple[str, str], Role] = {
             "/api/profiles/{app_id}/{version}/promote",
             "/api/profiles/{app_id}/{version}/reject",
             "/api/profiles/{app_id}/{version}/rollback",
+            "/api/demo/start/{scenario_id}",
+            "/api/demo/abort",
         ]
     },
 }
@@ -125,6 +129,7 @@ def _fill(path: str) -> str:
         .replace("{policy_id}", "pol-none")
         .replace("{assessment_id}", "x")
         .replace("{evaluation_id}", "x")
+        .replace("{scenario_id}", "web-sqli-probe")
     )
 
 

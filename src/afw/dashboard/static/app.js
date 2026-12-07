@@ -428,7 +428,7 @@ async function renderFirewall() {
   ${rows ? `<div class="table-wrap short"><table><thead><tr><th>Time</th><th>Kind</th><th>Target</th><th>State</th></tr></thead><tbody>${rows}</tbody></table></div>` : `<div class="empty">No enforcement decisions yet.</div>`}`;
 }
 
-const TABS = [["overview", "Overview"], ["threats", "Threats"], ["network", "Network"], ["firewall", "Firewall & controls"], ["learning", "Learning"], ["system", "System"]];
+const TABS = [["overview", "Overview"], ["threats", "Threats"], ["network", "Network"], ["firewall", "Firewall & controls"], ["learning", "Learning"], ["system", "System"], ["demo", "Demo"]];
 function showTab(name) {
   if (!TABS.some(([k]) => k === name)) name = "overview";
   document.querySelectorAll(".tab").forEach((t) => { t.hidden = t.dataset.tab !== name; });
@@ -694,7 +694,61 @@ async function renderConfig() {
 }
 
 
-async function slow() { renderStatus(); renderDetections(); renderConfig(); renderControls(); renderFirewall(); renderPolicies(); renderAdaptation(); renderShadow(); renderChallenger(); renderIdsOnly(); renderModels(); renderNetwork(); renderAuthCtl(); renderExperiments(); renderAudit(); if (selected) renderBaseline(); }
+// ------------------------------------------------------------ demo attack (ADR-046)
+// Admin-only. The dashboard only ever starts/polls/aborts; the host-side forced-command
+// script (scripts/demo_control.sh) is the one place the actual attack tooling runs.
+const DEMO_SCENARIOS = {
+  "web-sqli-probe": "SQL injection probe (sqlmap vs. the car-search app)",
+  "net-portscan": "Port scan (nmap SYN + version scan)",
+  "net-ssh-guessing": "SSH credential guessing (hydra)",
+  "web-content-discovery": "Content discovery (ffuf)",
+};
+const DEMO_LABEL = { idle: "Idle", starting: "Starting…", running: "Running", capturing: "Capturing dataset…", done: "Done", aborted: "Aborted", error: "Error" };
+const DEMO_LIVE = new Set(["starting", "running", "capturing"]);
+let DEMO_CFG = null;
+async function renderDemo() {
+  const el = $("#demo");
+  if (!el) return;
+  if (!canOperate() || ROLE !== "admin") {
+    el.innerHTML = `<div class="empty">Starting a demo attack needs an admin token (role: ${esc(ROLE)}). Click <b>API token</b> and use an admin token.</div>`;
+    return;
+  }
+  try {
+    if (!DEMO_CFG) DEMO_CFG = await api("/api/demo/config");
+  } catch (e) { el.innerHTML = `<div class="empty">${esc(e.message.replace(/^\d+ /, ""))}</div>`; return; }
+  if (!DEMO_CFG.enabled) {
+    el.innerHTML = `<div class="empty">The demo attack trigger is disabled in this lab's config (<code>demo.enabled: false</code> in <code>config/lab.yaml</code>).</div>`;
+    return;
+  }
+  let st;
+  try { st = await api("/api/demo/status"); } catch (e) { el.innerHTML = `<div class="empty">${esc(e.message.replace(/^\d+ /, ""))}</div>`; return; }
+  const live = DEMO_LIVE.has(st.state);
+  const btns = (DEMO_CFG.scenarios || []).map((s) => `<button type="button" class="seg" data-demo-start="${esc(s)}" ${live ? "disabled" : ""}>${esc(DEMO_SCENARIOS[s] || s)}</button>`).join("");
+  el.innerHTML = `<div class="segs">${btns}</div>
+    <p class="hint">Pick one. It takes several minutes end to end (benign background traffic, the attack itself, then a benign tail before the dataset is captured) — watch Threats and Firewall &amp; controls while it runs.</p>
+    <div class="status-sub" style="margin-top:8px"><b>${esc(DEMO_LABEL[st.state] || st.state)}</b>${st.scenario ? ` — ${esc(DEMO_SCENARIOS[st.scenario] || st.scenario)}` : ""}${st.dataset_id ? ` — dataset <code>${esc(st.dataset_id)}</code>` : ""}${st.error ? ` — ${esc(st.error)}` : ""}</div>
+    ${live ? `<button type="button" class="danger" id="demo-abort" style="margin-top:8px">Abort run</button>` : ""}`;
+  el.querySelectorAll("[data-demo-start]").forEach((b) => b.addEventListener("click", () => demoStart(b.dataset.demoStart)));
+  const ab = $("#demo-abort");
+  if (ab) ab.addEventListener("click", demoAbort);
+}
+async function demoStart(scenario) {
+  const label = DEMO_SCENARIOS[scenario] || scenario;
+  if (!(await confirmDialog({
+    title: `Run ${label}?`,
+    body: `<p>This sends real attack traffic from ATK01 at this lab's own WAF, with fresh benign background traffic alongside it. It is captured as dataset purpose <code>demo</code> and is <b>never</b> counted as scorecard evidence.</p>`,
+    confirmLabel: "Start", danger: true,
+  }))) return;
+  await act(`/api/demo/start/${encodeURIComponent(scenario)}`, {}, (r) => `Demo: ${DEMO_LABEL[r.state] || r.state}`);
+  renderDemo();
+}
+async function demoAbort() {
+  if (!(await confirmDialog({ title: "Abort the running demo?", body: "<p>Stops the attack tool and the scenario run.</p>", confirmLabel: "Abort", danger: true }))) return;
+  await act("/api/demo/abort", {}, (r) => `Demo: ${DEMO_LABEL[r.state] || r.state}`);
+  renderDemo();
+}
+
+async function slow() { renderStatus(); renderDetections(); renderConfig(); renderControls(); renderFirewall(); renderPolicies(); renderAdaptation(); renderShadow(); renderChallenger(); renderIdsOnly(); renderModels(); renderNetwork(); renderAuthCtl(); renderExperiments(); renderAudit(); renderDemo(); if (selected) renderBaseline(); }
 
 loadRole().then(() => { refresh(); slow(); });
 setInterval(refresh, 2000);

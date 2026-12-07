@@ -1,0 +1,84 @@
+#!/bin/bash
+# Forced SSH command for the dashboard's "live demo attack" trigger (ADR-046).
+#
+# Installed on THIS host's authorized_keys as (one line, see docs/engineering/ADR-046.md
+# for the exact setup procedure):
+#   command="/home/gns3/uot/ai-adaptive-firewall/scripts/demo_control.sh",restrict,no-pty,\
+#   no-X11-forwarding,no-agent-forwarding,no-port-forwarding ssh-ed25519 AAAA... ctrl01-demo-trigger
+#
+# sshd puts whatever the client (the controller, via afw.demo.trigger) asked for into
+# $SSH_ORIGINAL_COMMAND, but the "command=" above means THIS script is the only thing that
+# key can ever run, whatever that variable contains — it is read, never executed. Only three
+# words are understood; anything else is refused. This key cannot reach anything else on this
+# host, even if it is stolen from the controller.
+set -uo pipefail
+
+REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+STATE_DIR="$HOME/.config/afw/demo"
+STATE_FILE="$STATE_DIR/state.json"
+PY="$REPO/scripts/_demo_state.py"
+mkdir -p "$STATE_DIR"
+
+# Independent allow-list (also enforced in afw.config.DemoConfig.scenarios and again inside
+# demo_attack.sh): three separate places have to agree before any tool ever runs on ATK01.
+ALLOWED=(web-sqli-probe net-portscan net-ssh-guessing web-content-discovery)
+is_allowed() {
+  local s
+  for s in "${ALLOWED[@]}"; do [ "$s" = "$1" ] && return 0; done
+  return 1
+}
+
+cmd="${SSH_ORIGINAL_COMMAND:-}"
+verb="${cmd%% *}"
+arg=""
+[ "$cmd" != "$verb" ] && arg="${cmd#* }"
+
+case "$verb" in
+  status)
+    python3 "$PY" read "$STATE_FILE"
+    ;;
+  abort)
+    run_id=$(python3 -c "
+import json
+try:
+    print(json.load(open('$STATE_FILE')).get('run_id') or '')
+except Exception:
+    print('')
+")
+    if [ -n "$run_id" ]; then
+      (cd "$REPO" && uv run --offline afw scenario abort "$run_id" "aborted via dashboard" >/dev/null 2>&1) || true
+    fi
+    rid_json=$(python3 "$PY" escape "$run_id")
+    python3 "$PY" write "$STATE_FILE" "{\"state\": \"aborted\", \"run_id\": $rid_json}"
+    python3 "$PY" read "$STATE_FILE"
+    ;;
+  start)
+    scenario="$arg"
+    if ! is_allowed "$scenario"; then
+      msg=$(python3 "$PY" escape "scenario not allowed for the demo trigger: $scenario")
+      echo "{\"state\": \"error\", \"error\": $msg}"
+      exit 0
+    fi
+    cur=$(python3 "$PY" state "$STATE_FILE")
+    case "$cur" in
+      idle|done|aborted|error) ;;
+      *)
+        msg=$(python3 "$PY" escape "a demo run is already $cur")
+        echo "{\"state\": \"error\", \"error\": $msg}"
+        exit 0
+        ;;
+    esac
+    scn_json=$(python3 "$PY" escape "$scenario")
+    started=$(date -u +%Y-%m-%dT%H:%M:%SZ)
+    started_json=$(python3 "$PY" escape "$started")
+    python3 "$PY" write "$STATE_FILE" \
+      "{\"state\": \"starting\", \"scenario\": $scn_json, \"started_at\": $started_json}"
+    setsid nohup "$REPO/scripts/demo_attack.sh" "$scenario" \
+      >"$STATE_DIR/last_run.log" 2>&1 </dev/null &
+    disown
+    python3 "$PY" read "$STATE_FILE"
+    ;;
+  *)
+    echo '{"state": "error", "error": "unknown demo command"}'
+    ;;
+esac

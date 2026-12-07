@@ -50,6 +50,13 @@ def test_synthetic_report_is_refused() -> None:
         scorecard({"label": "lab runs", "synthetic_datasets": ["x"], "per_run": []})
 
 
+def test_demo_report_is_refused() -> None:
+    with pytest.raises(ValueError, match="demo"):
+        scorecard({"label": "DEMO - NOT A RESULT", "per_run": []})
+    with pytest.raises(ValueError, match="demo"):
+        scorecard({"label": "lab runs", "demo_datasets": ["x"], "per_run": []})
+
+
 def test_no_runs_is_not_run_never_pass() -> None:
     card = scorecard({"label": "lab runs", "per_run": []})
     assert card["overall"] == "NOT_RUN"

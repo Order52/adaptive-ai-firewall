@@ -157,11 +157,11 @@ def _report(ds: str, recall: float, contained: int) -> ExperimentReport:
     )
 
 
-def _manifest(ds: str, generator: str = "team-run by x") -> DatasetManifest:
+def _manifest(ds: str, generator: str = "team-run by x", purpose: str = "test") -> DatasetManifest:
     return DatasetManifest(
         dataset_id=ds,
         app_id="rental",
-        purpose="test",
+        purpose=purpose,
         scenario="s",
         seed=0,
         start=T0,
@@ -186,3 +186,17 @@ def test_evaluation_refuses_synthetic_and_reports_cis_over_runs():
     assert two["arms"]["M2"]["recall"]["ci95_over_runs"] is None  # too few runs for a CI
     demo = aggregate(reps, [_manifest("r0", "synthetic")], allow_synthetic=True)
     assert demo["label"].startswith("SYNTHETIC")
+
+
+def test_evaluation_refuses_demo_triggered_datasets():
+    reps = [_report(f"r{i}", r, c) for i, (r, c) in enumerate([(0.8, 1), (0.6, 1), (1.0, 0)])]
+    manifests = [_manifest(r.dataset_id) for r in reps]
+    # by purpose=demo
+    with pytest.raises(ValueError, match="demo"):
+        aggregate(reps, [_manifest("r0", purpose="demo"), *manifests[1:]])
+    # by generator marker, independent of purpose
+    with pytest.raises(ValueError, match="demo"):
+        aggregate(reps, [_manifest("r0", generator="demo-trigger"), *manifests[1:]])
+    allowed = aggregate(reps, [_manifest("r0", purpose="demo"), *manifests[1:]], allow_demo=True)
+    assert allowed["label"] == "DEMO - NOT A RESULT"
+    assert allowed["demo_datasets"] == ["r0"]

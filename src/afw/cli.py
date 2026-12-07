@@ -199,7 +199,7 @@ def ds_list() -> None:
 def ds_capture(
     dataset_id: str,
     manifest: Annotated[Path, typer.Option(help="run manifest from the traffic generator")],
-    purpose: Annotated[str, typer.Option(help="train|validation|test|holdout|drift")],
+    purpose: Annotated[str, typer.Option(help="train|validation|test|holdout|drift|demo")],
 ) -> None:
     """Freeze observations of one recorded run (time range + labels from its manifest)."""
     from afw.correlation.engine import CorrelationEngine
@@ -749,6 +749,10 @@ def experiment_evaluate(
     allow_synthetic: Annotated[
         bool, typer.Option(help="permit synthetic data (output labelled NOT A RESULT)")
     ] = False,
+    allow_demo: Annotated[
+        bool,
+        typer.Option(help="permit admin-triggered demo datasets (output labelled NOT A RESULT)"),
+    ] = False,
     out: Annotated[Path | None, typer.Option(help="write the JSON report here")] = None,
     version: Annotated[
         int | None, typer.Option(help="evaluate this stored profile version (default: trusted)")
@@ -763,7 +767,7 @@ def experiment_evaluate(
 ) -> None:
     """M6: M0/M1/M2 across labelled attack runs with run-level confidence intervals."""
     from afw.ml.experiments import run_experiment
-    from afw.ml.run_evaluation import aggregate, is_synthetic
+    from afw.ml.run_evaluation import aggregate, is_demo, is_synthetic
     from afw.ml.streaming_arms import streaming_arms
 
     c = _container()
@@ -781,6 +785,12 @@ def experiment_evaluate(
     bad = [m.dataset_id for m in manifests if is_synthetic(m)]
     if bad and not allow_synthetic:
         typer.echo(f"refusing synthetic datasets {bad} (use --allow-synthetic for a labelled demo)")
+        raise typer.Exit(2)
+    bad_demo = [m.dataset_id for m in manifests if is_demo(m)]
+    if bad_demo and not allow_demo:
+        typer.echo(
+            f"refusing demo-triggered datasets {bad_demo} (use --allow-demo for a labelled demo)"
+        )
         raise typer.Exit(2)
     warm_ids = [d for d in warmup.split(",") if d]
     warm_m = [c.datasets.manifest(d) for d in warm_ids]
@@ -803,7 +813,7 @@ def experiment_evaluate(
         )
         for m in manifests
     ]
-    result = aggregate(reports, manifests, allow_synthetic=allow_synthetic)
+    result = aggregate(reports, manifests, allow_synthetic=allow_synthetic, allow_demo=allow_demo)
     text = json.dumps({**result, "per_run": [r.to_dict() for r in reports]}, indent=2, default=str)
     if out:
         out.write_text(text)

@@ -17,7 +17,7 @@ from ipaddress import IPv4Address, IPv4Network
 
 from afw.domain.events import HttpObservation, Provenance
 from afw.ml.datasets import DatasetManifest, Purpose, Role
-from afw.ml.run_evaluation import is_synthetic
+from afw.ml.run_evaluation import is_demo, is_synthetic
 
 UNTRUSTED_MAX = 0.01  # share of observations without full provenance before WARN
 _ADJUDICATION = (Purpose.TEST, Purpose.HOLDOUT)
@@ -136,6 +136,11 @@ def validate(
         "not_synthetic",
         not is_synthetic(m) or m.purpose not in _ADJUDICATION,
         "synthetic data cannot be used as test or holdout evidence",
+    )
+    add(
+        "not_demo_evidence",
+        not is_demo(m) or m.purpose not in _ADJUDICATION,
+        "a dashboard demo run must be captured with purpose=demo, never test or holdout",
     )
 
     # -- run journal (team runs)
