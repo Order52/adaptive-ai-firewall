@@ -34,3 +34,7 @@ false-unfamiliar only" until three runs per family exist.
 
 Declare the network families outside D1 to D4: defended by FW01 static rules, observed in shadow, reported
 descriptively. Cheaper, and honest, but gives no detection number for them.
+
+## Implementation
+
+`src/afw/ml/net_scorecard.py` (`net_scorecard`) judges N1 to N3 from one record per test run (format in its docstring), with unit tests on hand-made records (`tests/unit/test_net_scorecard.py`). Not wired to a CLI command yet: the team records the `/api/network` verdicts and run clock per run, then calls it; NOT_RUN until 3 test runs of a family exist.
