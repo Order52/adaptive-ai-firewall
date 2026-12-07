@@ -291,3 +291,18 @@ Separate gate from the live lab; say so first. Details: `engineering/OFFLINE_THI
 
 `afw lab build → start → provision-fw → provision-ids → deploy → layout → verify`
 (`DEPLOYMENT.md`), then capture benign traffic and `afw train bootstrap`.
+
+### Enforced arc, run from the dashboard (2026-12-07)
+
+Run on the real lab from a dedicated attacker address (10.77.10.222 on ATK01), driven only through the Live console as admin. Monitor mode, so the AI only proposed; the three operator actions were enforced and read back on the devices:
+
+| Time (UTC) | Step | Result |
+|---|---|---|
+| 19:09:26 | Rate-limit 5 min | enforced, `readback=true, traffic=blocked`; WAF `rate_limited` lists the source |
+| 19:10:06 | Deny at WAF 5 min | enforced and read back; WAF01 badge "deny 1 / limit 1" |
+| 19:12:30 | Block at FW01 5 min | enforced, `readback=true, legitimate_ok=true`; FW01 badge "pf blocks: 1" |
+| 19:14:26 to 19:17:30 | Expiry | each policy moved to `expired` by itself; `active_policies` empty, badges back to 0, stage strip lit "Expired" |
+
+Figures: `docs/figures/fig-dashboard-enforced-arc.png` (all three active), `fig-dashboard-enforced-expired.png` (after expiry).
+
+Known quirk: the first "Block at FW01" click in the run created no policy (its idempotency key matched the AI's earlier, never-applied block proposal); repeating it applied normally. Not yet investigated.
