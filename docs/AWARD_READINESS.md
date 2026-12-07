@@ -12,7 +12,7 @@ Status words: **PASS**, **FAIL**, **NOT_RUN** (cannot be judged yet), **OPEN** (
 
 | Gate | What | Status | Evidence | What remains (who) |
 |---|---|---|---|---|
-| W1 | Release criteria R1 to R8, quality gates | **PASS** | `RELEASE_CRITERIA.md`; this pass: `ruff check src tests` clean, `mypy src` clean (116 files), full pytest run green (494 tests) | nothing |
+| W1 | Release criteria R1 to R8, quality gates | **PASS** | `RELEASE_CRITERIA.md`; this pass: `ruff check src tests` clean, `mypy src` clean (116 files), full pytest run green (480 passed, 14 live-lab skipped) | nothing |
 | W2 | Live lab, `afw lab verify` 41/41, readiness | **PASS** on 2026-11-17 / 12-06; not re-run by this pass (it probes the live lab) | `artifacts/evidence/release-rehearsal-2026-11-17/`, `final-year-2026-12-06/` | re-run `afw lab verify` before the demo (team) |
 | A1 | Live correction of a false positive (unseen user) | **FAIL** (challenger 74.5 % vs champion 100 %, needed at most 50 %) | `final-year-2026-11-21/ad1-report.json` | Both attempts of its stop rule are spent. A re-test needs a new design written first (owner). Offline analogue with a more varied profile (E1.1): HST flag rate 0.588 vs 0.939, also **FAIL** (`award-2026-12-07/e11-a1-analogue.json`) |
 | A2 | Poisoning not worse | **PASS** | `final-year-2026-11-21/adaptation-experiment-ad2.json` | residual risk stays documented (4 or more colluding sources) |
@@ -69,7 +69,24 @@ Nothing can be generated (ADR-032, ADR-046). Every recorded run was replayed thr
 port scan, SSH guessing and content discovery have 2 each and each lacks a validation run; and the
 network families cannot pass D1 as the harness is built (section 1, row "net").
 
-STREAMING_PLACEHOLDER
+Full replay (`afw experiment evaluate --streaming --warmup p7-sel,p7-sel-shift` on 13 runs, then
+`afw experiment scorecard`, exit 1 = FAIL; `award-2026-12-07/replay-all-13-runs-streaming-v2*.json`).
+Of the 13 runs, 10 have an attack source with an HTTP window and are pooled; the scorecard is
+identical to the 2026-12-06 one (D1, D2, D4 PASS, D3 FAIL for both gated families, port scan and SSH
+NOT_RUN). Pooled over the 10 runs, mean per run:
+
+| Arm | Recall | Containment | Legitimate request success | FPR |
+|---|---|---|---|---|
+| M0 static | 0.0 | 0.0 | 1.0 | 0.0 |
+| M1 statistical | 0.987 | 1.0 | **1.0** | 0.0 |
+| M2 ML | 1.0 | 1.0 | 0.589 | 0.531 |
+| S-ML (streaming HST, learns online) | 1.0 | 1.0 | 0.857 | 0.160 |
+| HYB (M2 + online HST) | 1.0 | 1.0 | 0.491 | 0.638 |
+
+Two things follow. Online learning helps (S-ML restricts a legitimate source in 6 of the 10
+attack-bearing runs, against 10 of 10 for M2 and HYB) but does not remove the harm, which is the A1
+result seen on recorded data. Content discovery (2 runs, withheld family) is contained by every
+arm, with the same collateral pattern; its D5 learning comparison needs the third run first.
 
 ## 3. Other findings that hold the project back (reported, not refactored)
 
