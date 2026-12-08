@@ -81,6 +81,43 @@ Requirements on the data, checked by the code where possible:
 - Synthetic manifests are refused unless `--allow-synthetic` is passed. Any result
   that includes synthetic data is reported with `"SYNTHETIC": true`.
 
+## Amendment, predeclared 2026-12-08 (before any new introduction run exists)
+
+The original introduction run (`atk-contentdisc-20261126-1`) produces only 4 confirmed
+`content_discovery` windows; `KnownThreatClassifier.fit()` needs >= 20 per family
+(`min_per_family`), so step 3 can never run on it — not a result, a data-sufficiency gap
+discovered after the fact (`docs/AWARD_READINESS.md` D5 row). The owner approved a new
+2-attempt budget on 2026-12-08 to fix this the only way that does not touch the floor:
+**a new, longer introduction run supersedes the original as "the first run" in this
+protocol.** The 20-window floor itself (`min_per_family=20`) is **not** changed.
+
+- **Why duration, not luck, is the lever.** The window config is a *hopping* window
+  (`config/lab.yaml`: `length_s: 30, hop_s: 5`), so confirmed-window count for a run of
+  duration T is roughly `floor((T - 30) / 5) + 1` while traffic continues. The run that
+  already clears the floor, `atk-contentdisc-20261206-2` (177 s), produced 32 confirmed
+  windows; the too-short `atk-contentdisc-20261207-3` (~21 s) produced 4. This is the
+  concrete, measured basis for the new run's target, not a guess.
+- **New introduction run target:** sustained `web-content-discovery` traffic for **>=
+  180 s** (continuous, not multiple short bursts — confirmed windows need continuous
+  coverage under the 30 s/5 s hop), through the sanctioned scenario harness exactly as
+  every other run in this project (no new attack-generation tooling, ADR-032/046).
+- **What stays fixed from the original protocol:** known families and withheld family
+  unchanged; the existing two runs (`atk-contentdisc-20261206-2`, `-20261207-3`) remain
+  *variants* (recorded before any new introduction run, so they cannot have been chosen
+  to fit it); the step-3/9 recording order and the three pass criteria above are
+  unchanged; training/benign data unchanged.
+- **Recorded before the new run's labels exist** (same step-3 discipline as the original
+  predeclaration): this amendment is committed first; the new run's dataset is captured
+  and validated (`afwc dataset capture` / `afwc dataset validate`) before
+  `afwc experiment supervised --introduce <new run>` is ever invoked with it.
+- **If this one run still does not clear 20 windows** (e.g. if the harness's scenario
+  script pauses or the window's `min_requests: 3` floor drops low-traffic windows), the
+  remaining attempt may extend the target duration further, predeclared again before
+  being run; the 20-window floor is never moved either attempt.
+- Needs one new live attack run through the sanctioned harness: not started without the
+  owner's specific confirmation for this run (separate from the general ADR-050/D5
+  budget approval), since it is live attack traffic on the lab network.
+
 ## What is not claimed
 
 - The unit tests (`tests/unit/test_supervised.py`) use SYNTHETIC feature vectors. They
