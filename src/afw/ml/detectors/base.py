@@ -59,9 +59,17 @@ class Detector(ABC):
             occluded[i] = self.medians[i]
         return bool(self.score(occluded[None, :])[0] >= threshold)
 
-    def explain(self, row: np.ndarray, top_k: int = 5) -> tuple[FeatureContribution, ...]:
-        """Occlusion attribution: score drop when a feature is set to its profile median."""
-        base = float(self.score(row[None, :])[0])
+    def explain(
+        self, row: np.ndarray, top_k: int = 5, base: float | None = None
+    ) -> tuple[FeatureContribution, ...]:
+        """Occlusion attribution: score drop when a feature is set to its profile median.
+
+        ``base`` lets a caller that already scored this exact row pass that score in,
+        instead of paying a second detector call (a sklearn-backed detector's call
+        overhead dominates at these row counts, so this is a real saving, not a
+        rounding change — the value must be the caller's own `score(row[None, :])[0]`,
+        unrounded, or the deltas below would be computed against the wrong baseline)."""
+        base = float(self.score(row[None, :])[0]) if base is None else base
         occluded = np.repeat(row[None, :], len(FEATURE_NAMES), axis=0)
         idx = np.arange(len(FEATURE_NAMES))
         occluded[idx, idx] = self.medians
