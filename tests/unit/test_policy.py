@@ -343,3 +343,22 @@ def test_unapplied_proposals_do_not_affect_traffic_but_enforced_ones_do(svc):
         assert service.has_active(IPv4Address(ip), kinds)  # still de-duplicates proposals
         assert not service.is_affecting(IPv4Address(ip), kinds)  # nothing was applied
     assert service.is_affecting(IPv4Address(enforced), kinds)
+
+
+def test_operator_request_is_not_swallowed_by_a_recorded_ai_proposal(svc):
+    """Regression: in monitor mode the AI's block is only RECORDED. A person asking for the
+    same block must get a real, applied policy, not the AI's unapplied record back."""
+    service, backend, settings = svc
+    settings.set_mode(OperatingMode.MONITOR, "test")
+    ai = service.submit(intent(origin=PolicyOrigin.AI))
+    assert ai.state not in (S.ENFORCED, S.APPLIED_UNVERIFIED)
+    assert IPv4Address(ATTACKER) not in backend.state.blocked_sources
+
+    human = service.submit(intent(origin=PolicyOrigin.OPERATOR))
+    assert human.policy_id != ai.policy_id
+    assert human.state is S.ENFORCED
+    assert IPv4Address(ATTACKER) in backend.state.blocked_sources
+
+    # ...and a second identical operator request is still an idempotent no-op
+    again = service.submit(intent(origin=PolicyOrigin.OPERATOR))
+    assert again.policy_id == human.policy_id

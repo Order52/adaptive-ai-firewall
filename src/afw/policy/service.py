@@ -173,9 +173,22 @@ class PolicyService:
         with self._lock:
             now = self.clock()
             key = idempotency_key(intent)
+            owner = next(
+                (p for p in self.repo.in_states(OWNING_STATES) if p.idempotency_key == key), None
+            )
+            if owner is not None:
+                return owner  # the decision is already in force: idempotent no-op
             existing = self.repo.by_idempotency_key(key)
             if existing is not None and existing.state in TRACKED_STATES - {S.FAILED}:
-                return existing  # duplicate decision: idempotent no-op
+                human_over_proposal = (
+                    intent.origin in (PolicyOrigin.OPERATOR, PolicyOrigin.MCP)
+                    and existing.intent.origin is PolicyOrigin.AI
+                    and existing.state not in OWNING_STATES
+                )
+                # An AI proposal that was only recorded (monitor mode) or awaits approval owns
+                # nothing on the device, so it must not swallow a person's explicit request.
+                if not human_over_proposal:
+                    return existing  # duplicate decision: idempotent no-op
 
             mode = self.settings.get_mode()
             verdict = self.validator.validate(
