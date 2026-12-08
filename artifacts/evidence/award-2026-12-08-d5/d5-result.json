@@ -1,0 +1,119 @@
+{
+  "family": "content_discovery",
+  "SYNTHETIC": false,
+  "confirmed_windows": 48,
+  "introduction_first_seen": {
+    "unknown": 48
+  },
+  "variants_named_before": 0.0,
+  "variants_named_after": 0.8611111111111112,
+  "variants_not_benign_before": 1.0,
+  "variants_not_benign_after": 1.0,
+  "benign_fpr_before": 0.0,
+  "benign_fpr_after": 0.0,
+  "known_family_regressions": {},
+  "eligible": true,
+  "before": {
+    "n_windows": 594,
+    "SYNTHETIC": false,
+    "benign_fpr": 0.0,
+    "benign_fpr_ci95": [
+      0.0,
+      0.01
+    ],
+    "benign_windows": 382,
+    "per_family": {
+      "content_discovery": {
+        "windows": 36,
+        "recall": 0.0,
+        "recall_ci95_low": 0.0,
+        "recall_ci95_high": 0.0964,
+        "detected_as_other_family": 0.0,
+        "unknown": 1.0,
+        "missed_as_benign": 0.0
+      },
+      "credential_bruteforce": {
+        "windows": 176,
+        "recall": 1.0,
+        "recall_ci95_low": 0.9786,
+        "recall_ci95_high": 1.0,
+        "detected_as_other_family": 0.0,
+        "unknown": 0.0,
+        "missed_as_benign": 0.0
+      }
+    },
+    "confusion": {
+      "benign": {
+        "benign": 382
+      },
+      "content_discovery": {
+        "unknown": 36
+      },
+      "credential_bruteforce": {
+        "credential_bruteforce": 176
+      }
+    }
+  },
+  "after": {
+    "n_windows": 594,
+    "SYNTHETIC": false,
+    "benign_fpr": 0.0,
+    "benign_fpr_ci95": [
+      0.0,
+      0.01
+    ],
+    "benign_windows": 382,
+    "per_family": {
+      "content_discovery": {
+        "windows": 36,
+        "recall": 0.8611111111111112,
+        "recall_ci95_low": 0.7134,
+        "recall_ci95_high": 0.9392,
+        "detected_as_other_family": 0.0,
+        "unknown": 0.1388888888888889,
+        "missed_as_benign": 0.0
+      },
+      "credential_bruteforce": {
+        "windows": 176,
+        "recall": 1.0,
+        "recall_ci95_low": 0.9786,
+        "recall_ci95_high": 1.0,
+        "detected_as_other_family": 0.0,
+        "unknown": 0.0,
+        "missed_as_benign": 0.0
+      }
+    },
+    "confusion": {
+      "benign": {
+        "benign": 382
+      },
+      "content_discovery": {
+        "unknown": 5,
+        "content_discovery": 31
+      },
+      "credential_bruteforce": {
+        "credential_bruteforce": 176
+      }
+    }
+  },
+  "train": [
+    "atk-bruteforce-20261107-1",
+    "atk-bruteforce-20261107-2",
+    "atk-bruteforce-20261107-3",
+    "atk-sqli-20261109-1",
+    "atk-sqli-20261126-2",
+    "atk-sqli-20261126-3",
+    "atk-sqli-20261206-2",
+    "p7-sel",
+    "p7-sel-shift",
+    "a3-sel",
+    "a4-final",
+    "a4-final-shift",
+    "a4-final-hh"
+  ],
+  "test": [
+    "atk-contentdisc-20261206-2",
+    "atk-contentdisc-20261207-3",
+    "atk-bruteforce-20261107-validation"
+  ]
+}

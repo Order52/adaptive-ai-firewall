@@ -118,6 +118,19 @@ protocol.** The 20-window floor itself (`min_per_family=20`) is **not** changed.
   owner's specific confirmation for this run (separate from the general ADR-050/D5
   budget approval), since it is live attack traffic on the lab network.
 
+## Amendment result, measured 2026-12-08
+
+New introduction run `atk-contentdisc-20261208-2` (237 s sustained traffic, 48 confirmed windows,
+well over the 20-window floor). **All three predeclared criteria pass**: new-family recall 0.0
+(frozen) -> 0.8611 (challenger), non-overlapping 95% CIs ([0.0, 0.0964] vs [0.7134, 0.9392]);
+benign FPR unchanged at 0.0; no known-family recall drop. Full evidence:
+`artifacts/evidence/award-2026-12-08-d5/`. One finding along the way: `port_scan` and
+`ssh_bruteforce` cannot serve as known families for this classifier either (3 and 0 HTTP windows
+across all existing runs) — the measurement's known-family baseline is `credential_bruteforce` and
+`sql_injection` only; this is the same structural cause already documented for `net-ssh-guessing`'s
+D1/D2 failure, not a new problem this amendment introduced. This is one attempt of the 2-attempt
+budget; the second is not spent, since this one already passes.
+
 ## What is not claimed
 
 - The unit tests (`tests/unit/test_supervised.py`) use SYNTHETIC feature vectors. They
