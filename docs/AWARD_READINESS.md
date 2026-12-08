@@ -15,7 +15,7 @@ Status words: **PASS**, **FAIL**, **NOT_RUN** (cannot be judged yet), **OPEN** (
 | W1 | Release criteria R1 to R8, quality gates | **PASS** | `RELEASE_CRITERIA.md`; this pass: `ruff check src tests` clean, `mypy src` clean (116 files), full pytest run green (481 passed, 14 live-lab skipped) | nothing |
 | W2 | Live lab, `afw lab verify` 41/41, readiness | **PASS** on 2026-11-17 / 12-06; not re-run by this pass (it probes the live lab) | `artifacts/evidence/release-rehearsal-2026-11-17/`, `final-year-2026-12-06/` | re-run `afw lab verify` before the demo (team) |
 | A1 | Live correction of a false positive (unseen user) | **PASS, measured 2026-12-08 (owner-approved 2-attempt budget; attempt 1 blocked/not a result, attempt 2 PASSES, budget now fully spent).** Original 2026-11-21 test and its E1.1 offline analogue both still stand as the historical FAIL evidence against the plain challenger at that time (74.5%/100%; 0.588/0.939). Attempt 1 (ADR-050 offline reconstruction) blocked: the 2026-11-21 unseen user's raw observations are purged by retention (confirmed on every reachable DB copy), not a result either way. Attempt 2 (fresh live run, owner's specific go-ahead via `AskUserQuestion`): vouched 6 new users + 1 unvouched unseen user, ~110 min live traffic. **Both the plain, already-deployed shadow challenger (79.8% -> 8.5%, ratio 0.107) and the ADR-050 masked-HST+guard design (78.5% -> 16.1%, ratio 0.206) PASS** (needed <= 0.5) | `final-year-2026-11-21/ad1-report.json`; `award-2026-12-07/e11-a1-analogue.json`; ADR-050; `award-2026-12-08-adr050/README.md`, `a1-live-plain-challenger-report.json`, `a1-live-adr050-result.json` | This is new evidence the gate can pass on fresh data — not a promotion (human promotion step unchanged; no auto-promotion). A1's budget is now fully spent either way it is measured |
-| A2 | Poisoning not worse | **PASS** | `final-year-2026-11-21/adaptation-experiment-ad2.json` | residual risk stays documented (4 or more colluding sources) |
+| A2 | Poisoning not worse | **PASS** | `final-year-2026-11-21/adaptation-experiment-ad2.json`; `award-2026-12-08-hardtests/` | residual risk stays documented, corrected 2026-12-08: **2 or more** colluding tenured sources (not 4 — the original 2026-11-21 data already showed 2 sources at 36% poison share; the "4+" figure in earlier docs described only the largest set tested, not a measured threshold). A single source cannot poison at all (existing admission control blocks it) |
 | A3 | Governance gate evaluates and decides | **Gate itself: PASS as a governance check** (runs, refuses for a stated reason). Challenger design: original + ADR-048's two relaxations all **FAIL**; **ADR-050's masked-HST + frozen sensitive-feature guard PASSES all four criteria on both holdouts, attempt 1 of 2, 2026-12-08** (every per-feature delta >= 0, benign FPR 0.0815/0.0823 vs champion 0.9462/0.9115, attack recall 1.0 = champion) | `final-year-2026-11-21/gate-evaluation.txt`; `award-2026-12-07/e2-a3-options.json`; ADR-048; ADR-050; `award-2026-12-08-adr050/` | **This is offline evidence a sensitivity-passing design exists, not a live promotable artifact** — see "Promotion readiness" below. Nothing was promoted; the live gate, validator and promotion flow are unchanged |
 | A4 | Restart safe | **PASS** (1182 before and after) | `final-year-2026-11-21/README.md` | nothing |
 | D1 | Containment (brute force, SQL injection) | **PASS** (6 of 6 and 7 of 7 runs now on record, all attackers contained) | `award-2026-12-08/replay-final-22.scorecard.json` | nothing |
@@ -223,11 +223,15 @@ sources: a single source cannot poison at all (existing admission control blocks
 sources on, the challenger fully normalises the poison (0 % fresh-poison detection) and the
 ADR-050 guard gives no protection against it either, confirmed exactly as predeclared, because the
 poison is built to avoid the sensitive-feature channel entirely — an honest limitation, not a
-defect. **Drift** — a real-data proxy (no fabricated app-upgrade dataset) found the champion HST
-flags 100 % of legitimate windows touching any route the profile hasn't seen enough sources use,
-at every profile version; 13.7 % of real traffic already has such a window — a genuine fragility
-to document, not fixed here (fixing it means a threshold/design change, out of scope for this
-pass). **Shared-address/household** — the specific failure already found and fixed for the login
+defect. **Drift** — a real-data proxy (no fabricated app-upgrade dataset) found the champion HST's
+*raw score* flags 100 % of legitimate windows touching a route the profile hasn't seen enough
+sources use (13.7 % of real traffic has one); re-checked 2026-12-08 through the real decision
+pipeline (not just the raw score), the already-deployed ADR-047 corroboration rule already catches
+almost all of it — of 500 such real windows, 93 % get no restriction at all, 6.8 % get a
+non-traffic-affecting `WATCH` (the same observational-only tier IDS-only evidence gets), and only
+0.2 % reach an actual rate-limit, 0 % a block. **No new design is needed here**: this is the same
+mechanism that already fixed W1, working as intended; correcting the raw-score framing to the
+decision-level numbers is the only change this needed. **Shared-address/household** — the specific failure already found and fixed for the login
 controls (`distinct_usernames` miscalibration) does not recur in the ADR-050 guard; see
 "Promotion readiness" step 5 above for what still must gate any future live wiring.
 

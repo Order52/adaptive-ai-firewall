@@ -170,7 +170,7 @@ its operation were brought to release quality; none of this changes the detectio
 5. **Hardening.** Done: FW01 IDS-feed heartbeat (ADR-037) and RELP for WAF01/APP01 (ADR-038).
    Left: FW01's IDS feed cannot use RELP (OPNsense), so it keeps a ~100 s loss window.
    Real-country inbound enforcement can only be verified by read-back in this lab.
-6. **Residual poisoning risk** from 4 or more colluding similar sources.
+6. **Residual poisoning risk** from 2 or more colluding similar sources (corrected 2026-12-08; the original 2026-11-21 A2 data already showed this at 2 sources, previously misstated as 4 or more).
 7. **Network-wide visibility is partial; network novelty is validated for benign FP only.**
    - *Visibility.* Only the ATTACK and USERS segments cross FW01's Suricata.
      DMZ/APP/DB/MGMT and intra-segment traffic are invisible, and TLS is opaque beyond

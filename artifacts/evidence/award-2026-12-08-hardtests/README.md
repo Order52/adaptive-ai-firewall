@@ -63,6 +63,19 @@ to look normal to it) and the challenger fully normalises it: fresh poison probe
 documented residual risk, now quantified down to its exact break point (n=2) and up through n=5,
 where poison is the majority (61 %) of everything the challenger learns.
 
+**Correction, 2026-12-08, before any new design was considered:** several project docs
+(`AWARD_READINESS.md`, `AUTO_PROMOTION_REVIEW.md`, `FINAL_DEMO.md`, `PROJECT_STATUS.md`) stated
+this residual risk as "4 or more colluding sources". Checked against the *original*
+`adaptation-experiment-ad2.json` (2026-11-21, not this new sweep): it already measured n=2 at
+`poison_share_of_learned = 0.3606`, identical to this sweep's n=2 result. The "4" was never a
+measured threshold — it was simply the largest source count the original A2 harness tested,
+written up as if it were the minimum. The poisoning mechanism itself (in-distribution poison
+bypasses the anomaly-corroboration admission path entirely, by construction, landing on the
+ordinary tenure/rate/share-cap path instead) is unchanged and was already correctly described;
+only the "4" number was wrong. **This is a documentation-accuracy fix, not evidence of a new
+live-admission-rule defect** — corrected to "2 or more" in every doc that stated it; no new
+learner design was built, since nothing here shows the harness diverging from the live rules.
+
 **ADR-050 guard: confirms the predeclared expectation, 0 % at every n.** `poison_windows` holds
 every `SENSITIVE` feature at or below the trusted median specifically so the guard's sensitive-
 range rule cannot see it; measured, not assumed. **This is a real, honest limit of ADR-050's
@@ -87,17 +100,33 @@ version already on disk:
 | v4 | 0.1372 | 0.3792 | 1.0 |
 
 **Finding:** 13.7 % of real, already-recorded legitimate traffic already touches at least one route
-the profile's `EndpointCatalog` had not seen enough sources use to call "known" — and the HST
-flags **100 %** of those windows at every profile version, independent of the version's overall
-flag rate otherwise improving (v2 to v4). A real route addition (an app upgrade) would land
-exactly here: a route nobody has used `min_sources` times yet is indistinguishable, to this
-single-detector raw score, from a scanner hitting unknown routes. **This is a genuine drift
-fragility, not a code defect** — the feature and detector are working as designed; the design
-itself has no separate "new legitimate route" allowance. Fixing it would mean either loosening
-`unknown_route_frac`'s weight or adding a grace period for newly-seen routes with enough
-corroborating sources — both are threshold/design changes, explicitly out of scope for "never move
-a threshold after seeing a result" within this hard-test pass. **Reported as a limitation for a
-future ADR, not fixed here.**
+the profile's `EndpointCatalog` had not seen enough sources use to call "known" — and the HST's
+**raw score** flags 100 % of those windows at every profile version, independent of the version's
+overall flag rate otherwise improving (v2 to v4).
+
+**Correction, 2026-12-08, before any new design was considered:** a raw single-detector score is
+not a restriction — the same point already made for (d) below, which this section originally
+failed to apply to itself. Re-checked through the real decision pipeline
+(`CorrelationEngine.assess` + `DecisionEngine.decide`, not just `HalfSpaceTreesDetector.score`) on
+500 real unknown-route windows from the same holdouts, under the currently deployed config
+(`behavior_only_rate_limit: false`, ADR-047):
+
+| outcome | count (of 500) |
+|---|---|
+| no restriction | 465 (93.0 %) |
+| `WATCH` (observational only — same non-traffic-affecting tier IDS-only evidence gets) | 34 (6.8 %) |
+| `RATE_LIMIT` | 1 (0.2 %) |
+| `SOURCE_BLOCK` | 0 (0.0 %) |
+
+Every `WATCH` case had `corroborating_categories == ['behavior_ml']` only — exactly the single-
+category case ADR-047 already exists to stop from becoming a traffic-affecting action. **This is
+the same mechanism that already fixed W1, already deployed, already working as intended here too
+— not a new gap.** `artifacts/evidence/award-2026-12-08-hardtests/drift_decision_recheck.py` is the
+script used; script output archived alongside. **No new design was built**: the only change this
+needed was correcting the raw-score framing (100 % HST flag) to what the real decision pipeline
+actually does with it (0.2 % rate-limited, 0 % blocked). The 6.8 % `WATCH`-only rate is a real,
+small, already-bounded cost (extra monitoring noise, no traffic impact) worth knowing about, not a
+defect requiring new infrastructure.
 
 ## (d) Shared-address (NAT) and household accounts vs. the ADR-050 guard
 
@@ -130,8 +159,11 @@ go/no-go signal in isolation.
 ## What this section changes
 
 Nothing in the stop-rule gate table (A1-A4, D1-D5); no threshold moved; no validator or gate
-weakened. Two limitations are newly documented for future work: drift fragility to unknown routes
-(c), and the residual poisoning risk now quantified by source count (b). Promotion readiness for
-ADR-050 gains one explicit new requirement: corroboration, not the guard alone, must gate any live
+weakened; no new detector/learner code. One pre-existing documentation error is corrected
+(residual poisoning risk, "4 or more" -> "2 or more" colluding sources, (b)), and one finding is
+corrected from a raw single-detector score to what the real decision pipeline does with it (c);
+both re-checks concluded the already-deployed mechanisms already handle these cases, so neither
+needed a new design. Promotion readiness for ADR-050 gains one explicit new requirement:
+corroboration, not the guard alone, must gate any live
 restriction — folded into `docs/engineering/HARD_TESTS_2026-12-08.md`'s already-stated "Promotion
 readiness" expectations.
