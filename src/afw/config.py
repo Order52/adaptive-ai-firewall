@@ -235,6 +235,22 @@ class GeoEnforcementConfig(_Cfg):
     egress_source: IPv4Address | None = None  # agent-owned address in a zone the rule covers
 
 
+class DiagConfig(_Cfg):
+    """Allow-listed read-only diagnostics per device (dashboard "Diagnostics", admin-only).
+
+    Disabled by default. There is no shell and no free-form input anywhere on this path:
+    the command is one of a fixed set, the target is a NAME from ``targets`` below, and the
+    controller reaches a host only through its existing token-authenticated probe agent,
+    which holds its own, independent copy of the target list. Every run is audited and
+    rate-limited, runs with a timeout, and its output is capped."""
+
+    enabled: bool = False
+    timeout_s: float = Field(default=15.0, ge=1, le=60)
+    min_interval_s: float = Field(default=2.0, ge=0)
+    max_output_chars: int = Field(default=6000, ge=200, le=20000)
+    targets: dict[str, EgressTarget] = {}
+
+
 class DemoConfig(_Cfg):
     """Admin-triggered live demo attacks, run from the host (ADR-046).
 
@@ -288,6 +304,7 @@ class LabConfig(_Cfg):
     geo_simulation: dict[str, tuple[IPv4Address, ...]] = {}
     geo_enforcement: GeoEnforcementConfig = GeoEnforcementConfig()
     demo: DemoConfig = DemoConfig()
+    diag: DiagConfig = DiagConfig()
 
     @model_validator(mode="after")
     def _references(self) -> LabConfig:

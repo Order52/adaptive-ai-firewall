@@ -369,3 +369,20 @@ uv run afw lab deploy --limit ctrl01     # copies the token file; the old value 
 `issue` with an existing name replaces it and prints the new secret once. Save each new value to its file under `~/.config/afw/api/` (`admin.token`, `operator.token`, `dashboard.token`, `mcp.token`), update the MCP client's token, and remove the plain-text copies from the two handoff files. `fw01-geo` (FW01's list pull) must be rotated together with FW01's pull credential, so use the credential-rotation runbook for it. Note: `afw lab deploy` also rewrites the controller config from the repo, which lacks the live `behavior_only_rate_limit: false`; add that to `config/lab.yaml` first.
 
 **Polish pass.** Every tab was checked at 1920 px and 390 px: no horizontal page scroll, no console errors. On a phone the wide data tables now scroll sideways inside their cards instead of being clipped; the device panel stacks without overflow.
+
+### Diagnostics terminal (allow-listed commands, 2026-12-08)
+
+Decision (the user chose the allow-listed option, not a shell): each device with a probe agent (USR01, ATK01) offers **ping**, **port check** (`nc -z`), **path** (ICMP with rising TTL, no extra package) and **HTTP headers** (`curl -I`, WAF/app ports only); FW01 and WAF01 offer **read back tables**, which runs nothing on the device and shows what the controller read back (pf block table and `AFW_GEO_IN/OUT`; WAF deny and rate-limit lists). The output appears in a terminal-style view with the command line, exit code, duration and time. Other devices say plainly that they have no diagnostics.
+
+What makes it safe:
+- **No shell, no PTY, no free-form input.** The request is two enums and a target *name* (`^[a-z0-9-]+$`, `extra` fields forbidden). An address, a command string, `rm -rf /`, `x; id` and `$(id)` are all refused with 422; a command a device does not offer is refused with 400; CTRL01 and DB01 etc. are not valid devices.
+- **Disabled by default** (`diag.enabled: false`); `config/lab.yaml` enables it for this lab.
+- **Two independent allow-lists.** Targets are named in `diag.targets` on the controller and again in each probe agent's own `AFW_PROBE_DIAG` (rendered by the probe role from the same file), so a leaked controller token cannot name a new target. The agent runs fixed argv with no shell, a hard timeout and capped output, only for the controller's address with its bearer token (the existing route).
+- **Admin-only, audited** (`diag.run`: who, device, command, target, exit), **rate-limited** (one per `diag.min_interval_s`, default 2 s, per admin; excess is 429), time-limited, output capped (`diag.max_output_chars`).
+- Isolation targets (`app01-direct`, `db01-postgres`, `ctrl01-ssh`) show that clients cannot reach what they must not: ATK01's port check to APP01 times out, to the WAF it succeeds (`fig-diagnostics-atk01.png`).
+
+Live changes for this (2026-12-08): the updated agent on USR01 and ATK01 (`/opt/afw/probe/probe_agent.py`, backup `probe_agent.py.bak-pre-diag`) plus the `AFW_PROBE_DIAG` line in `afw-probe.service`; `/etc/sysctl.d/60-afw-probe-ping.conf` (`net.ipv4.ping_group_range = 991 991`: only the `afwprobe` group may open unprivileged ICMP sockets, no capability granted); the `diag:` block appended to `/etc/afw/lab.yaml` on CTRL01 (backup `lab.yaml.bak-pre-diag`); controller restarted.
+
+Tests: `test_diagnostics_are_an_allow_list_admin_only_audited_and_rate_limited` (role gating, every refusal above, rate limit, audit), `test_diagnostics_disabled_in_config_refuse_everything`, the route-role table and the static check of the endpoints the page may call.
+
+Front end: a plain `<pre>`-style view, styled as a terminal. xterm.js (MIT) was considered and **not used**: it exists to emulate a terminal with input and ANSI/PTY streams, and this view only shows fixed plain-text output, so 300 KB of vendored emulator would add nothing and widen the attack surface. If a PTY is ever added, xterm.js with ttyd is still the candidate.

@@ -420,3 +420,16 @@ html.presenter .guide { font-size: 1.1em; }
   main table th, main table td { white-space: nowrap; }
   table.matrix th, table.matrix td { white-space: normal; }
 }
+
+/* diagnostics terminal view: output only, no input */
+.seg { display: inline-flex; flex-wrap: wrap; gap: 0; margin: 0 var(--s-3) var(--s-2) 0; border: 1px solid var(--border-strong); border-radius: var(--r-1); overflow: hidden; }
+.seg button { border: 0; border-radius: 0; background: var(--surface-1); color: var(--text-secondary); padding: 0.35rem 0.8rem; }
+.seg button + button { border-left: 1px solid var(--border-strong); }
+.seg button.on { background: var(--accent); color: var(--on-accent); font-weight: 600; }
+.term { background: #0b1220; color: #d6e2f0; font: 0.82rem/1.45 var(--font-data); border-radius: var(--r-2); padding: var(--s-3); margin: var(--s-3) 0; max-height: 22rem; overflow: auto; border: 1px solid #1f2d44; }
+.term-run + .term-run { border-top: 1px dashed #2a3b57; margin-top: var(--s-3); padding-top: var(--s-3); }
+.term-cmd { color: #8fd0ff; overflow-wrap: anywhere; } .term-cmd .ps { color: #5fd38d; margin-right: 0.4rem; }
+.term-out { white-space: pre-wrap; overflow-wrap: anywhere; }
+.term-meta { color: #7f93ad; font-size: 0.75rem; margin-top: 0.2rem; }
+.term-empty { color: #7f93ad; }
+.term:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }

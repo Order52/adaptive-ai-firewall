@@ -29,7 +29,7 @@ class LabProbe:
         self.timeout = timeout_s
 
     def _ask(
-        self, source: IPv4Address, op: str = "probe", **params: str
+        self, source: IPv4Address, op: str = "probe", timeout: float | None = None, **params: str
     ) -> dict[str, object] | None:
         agent = next((a for a in self.agents if source in a.owns), None)
         if agent is None:
@@ -39,7 +39,7 @@ class LabProbe:
                 f"{agent.url}/v1/{op}",
                 params={"source": str(source), **params},
                 headers={"Authorization": f"Bearer {agent.token}"},
-                timeout=self.timeout,
+                timeout=timeout or self.timeout,
             )
             r.raise_for_status()
             data = r.json()
@@ -56,6 +56,10 @@ class LabProbe:
         if res is None or res.get("error") == "source_not_local":
             return None
         return not bool(res.get("connected"))
+
+    def diag(self, source: IPv4Address, command: str, target: str) -> dict[str, object] | None:
+        """Fixed command + named target only; the agent validates both against its own list."""
+        return self._ask(source, "diag", timeout=20.0, command=command, target=target)
 
     def egress_connects(self, source: IPv4Address, target: str) -> bool | None:
         res = self._ask(source, "egress", target=target)

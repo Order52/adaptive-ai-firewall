@@ -7,6 +7,20 @@
       {%- for n, t in (g.egress_targets | default({})).items() -%}
       {{ n }}={{ t.address }}:{{ t.port | default(443) }}{{ '' if loop.last else ',' }}
       {%- endfor -%}
+- name: Diagnostic targets (single source of truth is config/lab.yaml, diag.targets)
+  ansible.builtin.set_fact:
+    probe_diag: >-
+      {%- set g = (lookup('file', repo_root ~ '/config/lab.yaml') | from_yaml).diag | default({}) -%}
+      {%- for n, t in (g.targets | default({})).items() -%}
+      {{ n }}={{ t.address }}:{{ t.port | default(443) }}{{ '' if loop.last else ',' }}
+      {%- endfor -%}
+- name: Unprivileged ICMP echo for the probe user only (diagnostic ping; no capability granted)
+  ansible.builtin.copy:
+    dest: /etc/sysctl.d/60-afw-probe-ping.conf
+    mode: "0644"
+    content: "net.ipv4.ping_group_range = {{ probe_gid }} {{ probe_gid }}\n"
+  vars:
+    probe_gid: "{{ (lookup('ansible.builtin.pipe', 'getent group afwprobe | cut -d: -f3') | default('991')) }}"
 - name: Code directory
   ansible.builtin.file: {path: /opt/afw/probe, state: directory, mode: "0755"}
 - name: Probe user
@@ -32,6 +46,7 @@
       Environment=AFW_LAB_CA=/etc/afw/tls/lab-ca.pem
       Environment=AFW_PROBE_TOKEN_FILE=/etc/afw/probe.token
       Environment=AFW_PROBE_EGRESS={{ probe_egress }}
+      Environment=AFW_PROBE_DIAG={{ probe_diag }}
       ExecStart=/usr/bin/python3 /opt/afw/probe/probe_agent.py
       Restart=on-failure
       NoNewPrivileges=true

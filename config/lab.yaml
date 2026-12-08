@@ -142,6 +142,19 @@ geo_enforcement:
     google-dns: {address: 8.8.8.8, port: 443}
     alidns-cn: {address: 223.5.5.5, port: 443}   # a real CN address (DB-IP: CN) so a CN block is provable
 
+# Allow-listed read-only diagnostics from the device panel (admin-only; targets are NAMES).
+# The probe agents on USR01/ATK01 hold their own copy of this list (AFW_PROBE_DIAG, rendered by
+# the probe role from here), so a leaked controller token still cannot name a new target.
+diag:
+  enabled: true
+  targets:
+    waf01-https: {address: 10.77.30.10, port: 443}
+    app01-direct: {address: 10.77.40.10, port: 8000}   # clients must NOT reach this: isolation check
+    db01-postgres: {address: 10.77.60.10, port: 5432}  # clients must NOT reach this: isolation check
+    ctrl01-ssh: {address: 10.77.50.10, port: 22}       # clients must NOT reach this: isolation check
+    cloudflare-dns: {address: 1.1.1.1, port: 443}
+    alidns-cn: {address: 223.5.5.5, port: 443}
+
 # Live demo-attack trigger from the dashboard (ADR-046). Admin-only, disabled by
 # default elsewhere; enabled here because this lab's own forced-command SSH key
 # (scripts/demo_control.sh) is installed. All other fields use their documented

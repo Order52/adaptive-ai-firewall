@@ -78,6 +78,8 @@ def test_device_panel_uses_only_documented_endpoints_and_no_credentials():
         "/api/geo/status",
         "/api/geo/preview/",
         "/api/access/targets",
+        "/api/diag/commands",
+        "/api/diag/run",
         "/api/access/waf",
         "/api/access/egress/",
         "/api/policies/simulate",

@@ -30,7 +30,7 @@ const DEV_BLURB = {
 };
 const GEO_COUNTRIES = [["CN", "China"], ["RU", "Russia"]];
 
-const D = { res: {}, targets: null, geo: null, busy: false, lastHtml: "", note: "", g: null };
+const D = { res: {}, targets: null, geo: null, busy: false, lastHtml: "", note: "", g: null, diag: null, term: {}, tsel: {}, tbusy: false, tnote: "" };
 
 const devInfo = (id) => (NODES[id] ? { ...NODES[id], id, kind: "device" } : SWITCHES[id] ? { ...SWITCHES[id], id, kind: "switch", ip: "layer-2 switch", role: "zone switch" } : null);
 const isGeoPolicy = (p) => p.intent && p.intent.kind === "geo_block";
@@ -50,6 +50,7 @@ function closeDevice() {
 async function loadDevData() {
   try { D.geo = await api("/api/geo/status"); } catch (_) { /* optional */ }
   if (!D.targets) { try { D.targets = await api("/api/access/targets"); } catch (_) { /* optional */ } }
+  if (!D.diag) { try { D.diag = await api("/api/diag/commands"); } catch (_) { /* optional */ } }
   if (L.dev) renderCase();
 }
 
@@ -245,6 +246,34 @@ function guideHtml() {
     <ol>${GUIDE_STEPS.map(([k, t, d], i) => { const st = g.steps[i] || { state: "wait" }; return `<li class="gs ${st.state}"><span class="gn">${i + 1}</span><div><b>${esc(t)}</b> <span class="gstate">${icon[st.state]}</span><div class="muted">${esc(st.note || d)}</div></div></li>`; }).join("")}</ol></div>`;
 }
 
+// ---- diagnostics: a terminal-style VIEW of a fixed, read-only command set (no input, no shell)
+const CMD_WORDS = { ping: "ping", tcp: "port check", traceroute: "path", curl_head: "HTTP headers", table_readback: "read back tables" };
+async function runDiag(dev, command, target) {
+  D.tbusy = true; D.tnote = ""; D.lastHtml = ""; renderCase();
+  try {
+    const body = { device: dev, command, ...(target ? { target } : {}) };
+    const r = await api("/api/diag/run", { method: "POST", body: JSON.stringify(body) });
+    (D.term[dev] = D.term[dev] || []).unshift(r); D.term[dev] = D.term[dev].slice(0, 6);
+  } catch (e) { D.tnote = e.message.replace(/^\d+ /, "").replace(/^\{"detail":"?/, "").replace(/"?\}$/, ""); }
+  D.tbusy = false; D.lastHtml = ""; renderCase();
+}
+function diagHtml(id) {
+  const dg = D.diag;
+  if (!dg) return "";
+  const cmds = dg.devices && dg.devices[id];
+  if (!dg.enabled) return `<div class="sect"><h3>Diagnostics</h3><div class="empty">Diagnostics are disabled in the controller config.</div></div>`;
+  if (!cmds) return `<div class="sect"><h3>Diagnostics</h3><div class="empty">No diagnostics for this device: it has no probe agent and the controller holds no table of it.</div></div>`;
+  const admin = ROLE === "admin", sel = D.tsel[id] || {}, cur = sel.cmd || cmds[0], needT = cur !== "table_readback", tg = sel.target || (dg.targets[0] || {}).name;
+  const out = (D.term[id] || []).map((r) => `<div class="term-run"><div class="term-cmd"><span class="ps">$</span> ${esc(r.shown)}</div><div class="term-out">${esc(r.output)}</div><div class="term-meta">exit ${esc(r.exit)} · ${esc(r.ms)} ms · ${tShort(r.at)}</div></div>`).join("");
+  return `<div class="sect"><h3>Diagnostics (read-only, fixed commands)</h3>
+    <div class="seg" role="group" aria-label="Command">${cmds.map((c) => `<button type="button" class="${c === cur ? "on" : ""}" aria-pressed="${c === cur}" data-dcmd="${esc(c)}">${esc(CMD_WORDS[c] || c)}</button>`).join("")}</div>
+    ${needT ? `<label class="inl">Target <select id="dtarget">${dg.targets.map((t) => `<option value="${esc(t.name)}" ${t.name === tg ? "selected" : ""}>${esc(t.name)} (${esc(t.address)}:${esc(t.port)})</option>`).join("")}</select></label>` : ""}
+    ${admin ? `<button class="primary" data-drun ${D.tbusy ? "disabled" : ""}>${D.tbusy ? "Running…" : "Run"}</button>` : `<p class="hint">Running a diagnostic needs an admin token.</p>`}
+    ${D.tnote ? `<p class="hint" role="alert">${esc(D.tnote)}</p>` : ""}
+    <div class="term" role="log" aria-label="Diagnostic output" tabindex="0">${out || `<div class="term-empty">Choose a command and press Run. Output appears here.</div>`}</div>
+    <p class="hint">There is no shell and no free-form input: the command and the target are picked from lists fixed on the server, the host runs it through its own token-protected probe agent (which keeps its own copy of the target list), and every run is audited, rate-limited and time-limited. Table read-back runs nothing on the device: it shows what the controller read back from it.</p></div>`;
+}
+
 function renderDevice(host) {
   const id = L.dev, d = devInfo(id);
   if (!d) { closeDevice(); return; }
@@ -262,7 +291,8 @@ function renderDevice(host) {
     <div class="sect"><h3>What the controller knows</h3><dl class="kv">${act1.map(([k, v]) => `<dt>${esc(k)}</dt><dd>${esc(v)}</dd>`).join("")}</dl></div>
     ${pols.length ? `<div class="sect"><h3>Restrictions held here</h3>${pols.map((p) => `<div class="ev"><b>${esc(p.intent.kind)}</b> ${esc((p.intent.target || {}).source_ip || (p.intent.target || {}).country_code || "")} · ${esc(p.state)} · by ${esc(p.intent.origin)} · ${tShort(p.created_at)}</div>`).join("")}</div>` : ""}
     <div class="sect"><h3>Open its own interface</h3>${links.map((l) => `<div class="lnk-row"><a class="btnlink" href="${esc(l.href)}" target="_blank" rel="noopener noreferrer">${esc(l.label)}</a><span class="muted">${esc(l.note)}</span></div>`).join("") || `<div class="empty">No graphical interface.</div>`}
-      <p class="hint">Opens in its own tab through your SSH tunnel. The dashboard stores no device password and does not proxy the device, so a stolen dashboard token cannot become device access. There is deliberately no shell in the browser: see the access checks below.</p></div>
+      <p class="hint">Opens in its own tab through your SSH tunnel. The dashboard stores no device password and does not proxy the device, so a stolen dashboard token cannot become device access. There is deliberately no shell in the browser: use Diagnostics and the access checks below.</p></div>
+    ${diagHtml(id)}
     ${showAccess ? `<div class="sect"><h3>Access check: what can this device really reach?</h3>${matrixHtml()}</div><div class="sect"><h3>Country policy and proof</h3>${geoHtml()}</div>` : `<div class="sect"><h3>Access check</h3><div class="empty">No probe agent on this device, so nothing can be measured from it and nothing is shown. Live checks run from ${Object.keys((D.targets && D.targets.devices) || {}).map(esc).join(" and ") || "a device with a probe agent"}.</div></div>`}`;
   if (html === D.lastHtml) return;
   D.lastHtml = html;
@@ -271,6 +301,9 @@ function renderDevice(host) {
   $$("[data-dev-close]", host).forEach((b) => b.addEventListener("click", closeDevice));
   $$("[data-chk]", host).forEach((b) => b.addEventListener("click", () => runCheck(b.dataset.chk === "waf" ? "waf" : "egress", b.dataset.chk)));
   $$("[data-chk-all]", host).forEach((b) => b.addEventListener("click", runAll));
+  $$("[data-dcmd]", host).forEach((b) => b.addEventListener("click", () => { D.tsel[id] = { ...(D.tsel[id] || {}), cmd: b.dataset.dcmd }; D.lastHtml = ""; renderCase(); }));
+  $$("#dtarget", host).forEach((x) => x.addEventListener("change", () => { D.tsel[id] = { ...(D.tsel[id] || {}), target: x.value }; D.lastHtml = ""; }));
+  $$("[data-drun]", host).forEach((b) => b.addEventListener("click", () => { const sl = D.tsel[id] || {}, cmd = sl.cmd || (D.diag.devices[id] || [])[0], t = $("#dtarget") ? $("#dtarget").value : null; runDiag(id, cmd, cmd === "table_readback" ? null : t); }));
   $$("[data-guide]", host).forEach((b) => b.addEventListener("click", guidedDemo));
   $$("[data-geo-block]", host).forEach((b) => b.addEventListener("click", geoBlock));
   $$("[data-revoke]", host).forEach((b) => b.addEventListener("click", async () => { if (await confirmDialog({ title: "Revoke this country policy?", body: "<p>The block is removed from FW01 and the removal is read back.</p>", confirmLabel: "Revoke", danger: true })) { await act(`/api/policies/${b.dataset.revoke}/revoke`, { reason: "operator revoke from the device panel" }, (r) => `Policy ${r.state}`); poll(); loadDevData(); } }));

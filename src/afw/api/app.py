@@ -15,7 +15,7 @@ import psutil
 from fastapi import Depends, FastAPI, HTTPException, Query, Request
 from fastapi.responses import FileResponse, JSONResponse, PlainTextResponse
 from fastapi.staticfiles import StaticFiles
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field
 
 from afw import __version__
 from afw.api.auth import Principal, Role, TokenStore, require
@@ -137,6 +137,15 @@ def resources(c: Container) -> dict[str, Any]:
         "tracked_sources": c.controller.windows.tracked_sources,
         "pending_joins": c.controller.correlator.pending,
     }
+
+
+class DiagRequest(BaseModel):
+    """Two enums and a configured target NAME: there is nowhere to put free-form text."""
+
+    model_config = ConfigDict(extra="forbid")
+    device: Literal["USR01", "ATK01", "FW01", "WAF01"]
+    command: Literal["ping", "tcp", "traceroute", "curl_head", "table_readback"]
+    target: str | None = Field(default=None, max_length=40, pattern=r"^[a-z0-9-]+$")
 
 
 def create_app(c: Container) -> FastAPI:
@@ -433,6 +442,122 @@ def create_app(c: Container) -> FastAPI:
             "result": "unavailable" if blocked is None else ("blocked" if blocked else "connected"),
             "at": utcnow().isoformat(),
         }
+
+    # ------------------------------------------------------------- diagnostics
+    # A fixed, read-only command set. No shell, no PTY, no free-form input: the request is two
+    # enums plus a target NAME from config; hosts are reached only through their token-authenticated
+    # probe agent (which holds its own copy of the target list); table read-backs reuse the
+    # controller's own device reads. Admin-only, audited, rate-limited, timed out, output capped.
+    diag_last: dict[str, float] = {}
+    agent_cmds = ["ping", "tcp", "traceroute", "curl_head"]
+    readback_devices = {"FW01": "opnsense", "WAF01": "waf"}
+
+    def _diag_devices() -> dict[str, list[str]]:
+        out = {d: list(agent_cmds) for d in _probe_devices()}
+        for d in readback_devices:
+            out[d] = ["table_readback"]
+        return out
+
+    @app.get("/api/diag/commands")
+    def diag_commands(_: Viewer) -> dict[str, Any]:
+        d = c.cfg.diag
+        return {
+            "enabled": d.enabled,
+            "devices": _diag_devices() if d.enabled else {},
+            "targets": [
+                {"name": n, "address": str(t.address), "port": t.port} for n, t in d.targets.items()
+            ],
+            "timeout_s": d.timeout_s,
+        }
+
+    @app.post("/api/diag/run")
+    def diag_run(req: DiagRequest, who: Admin) -> dict[str, Any]:
+        d = c.cfg.diag
+        if not d.enabled:
+            raise HTTPException(409, "diagnostics are disabled in the controller config")
+        allowed = _diag_devices().get(req.device)
+        if allowed is None:
+            raise HTTPException(404, "no diagnostics on this device")
+        if req.command not in allowed:
+            raise HTTPException(400, "that command is not on this device's allow-list")
+        now = time.monotonic()
+        with access_lock:
+            if now - diag_last.get(who.name, -1e9) < d.min_interval_s:
+                raise HTTPException(429, "slow down: one diagnostic every few seconds")
+            diag_last[who.name] = now
+        t0 = time.monotonic()
+        if req.command == "table_readback":
+            text = _table_readback(req.device)
+            shown, code, target = (
+                f"read back {req.device} tables (no command is run on the device)",
+                0,
+                None,
+            )
+        else:
+            if req.target is None or req.target not in d.targets:
+                raise HTTPException(400, "target must be one of the configured names")
+            tgt = d.targets[req.target]
+            src = _device_source(req.device)
+            probe = c.policy_service.probe
+            assert probe is not None
+            with access_lock:
+                res = probe.diag(src, req.command, req.target)
+            if res is None:
+                text, code = "the probe agent did not answer (unavailable, not a result)", 3
+            elif "error" in res:
+                text, code = f"refused by the agent: {res['error']}", 4
+            else:
+                text, code = (
+                    str(res.get("output", ""))[: d.max_output_chars],
+                    int(str(res.get("exit", 0))),
+                )
+            shown = (
+                f"{req.command} {req.target} ({tgt.address}:{tgt.port}) from {req.device} ({src})"
+            )
+            target = req.target
+        c.audit.record(
+            who.name,
+            "diag.run",
+            req.device,
+            {"command": req.command, "target": target, "exit": code},
+        )
+        return {
+            "device": req.device,
+            "command": req.command,
+            "target": target,
+            "shown": shown,
+            "output": text,
+            "exit": code,
+            "ms": round((time.monotonic() - t0) * 1000),
+            "at": utcnow().isoformat(),
+        }
+
+    def _table_readback(device: str) -> str:
+        rep = c.policy_service.last_report
+        obs = next(
+            (o for o in (rep.observed if rep else []) if o.backend == readback_devices[device]),
+            None,
+        )
+        if obs is None:
+            return "no read-back yet"
+        lines = [f"reachable: {obs.reachable}", f"as of: {rep.at.isoformat() if rep else '?'}"]
+        if device == "FW01":
+            lines.append(
+                f"blocked sources (pf table): {sorted(str(i) for i in obs.blocked_sources or [])}"
+            )
+            g = _geo_status().get("enforcement", {})
+            for direction, alias in (("inbound", "AFW_GEO_IN"), ("outbound", "AFW_GEO_OUT")):
+                e = g.get(direction) or {}
+                lines.append(
+                    f"{alias}: countries={e.get('countries', [])} networks={e.get('networks', '?')}"
+                )
+        else:
+            lines.append(f"denied sources: {sorted(str(i) for i in obs.waf_denied_sources or [])}")
+            lines.append(f"rate limited: {sorted(str(i) for i in (obs.rate_limited or {}))}")
+            lines.append(f"rules revision: {obs.revision}")
+        if obs.error:
+            lines.append(f"error: {obs.error}")
+        return "\n".join(lines) + "\n"
 
     @app.get("/api/geo/status")
     def geo_status(_: Viewer) -> dict[str, Any]:

@@ -201,3 +201,69 @@ def test_access_checks_are_admin_only_and_name_only(settings, tmp_path):
     # the device is a name too: only a device that owns a probe agent can be asked
     r = client.post("/api/access/egress/google-dns?device=10.77.50.10", headers=tok["admin"])
     assert r.status_code in (404, 503)
+
+
+def test_diagnostics_are_an_allow_list_admin_only_audited_and_rate_limited(settings, tmp_path):
+    from afw.config import DiagConfig
+
+    assert DiagConfig().enabled is False  # off unless a config turns it on
+
+    settings = settings.model_copy(update={"api_tokens_file": tmp_path / "tokens.yaml"})
+    client, tok, c = client_with_tokens(settings)
+    run = "/api/diag/run"
+    ok = {"device": "USR01", "command": "tcp", "target": "waf01-https"}
+    assert client.get("/api/diag/commands", headers=tok["viewer"]).json()["enabled"] is True
+    # role: viewers and operators cannot run anything
+    for who in ("viewer", "op", "claude"):
+        assert client.post(run, json=ok, headers=tok[who]).status_code == 403
+    r = client.post(run, json=ok, headers=tok["admin"])
+    assert r.status_code == 200 and r.json()["target"] == "waf01-https"
+    # rate limit: an immediate second run is refused
+    assert client.post(run, json=ok, headers=tok["admin"]).status_code == 429
+    import time as _t
+
+    _t.sleep(c.cfg.diag.min_interval_s + 0.1)
+
+    refused = [
+        {**ok, "command": "bash"},  # not a command
+        {**ok, "command": "rm -rf /"},
+        {**ok, "target": "8.8.8.8"},  # an address is never a target
+        {**ok, "target": "waf01-https; id"},  # nor is text
+        {**ok, "target": "$(id)"},
+        {**ok, "extra": "x"},  # nowhere to put anything else
+        {"device": "CTRL01", "command": "ping", "target": "waf01-https"},  # no shell on CTRL01
+        {"device": "10.77.50.10", "command": "ping", "target": "waf01-https"},
+    ]
+    for body in refused:
+        assert client.post(run, json=body, headers=tok["admin"]).status_code == 422, body
+        _t.sleep(c.cfg.diag.min_interval_s + 0.05)
+    # well-formed but not allowed: unknown name, or a command the device does not offer
+    for body, code in [
+        ({**ok, "target": "nope"}, 400),
+        ({"device": "FW01", "command": "ping", "target": "waf01-https"}, 400),
+        ({"device": "FW01", "command": "table_readback", "target": None}, 200),
+        ({**ok, "target": None}, 400),
+    ]:
+        assert client.post(run, json=body, headers=tok["admin"]).status_code == code, body
+        _t.sleep(c.cfg.diag.min_interval_s + 0.05)
+    # every accepted run was audited
+    assert any(e["action"] == "diag.run" for e in c.audit.recent(20))
+
+
+def test_diagnostics_disabled_in_config_refuse_everything(settings, tmp_path):
+    import yaml as _y
+
+    cfg = _y.safe_load(settings.config.read_text())
+    cfg["diag"] = {"enabled": False}
+    path = tmp_path / "lab.yaml"
+    path.write_text(_y.safe_dump(cfg))
+    settings = settings.model_copy(update={"config": path, "api_tokens_file": tmp_path / "t.yaml"})
+    client, tok, _ = client_with_tokens(settings)
+    assert client.get("/api/diag/commands", headers=tok["viewer"]).json() == {
+        "enabled": False,
+        "devices": {},
+        "targets": [],
+        "timeout_s": 15.0,
+    }
+    ok = {"device": "USR01", "command": "tcp", "target": "waf01-https"}
+    assert client.post("/api/diag/run", json=ok, headers=tok["admin"]).status_code == 409
