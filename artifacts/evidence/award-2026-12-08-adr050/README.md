@@ -74,9 +74,54 @@ further owner confirmation given live traffic/live learning is involved:
    actually exercises live learning and needs the owner's specific go-ahead for that live action,
    separate from the general approval already given for the ADR-050 design itself.
 
+## A1, attempt 2 of 2: fresh live run, measured 2026-12-08
+
+The owner's specific go-ahead for this live action (separate from the general ADR-050 approval):
+`AskUserQuestion` in this session, "A1's remaining attempt: run a fresh live test... through the
+sanctioned harness?" -> **"Yes, run it (Recommended)"** (quoted verbatim to a peer session that
+asked for exact confirmation). Protocol: vouch 6 new legitimate users (`10.77.20.212-217`,
+`benign_change` via `/api/feedback`) and run v2 personas for ~110 minutes; one new unvouched user
+(`10.77.20.220`) runs the same traffic concurrently and is never vouched. Shadow scores collected
+with `scripts/ad1_collect.py` (`ad1-live-shadow-windows-20261208.jsonl.gz`).
+
+**Plain, already-deployed challenger (no ADR-050 change), `scripts/ad1_report.py`:**
+
+| | Champion | Challenger |
+|---|---|---|
+| windows flagged (94 confirmed, first 10 min, `n_learned` at start 2298) | 79.8% | **8.5%** |
+
+Ratio 0.107 <= 0.5: **PASS** on the plain, currently-deployed shadow challenger alone, no ADR-050
+design needed. This is a real, informative result in its own right — a different outcome from the
+2026-11-21 test (74.5% vs 100%, FAIL), consistent with substantially more learning since then
+(`n_learned` 627-1182 then, 2298+ now) and the broader population of vouched users accumulated over
+two months of live shadow learning. Full output: `a1-live-plain-challenger-report.json`.
+
+**ADR-050 design (masked-HST OR frozen sensitive-feature guard), `e13_adr050_a1_live_retest.py`,**
+run directly on CTRL01 against the live, now-current (unpurged) observations:
+
+| | Champion | Challenger (masked-HST only) | Challenger (combined, OR'd with guard) |
+|---|---|---|---|
+| flag rate, unseen user `10.77.20.220`, 223 reconstructed windows | 78.5% | 0.0% | **16.1%** |
+
+Ratio 0.161/0.785 = 0.206 <= 0.5: **PASS**. The guard alone accounts for the combined rate (the
+masked HST alone never fires on this user — its behaviour is only elevated on sensitive features,
+exactly the hypothesis ADR-050 was built on); even so, the combined rate stays well under half the
+champion's. Full output: `a1-live-adr050-result.json`. Window-span note: this reconstruction spans
+the ~25 minute capture range around the unseen user's first-seen window, not the original
+protocol's strict first-10-minutes cut — champion and challenger are scored on the identical
+population either way, so the direct ratio comparison is unaffected; it is simply not a literal
+repeat of the original test's windowing.
+
+**Both the plain and ADR-050-combined designs pass A1 on this fresh data.** This attempt counts as
+2 of 2 for A1's budget (ADR-050's offline attempt 1 was blocked by the retention purge, not a
+result either way; this live attempt is 2) — both are now spent, both informative, no further A1
+attempts remain under the stop rule.
+
 ## Commands
 
 ```
 AFW_CONFIG=config/lab.yaml AFW_DATA_DIR=<scratch>/data2 \
   uv run python scripts/award/e12_adr050_masked_guard.py <out>.json
+# A1 live retest, run on CTRL01 against the live DB:
+python3 scripts/award/e13_adr050_a1_live_retest.py <out>.json
 ```
