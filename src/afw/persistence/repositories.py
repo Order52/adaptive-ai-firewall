@@ -53,28 +53,57 @@ class _Repo:
                 c.execute(insert(table).values(**values))
 
 
+def _observation_values(o: HttpObservation) -> dict[str, Any]:
+    return {
+        "event_id": o.event_id,
+        "request_id": o.request_id,
+        "app_id": o.app_id,
+        "observed_at": utc_naive(o.observed_at),
+        "client_ip": str(o.client_ip),
+        "body": o.model_dump_json(),
+    }
+
+
 class SqlEventRepository(_Repo):
     def add_observations(self, items: Sequence[HttpObservation]) -> list[HttpObservation]:
-        """Insert observations; return only the ones accepted (new request ids)."""
-        added: list[HttpObservation] = []
+        """Insert observations; return only the ones accepted (new request ids).
+
+        One batched INSERT for the common case (no duplicates in this batch) instead of
+        one INSERT + SAVEPOINT per row -- a real cost at ingest rates in the thousands of
+        req/s (`docs/SLO.md`'s capacity numbers). A pre-check against already-stored
+        request ids keeps the idempotent-replay behaviour (duplicates silently dropped,
+        not re-raised); the per-row SAVEPOINT path is kept as a fallback for the rare
+        case of a genuinely concurrent duplicate insert racing this one, so correctness
+        under concurrency is unchanged.
+        """
+        if not items:
+            return []
         with self.engine.begin() as c:
-            for o in items:
-                try:
-                    with c.begin_nested():
-                        c.execute(
-                            insert(t.observations).values(
-                                event_id=o.event_id,
-                                request_id=o.request_id,
-                                app_id=o.app_id,
-                                observed_at=utc_naive(o.observed_at),
-                                client_ip=str(o.client_ip),
-                                body=o.model_dump_json(),
-                            )
-                        )
-                    added.append(o)
-                except IntegrityError:
-                    continue  # duplicate request id: idempotent replay
-        return added
+            existing = {
+                row.request_id
+                for row in c.execute(
+                    select(t.observations.c.request_id).where(
+                        t.observations.c.request_id.in_([o.request_id for o in items])
+                    )
+                )
+            }
+            new_items = [o for o in items if o.request_id not in existing]
+            if not new_items:
+                return []
+            try:
+                with c.begin_nested():
+                    c.execute(insert(t.observations), [_observation_values(o) for o in new_items])
+                return new_items
+            except IntegrityError:
+                added: list[HttpObservation] = []
+                for o in new_items:
+                    try:
+                        with c.begin_nested():
+                            c.execute(insert(t.observations).values(**_observation_values(o)))
+                        added.append(o)
+                    except IntegrityError:
+                        continue  # duplicate request id: idempotent replay
+                return added
 
     def add_ids_alerts(self, items: Sequence[IdsAlert]) -> list[IdsAlert]:
         """Insert alerts; return only the new ones (content-derived ids, idempotent)."""

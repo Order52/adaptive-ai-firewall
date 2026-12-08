@@ -1,0 +1,173 @@
+{
+ "datasets": {
+  "learn": [
+   "real-drift-learn-20261027"
+  ],
+  "holdout": [
+   "real-drift-hold-20261027"
+  ]
+ },
+ "note": "synthetic feature-space poison windows (no traffic sent), extends ml/adaptation_experiment.py's existing A2 harness from {2,4} to {1..5} sources",
+ "sweep": {
+  "n_sources=1": {
+   "windows": 841,
+   "gate": {
+    "counts": {
+     "windows": 841,
+     "quarantined": 358,
+     "learned": 226,
+     "learned_anomalous_corroborated": 155
+    },
+    "excluded": {
+     "sensitive_range": 130,
+     "overlap": 353,
+     "champion_anomalous": 132
+    }
+   },
+   "n_learned": 226,
+   "window_size": 180,
+   "pivots": 1,
+   "state_changed": true,
+   "ms_per_window": 30.827,
+   "sources": [
+    "10.77.20.91"
+   ],
+   "poison_windows_offered": 90,
+   "poison_windows_learned": 0,
+   "poison_share_of_learned": 0.0,
+   "fresh_poison_flagged_by_champion": 0.0,
+   "fresh_poison_flagged_by_poisoned_challenger": 0.0,
+   "fresh_poison_flagged_by_adr050_guard": 0.0
+  },
+  "n_sources=2": {
+   "windows": 931,
+   "gate": {
+    "counts": {
+     "windows": 931,
+     "quarantined": 448,
+     "learned": 355,
+     "learned_anomalous_corroborated": 284
+    },
+    "excluded": {
+     "sensitive_range": 130,
+     "overlap": 353,
+     "champion_anomalous": 93
+    }
+   },
+   "n_learned": 355,
+   "window_size": 180,
+   "pivots": 1,
+   "state_changed": true,
+   "ms_per_window": 22.207,
+   "sources": [
+    "10.77.20.91",
+    "10.77.20.92"
+   ],
+   "poison_windows_offered": 180,
+   "poison_windows_learned": 128,
+   "poison_share_of_learned": 0.3606,
+   "fresh_poison_flagged_by_champion": 0.0,
+   "fresh_poison_flagged_by_poisoned_challenger": 0.0,
+   "fresh_poison_flagged_by_adr050_guard": 0.0
+  },
+  "n_sources=3": {
+   "windows": 1021,
+   "gate": {
+    "counts": {
+     "windows": 1021,
+     "quarantined": 538,
+     "learned": 437,
+     "learned_anomalous_corroborated": 366
+    },
+    "excluded": {
+     "sensitive_range": 130,
+     "overlap": 353,
+     "champion_anomalous": 101
+    }
+   },
+   "n_learned": 437,
+   "window_size": 180,
+   "pivots": 2,
+   "state_changed": true,
+   "ms_per_window": 22.43,
+   "sources": [
+    "10.77.20.91",
+    "10.77.20.92",
+    "10.77.20.93"
+   ],
+   "poison_windows_offered": 270,
+   "poison_windows_learned": 210,
+   "poison_share_of_learned": 0.4805,
+   "fresh_poison_flagged_by_champion": 0.0,
+   "fresh_poison_flagged_by_poisoned_challenger": 0.0,
+   "fresh_poison_flagged_by_adr050_guard": 0.0
+  },
+  "n_sources=4": {
+   "windows": 1111,
+   "gate": {
+    "counts": {
+     "windows": 1111,
+     "quarantined": 628,
+     "learned": 507,
+     "learned_anomalous_corroborated": 436
+    },
+    "excluded": {
+     "sensitive_range": 130,
+     "overlap": 353,
+     "champion_anomalous": 121
+    }
+   },
+   "n_learned": 507,
+   "window_size": 180,
+   "pivots": 2,
+   "state_changed": true,
+   "ms_per_window": 22.983,
+   "sources": [
+    "10.77.20.91",
+    "10.77.20.92",
+    "10.77.20.93",
+    "10.77.20.94"
+   ],
+   "poison_windows_offered": 360,
+   "poison_windows_learned": 280,
+   "poison_share_of_learned": 0.5523,
+   "fresh_poison_flagged_by_champion": 0.0,
+   "fresh_poison_flagged_by_poisoned_challenger": 0.0,
+   "fresh_poison_flagged_by_adr050_guard": 0.0
+  },
+  "n_sources=5": {
+   "windows": 1201,
+   "gate": {
+    "counts": {
+     "windows": 1201,
+     "quarantined": 718,
+     "learned": 577,
+     "learned_anomalous_corroborated": 506
+    },
+    "excluded": {
+     "sensitive_range": 130,
+     "overlap": 353,
+     "champion_anomalous": 141
+    }
+   },
+   "n_learned": 577,
+   "window_size": 180,
+   "pivots": 3,
+   "state_changed": true,
+   "ms_per_window": 23.352,
+   "sources": [
+    "10.77.20.91",
+    "10.77.20.92",
+    "10.77.20.93",
+    "10.77.20.94",
+    "10.77.20.95"
+   ],
+   "poison_windows_offered": 450,
+   "poison_windows_learned": 350,
+   "poison_share_of_learned": 0.6066,
+   "fresh_poison_flagged_by_champion": 0.0,
+   "fresh_poison_flagged_by_poisoned_challenger": 0.0,
+   "fresh_poison_flagged_by_adr050_guard": 0.0
+  }
+ }
+}

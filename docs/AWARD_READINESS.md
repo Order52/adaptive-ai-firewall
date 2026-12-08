@@ -45,8 +45,11 @@ request success 0.46 (brute force) and 0.555 (SQL injection), attackers containe
 | E1.2 | trusted v2 with `behavior_only_rate_limit: false` (behaviour alone is observe-only, ADR-043's own invariant); no thresholds touched | **0 of 14** | 1.0 / 1.0 | 7 of 7, same latency | **PASS** D1 to D4 for both families, as **development evidence**: these runs were already seen under the default. Cost: M2 then decides exactly as M1, so the ML strategy shows no containment advantage over the statistical default |
 
 Conclusion: the principled fix is to stop letting two detectors that read the same features authorize a
-restriction by agreeing (ADR-047, proposed, not applied). More benign coverage helps but does not close
-the gap on its own. The lab config now sets it (ADR-047 accepted); the code default is unchanged, and D3 is **not** claimed as met until fresh runs confirm it.
+restriction by agreeing (ADR-047). More benign coverage helps but does not close the gap on its own.
+The lab config now sets it (ADR-047 accepted and deployed); the code default is unchanged. **D3 is now
+confirmed**: the predeclared 6-run fresh series (3 brute force + 3 SQL injection, 2026-12-08) passed
+under the deployed config (0 of 0 legitimate sources restricted, success 1.0 in every run, see the W3
+section below and the D3 row in §1) — this is no longer development evidence only.
 
 ### W2: A3 `sensitive_invariance` on `auth_fail_frac`
 
@@ -114,6 +117,8 @@ Full 16-dataset streaming replay under the deployed config (`afw experiment eval
   the gate table): the fixed introduction run has only 4 confirmed windows, below the classifier's
   20-window training floor. This was not forced past by adding more data to the training set, and
   the floor was not lowered — both would be tuning toward a passing number after seeing a failure.
+  (As of 2026-12-07; **resolved 2026-12-08** by an owner-approved amendment superseding the
+  introduction run — see the D5 row in §1 and `artifacts/evidence/award-2026-12-08-d5/`.)
 
 ### W3 continued: the D3 confirmation series, validation runs and holdouts, 2026-12-08
 
@@ -198,6 +203,33 @@ in order:
    offline/live-retest numbers above, since the production object's `score()` must be proven to
    behave identically) does `/api/learning/challenger/{id}/promote` become a meaningful human
    decision.
+5. **New, from the 2026-12-08 hard tests (`artifacts/evidence/award-2026-12-08-hardtests/`):** the
+   guard alone is not the decision. On real household/shared-address data it flags 6.6-8.2 % of
+   windows at the raw-detector level (not from `distinct_usernames`, which is fine, but from the
+   other three sensitive features); any live wiring must route through the same AUTH-evidence
+   corroboration/independence logic that already keeps the adopted login controls safe (0 of
+   thousands of legitimate logins refused on this same data), not treat a guard flag as a
+   restriction by itself.
+
+## 3c. Adversarial hard tests (evasion, poisoning, drift, shared-address), 2026-12-08
+
+Predeclared in `docs/engineering/HARD_TESTS_2026-12-08.md`, measured in
+`artifacts/evidence/award-2026-12-08-hardtests/README.md`. Not gate attempts; nothing here moves
+the §1 table. Summary: **evasion** — the low-and-slow holdout's "suspiciously ordinary-pace"
+containment (6 s) is explained: AUTH evidence is per-request, not per-rate, so pacing gave the
+attacker nothing; genuinely untested is whether rate/behaviour evidence alone (absent AUTH) could
+be evaded, since AUTH always settled these runs first. **Poisoning** — quantified for 1-5 colluding
+sources: a single source cannot poison at all (existing admission control blocks it); from 2
+sources on, the challenger fully normalises the poison (0 % fresh-poison detection) and the
+ADR-050 guard gives no protection against it either, confirmed exactly as predeclared, because the
+poison is built to avoid the sensitive-feature channel entirely — an honest limitation, not a
+defect. **Drift** — a real-data proxy (no fabricated app-upgrade dataset) found the champion HST
+flags 100 % of legitimate windows touching any route the profile hasn't seen enough sources use,
+at every profile version; 13.7 % of real traffic already has such a window — a genuine fragility
+to document, not fixed here (fixing it means a threshold/design change, out of scope for this
+pass). **Shared-address/household** — the specific failure already found and fixed for the login
+controls (`distinct_usernames` miscalibration) does not recur in the ADR-050 guard; see
+"Promotion readiness" step 5 above for what still must gate any future live wiring.
 
 This is new implementation work, not a "measured attempt" under the stop rule (which is now spent
 for A1 and essentially spent for A3) — reported here as the concrete next step for whoever carries

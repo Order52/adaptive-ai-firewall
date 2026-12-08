@@ -289,3 +289,60 @@ def test_legacy_vectors_never_authorize_a_block(lab_cfg):
     assert set(ra.corroborating_categories) == {EvidenceCategory.AUTH}
     intent = DecisionEngine(lab_cfg).decide(ra, 0, legacy.window_end)
     assert intent is None or intent.kind is not PolicyKind.SOURCE_BLOCK
+
+
+def test_explain_with_precomputed_base_matches_recomputing_it():
+    """inference.py passes its own already-computed score into explain() as `base`,
+    instead of paying a second detector call for the same row (a perf change, not a
+    behaviour change): the contributions must be identical either way."""
+    prof = _profile()
+    det = RobustStatsDetector(prof)
+    row = np.array([BENIGN[n] for n in FEATURE_NAMES])
+    row[FEATURE_NAMES.index("auth_fail_frac")] = 0.9
+    recomputed = det.explain(row)
+    base = float(det.score(row[None, :])[0])
+    precomputed = det.explain(row, base=base)
+    assert recomputed == precomputed
+
+
+def test_independent_of_batched_matches_one_call_per_combination():
+    """_independent_of batches its occluded rows into one detector call instead of
+    one per evidence combination; the set and order of keys returned must be
+    unaffected (a set() check elsewhere in this file would hide an order change)."""
+    from afw.ml.inference import _DEPENDENT_SETS, _independent_of, independence_key
+
+    row = np.array([BENIGN[n] for n in FEATURE_NAMES])
+    row[FEATURE_NAMES.index("client_err_frac")] = 1.0
+    rest_auth = dict(BENIGN, client_err_frac=0.3)
+    rest_waf = dict(BENIGN, client_err_frac=0.6)
+    fv = FeatureVector(
+        app_id="rental",
+        source_ip=IPv4Address("10.77.10.23"),
+        window_start=T0,
+        window_end=T0 + timedelta(seconds=30),
+        n_requests=60,
+        values={**BENIGN, "client_err_frac": 1.0},
+        evidence={},
+        residuals={"auth": rest_auth, "waf": rest_waf, "auth+waf": None},
+        request_ids=("r1",),
+        app_versions=("1.0.0",),
+    )
+    prof = _profile()
+    det = RobustStatsDetector(prof)
+    threshold = 1.0
+    batched = _independent_of(det, row, threshold, fv)
+
+    one_at_a_time = []
+    for cats in _DEPENDENT_SETS:
+        key = independence_key(cats)
+        present = sorted(c.value for c in cats if c.value in (fv.residuals or {}))
+        if not present:
+            one_at_a_time.append(key)
+            continue
+        rest = (fv.residuals or {})["+".join(present)]
+        if rest is None:
+            continue
+        rrow = np.array([rest[n] for n in FEATURE_NAMES], dtype=float)
+        if float(det.score(rrow[None, :])[0]) >= threshold:
+            one_at_a_time.append(key)
+    assert batched == tuple(one_at_a_time)
