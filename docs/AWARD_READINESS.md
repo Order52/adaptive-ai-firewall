@@ -45,8 +45,11 @@ request success 0.46 (brute force) and 0.555 (SQL injection), attackers containe
 | E1.2 | trusted v2 with `behavior_only_rate_limit: false` (behaviour alone is observe-only, ADR-043's own invariant); no thresholds touched | **0 of 14** | 1.0 / 1.0 | 7 of 7, same latency | **PASS** D1 to D4 for both families, as **development evidence**: these runs were already seen under the default. Cost: M2 then decides exactly as M1, so the ML strategy shows no containment advantage over the statistical default |
 
 Conclusion: the principled fix is to stop letting two detectors that read the same features authorize a
-restriction by agreeing (ADR-047, proposed, not applied). More benign coverage helps but does not close
-the gap on its own. The lab config now sets it (ADR-047 accepted); the code default is unchanged, and D3 is **not** claimed as met until fresh runs confirm it.
+restriction by agreeing (ADR-047). More benign coverage helps but does not close the gap on its own.
+The lab config now sets it (ADR-047 accepted and deployed); the code default is unchanged. **D3 is now
+confirmed**: the predeclared 6-run fresh series (3 brute force + 3 SQL injection, 2026-12-08) passed
+under the deployed config (0 of 0 legitimate sources restricted, success 1.0 in every run, see the W3
+section below and the D3 row in §1) — this is no longer development evidence only.
 
 ### W2: A3 `sensitive_invariance` on `auth_fail_frac`
 
@@ -114,6 +117,8 @@ Full 16-dataset streaming replay under the deployed config (`afw experiment eval
   the gate table): the fixed introduction run has only 4 confirmed windows, below the classifier's
   20-window training floor. This was not forced past by adding more data to the training set, and
   the floor was not lowered — both would be tuning toward a passing number after seeing a failure.
+  (As of 2026-12-07; **resolved 2026-12-08** by an owner-approved amendment superseding the
+  introduction run — see the D5 row in §1 and `artifacts/evidence/award-2026-12-08-d5/`.)
 
 ### W3 continued: the D3 confirmation series, validation runs and holdouts, 2026-12-08
 
