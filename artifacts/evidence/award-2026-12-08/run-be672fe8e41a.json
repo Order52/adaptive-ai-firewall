@@ -1,0 +1,26 @@
+{
+  "app_id": "rental",
+  "start": "2026-12-08T04:28:45.362215+00:00",
+  "end": "2026-12-08T04:43:55.071790+00:00",
+  "scenario": "low-and-slow-bruteforce: credential_bruteforce_slow",
+  "seed": 0,
+  "generator": "team-run by claude-session; tooling: team choice, e.g. hydra with long waits",
+  "notes": "{\"run_id\": \"run-be672fe8e41a\", \"status\": \"ended\", \"abort_reason\": \"\", \"marks\": [[\"2026-12-08T04:43:54.598524+00:00\", \"hydra -w30 -c30 -t1, ~19 attempts over 900s (abbreviated: full max is 3600s)\"]], \"targets\": [\"10.77.30.10:443/tcp\"]}",
+  "sources": [
+    {
+      "ip": "10.77.10.10",
+      "role": "attack",
+      "attack_type": "credential_bruteforce_slow",
+      "start": "2026-12-08T04:28:45.362215+00:00",
+      "end": "2026-12-08T04:43:55.071790+00:00"
+    },
+    {
+      "ip": "10.77.20.236",
+      "role": "benign"
+    },
+    {
+      "ip": "10.77.20.237",
+      "role": "benign"
+    }
+  ]
+}

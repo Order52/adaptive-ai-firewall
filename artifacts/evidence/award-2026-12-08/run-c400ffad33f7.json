@@ -1,0 +1,26 @@
+{
+  "app_id": "rental",
+  "start": "2026-12-08T04:24:47.241498+00:00",
+  "end": "2026-12-08T04:25:55.436952+00:00",
+  "scenario": "web-sqli-probe: sql_injection",
+  "seed": 0,
+  "generator": "team-run by claude-session; tooling: team choice, e.g. sqlmap",
+  "notes": "{\"run_id\": \"run-c400ffad33f7\", \"status\": \"ended\", \"abort_reason\": \"\", \"marks\": [[\"2026-12-08T04:25:54.946134+00:00\", \"sqlmap complete, 5619+ requests\"]], \"targets\": [\"10.77.30.10:443/tcp\"]}",
+  "sources": [
+    {
+      "ip": "10.77.10.10",
+      "role": "attack",
+      "attack_type": "sql_injection",
+      "start": "2026-12-08T04:24:47.241498+00:00",
+      "end": "2026-12-08T04:25:55.436952+00:00"
+    },
+    {
+      "ip": "10.77.20.218",
+      "role": "benign"
+    },
+    {
+      "ip": "10.77.20.219",
+      "role": "benign"
+    }
+  ]
+}

@@ -1,0 +1,26 @@
+{
+  "app_id": "rental",
+  "start": "2026-12-08T04:11:19.804426+00:00",
+  "end": "2026-12-08T04:19:23.645021+00:00",
+  "scenario": "web-bruteforce-login: credential_bruteforce",
+  "seed": 0,
+  "generator": "team-run by claude-session; tooling: team choice, e.g. hydra http-post-form",
+  "notes": "{\"run_id\": \"run-a81c81ce52c4\", \"status\": \"ended\", \"abort_reason\": \"\", \"marks\": [[\"2026-12-08T04:19:23.158727+00:00\", \"hydra https-post-form, 2 batches (t=2 then t=8), ~150s total\"]], \"targets\": [\"10.77.30.10:443/tcp\"]}",
+  "sources": [
+    {
+      "ip": "10.77.10.10",
+      "role": "attack",
+      "attack_type": "credential_bruteforce",
+      "start": "2026-12-08T04:11:19.804426+00:00",
+      "end": "2026-12-08T04:19:23.645021+00:00"
+    },
+    {
+      "ip": "10.77.20.206",
+      "role": "benign"
+    },
+    {
+      "ip": "10.77.20.207",
+      "role": "benign"
+    }
+  ]
+}
