@@ -203,6 +203,33 @@ in order:
    offline/live-retest numbers above, since the production object's `score()` must be proven to
    behave identically) does `/api/learning/challenger/{id}/promote` become a meaningful human
    decision.
+5. **New, from the 2026-12-08 hard tests (`artifacts/evidence/award-2026-12-08-hardtests/`):** the
+   guard alone is not the decision. On real household/shared-address data it flags 6.6-8.2 % of
+   windows at the raw-detector level (not from `distinct_usernames`, which is fine, but from the
+   other three sensitive features); any live wiring must route through the same AUTH-evidence
+   corroboration/independence logic that already keeps the adopted login controls safe (0 of
+   thousands of legitimate logins refused on this same data), not treat a guard flag as a
+   restriction by itself.
+
+## 3c. Adversarial hard tests (evasion, poisoning, drift, shared-address), 2026-12-08
+
+Predeclared in `docs/engineering/HARD_TESTS_2026-12-08.md`, measured in
+`artifacts/evidence/award-2026-12-08-hardtests/README.md`. Not gate attempts; nothing here moves
+the §1 table. Summary: **evasion** — the low-and-slow holdout's "suspiciously ordinary-pace"
+containment (6 s) is explained: AUTH evidence is per-request, not per-rate, so pacing gave the
+attacker nothing; genuinely untested is whether rate/behaviour evidence alone (absent AUTH) could
+be evaded, since AUTH always settled these runs first. **Poisoning** — quantified for 1-5 colluding
+sources: a single source cannot poison at all (existing admission control blocks it); from 2
+sources on, the challenger fully normalises the poison (0 % fresh-poison detection) and the
+ADR-050 guard gives no protection against it either, confirmed exactly as predeclared, because the
+poison is built to avoid the sensitive-feature channel entirely — an honest limitation, not a
+defect. **Drift** — a real-data proxy (no fabricated app-upgrade dataset) found the champion HST
+flags 100 % of legitimate windows touching any route the profile hasn't seen enough sources use,
+at every profile version; 13.7 % of real traffic already has such a window — a genuine fragility
+to document, not fixed here (fixing it means a threshold/design change, out of scope for this
+pass). **Shared-address/household** — the specific failure already found and fixed for the login
+controls (`distinct_usernames` miscalibration) does not recur in the ADR-050 guard; see
+"Promotion readiness" step 5 above for what still must gate any future live wiring.
 
 This is new implementation work, not a "measured attempt" under the stop rule (which is now spent
 for A1 and essentially spent for A3) — reported here as the concrete next step for whoever carries
