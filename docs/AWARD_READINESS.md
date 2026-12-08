@@ -16,7 +16,7 @@ Status words: **PASS**, **FAIL**, **NOT_RUN** (cannot be judged yet), **OPEN** (
 | W2 | Live lab, `afw lab verify` 41/41, readiness | **PASS** on 2026-11-17 / 12-06; not re-run by this pass (it probes the live lab) | `artifacts/evidence/release-rehearsal-2026-11-17/`, `final-year-2026-12-06/` | re-run `afw lab verify` before the demo (team) |
 | A1 | Live correction of a false positive (unseen user) | **PASS, measured 2026-12-08 (owner-approved 2-attempt budget; attempt 1 blocked/not a result, attempt 2 PASSES, budget now fully spent).** Original 2026-11-21 test and its E1.1 offline analogue both still stand as the historical FAIL evidence against the plain challenger at that time (74.5%/100%; 0.588/0.939). Attempt 1 (ADR-050 offline reconstruction) blocked: the 2026-11-21 unseen user's raw observations are purged by retention (confirmed on every reachable DB copy), not a result either way. Attempt 2 (fresh live run, owner's specific go-ahead via `AskUserQuestion`): vouched 6 new users + 1 unvouched unseen user, ~110 min live traffic. **Both the plain, already-deployed shadow challenger (79.8% -> 8.5%, ratio 0.107) and the ADR-050 masked-HST+guard design (78.5% -> 16.1%, ratio 0.206) PASS** (needed <= 0.5) | `final-year-2026-11-21/ad1-report.json`; `award-2026-12-07/e11-a1-analogue.json`; ADR-050; `award-2026-12-08-adr050/README.md`, `a1-live-plain-challenger-report.json`, `a1-live-adr050-result.json` | This is new evidence the gate can pass on fresh data — not a promotion (human promotion step unchanged; no auto-promotion). A1's budget is now fully spent either way it is measured |
 | A2 | Poisoning not worse | **PASS** | `final-year-2026-11-21/adaptation-experiment-ad2.json` | residual risk stays documented (4 or more colluding sources) |
-| A3 | Governance gate evaluates and decides | **Gate itself: PASS as a governance check** (runs, refuses for a stated reason). Challenger design: original + ADR-048's two relaxations all **FAIL**; **ADR-050's masked-HST + frozen sensitive-feature guard PASSES all four criteria on both holdouts, attempt 1 of 2, 2026-12-08** (every per-feature delta >= 0, benign FPR 0.0815/0.0823 vs champion 0.9462/0.9115, attack recall 1.0 = champion) | `final-year-2026-11-21/gate-evaluation.txt`; `award-2026-12-07/e2-a3-options.json`; ADR-048; ADR-050; `award-2026-12-08-adr050/` | **Owner decision: this is new evidence a promotable, sensitivity-passing design exists — not a promotion.** A1 still needs resolving (same design) before any promotion package is prepared; the gate, validator and promotion flow are unchanged |
+| A3 | Governance gate evaluates and decides | **Gate itself: PASS as a governance check** (runs, refuses for a stated reason). Challenger design: original + ADR-048's two relaxations all **FAIL**; **ADR-050's masked-HST + frozen sensitive-feature guard PASSES all four criteria on both holdouts, attempt 1 of 2, 2026-12-08** (every per-feature delta >= 0, benign FPR 0.0815/0.0823 vs champion 0.9462/0.9115, attack recall 1.0 = champion) | `final-year-2026-11-21/gate-evaluation.txt`; `award-2026-12-07/e2-a3-options.json`; ADR-048; ADR-050; `award-2026-12-08-adr050/` | **This is offline evidence a sensitivity-passing design exists, not a live promotable artifact** — see "Promotion readiness" below. Nothing was promoted; the live gate, validator and promotion flow are unchanged |
 | A4 | Restart safe | **PASS** (1182 before and after) | `final-year-2026-11-21/README.md` | nothing |
 | D1 | Containment (brute force, SQL injection) | **PASS** (6 of 6 and 7 of 7 runs now on record, all attackers contained) | `award-2026-12-08/replay-final-22.scorecard.json` | nothing |
 | D2 | Speed (brute force, SQL injection) | **PASS** (median 2.0 to 5.2 s, limit 180 s) | same | nothing |
@@ -175,7 +175,34 @@ on timing). Full 22-attack-run streaming replay and scorecard:
 7. **ML adds nothing measurable over statistics on the measured families** (D4: M2 = M1). Say so in the viva,
    alongside the cost figure (about 800 times the scoring latency, `RESULTS.md` §4).
 8. Owner decisions 2026-12-07: ADR-047 applied and deployed; ADR-048 accepted (gate unchanged); the network-family gate (`engineering/NET_FAMILY_GATE_PROPOSAL.md`) approved; generators removed; reuse-before-writing adopted (ADR-049).
-9. **D5's real blocker is a data-sufficiency floor, not a missing variant.** `KnownThreatClassifier.fit()` requires at least 20 confirmed windows of a withheld family from its introduction run; the fixed 2026-11-26 introduction run for `web-content-discovery` has only 4. This cannot be fixed by running more variants (2 now exist) or more test data — only by a new introduction run (which the predeclared protocol does not allow, since the first run is fixed) or a owner-approved change to the floor (not done here). Reported as a permanent limitation.
+9. **D5's blocker was a data-sufficiency floor, not a missing variant — resolved 2026-12-08.** `KnownThreatClassifier.fit()` requires at least 20 confirmed windows of a withheld family from its introduction run; the fixed 2026-11-26 introduction run for `web-content-discovery` had only 4. The owner approved a predeclared amendment superseding that run with a new, longer one (237 s, 48 confirmed windows); the classifier now learns the family (recall 0.0 -> 0.8611, non-overlapping CIs, no benign FPR or known-family regression). See the D5 row in §1 and `artifacts/evidence/award-2026-12-08-d5/`. Along the way, `port_scan`/`ssh_bruteforce` were found unable to serve as known families for this classifier either (near-zero HTTP windows, same structural cause as `net-ssh-guessing`).
+10. **A1 and A3 both have offline/live evidence a redesigned challenger would pass (ADR-050, 2026-12-08), but this design is not a live, promotable artifact.** The masked-HST + frozen sensitive-feature guard exists only as offline analysis scripts (`scripts/award/e12_adr050_masked_guard.py`, `e13_adr050_a1_live_retest.py`); it is not wired into `OnlineChallenger`, `challenger_gate.py`'s `evaluate_challenger`, or the live decision path (`services/shadow.py`). Calling the real `/api/learning/challenger/.../promote` today would promote the unmodified plain HST, which still fails A3's live `sensitive_invariance` check for exactly the reason ADR-048 found. See "Promotion readiness" below.
+
+## 3b. Promotion readiness (A1/A3, ADR-050) — not prepared as a live action
+
+The offline and live-data evidence above (A1 and A3 rows, §1; ADR-050) shows the masked-HST +
+frozen sensitive-feature guard design would pass both gates' current criteria. **No promotion
+package is prepared and no promotion call was made**, for a concrete reason, not caution alone:
+the design exists only as read-only analysis code over the live checkpoint, never as a class the
+production promotion path can evaluate or install. Turning this into something promotable needs,
+in order:
+
+1. A `SensitiveFeatureGuard` production class (not a script) with the same mask/guard logic,
+   unit-tested like every other detector.
+2. `OnlineChallenger` (or a new wrapper type) that scores through the masked view, OR'd with the
+   guard, instead of the plain HST — a real change to what gets checkpointed and what the live
+   shadow learner (`services/shadow.py`) scores every window against.
+3. `challenger_gate.py`'s `evaluate_challenger` run again, unchanged, against *that* object — the
+   gate itself needs no change (reuse, not a new validator); only the thing being evaluated is new.
+4. Only if that live-wired evaluation also passes (a fresh measurement, not assumed from the
+   offline/live-retest numbers above, since the production object's `score()` must be proven to
+   behave identically) does `/api/learning/challenger/{id}/promote` become a meaningful human
+   decision.
+
+This is new implementation work, not a "measured attempt" under the stop rule (which is now spent
+for A1 and essentially spent for A3) — reported here as the concrete next step for whoever carries
+ADR-050 forward, not started in this pass to keep the scope to measurement and report, not a
+broad refactor.
 
 ## 4. What only the team can do
 
@@ -186,8 +213,8 @@ end) and G2 (each member explains the architecture, the adaptation lifecycle and
 result). Optionally, for a stronger result: a fully hours-apart repeat of the D3 confirmation
 series (the one just run was back-to-back in one session, see the honesty note in
 `artifacts/evidence/award-2026-12-08/README.md`), and full-duration (3600s) holdout runs
-instead of the abbreviated ones just captured. D5 needs an owner decision before it can be
-attempted again (see finding 9 above); it is not on the team's run list.
+instead of the abbreviated ones just captured. D5 is resolved (finding 9 above); the remaining
+ADR-050 work is the live implementation in §3b, not a team run.
 
 ## 5. Reproduce
 
