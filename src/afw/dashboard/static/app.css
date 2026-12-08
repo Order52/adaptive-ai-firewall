@@ -401,3 +401,22 @@ label.inl select { font: inherit; padding: 0.25rem 0.4rem; background: var(--sur
 label.inl select { max-width: 100%; }
 @media (max-width: 600px) { label.inl { flex-wrap: wrap; } .case { padding: var(--s-3); } }
 .case h2:focus { outline: none; }
+
+/* guided demo */
+.guide { border: 1px solid var(--accent); border-radius: var(--r-2); padding: var(--s-3) var(--s-4); margin: var(--s-3) 0; background: color-mix(in srgb, var(--accent) 6%, var(--surface-1)); }
+.guide-h { font-weight: 700; margin-bottom: var(--s-2); }
+.guide ol { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--s-2); }
+.gs { display: grid; grid-template-columns: 1.6rem 1fr; gap: var(--s-3); align-items: start; opacity: 0.55; }
+.gs.run, .gs.done, .gs.fail { opacity: 1; }
+.gs .gn { width: 1.6rem; height: 1.6rem; border-radius: 50%; border: 2px solid var(--axis); display: grid; place-items: center; font-size: 0.8rem; font-weight: 700; }
+.gs.run .gn { border-color: var(--accent); color: var(--accent); }
+.gs.done .gn { background: var(--good); border-color: var(--good); color: var(--on-accent); }
+.gs.fail .gn { background: var(--critical); border-color: var(--critical); color: var(--on-danger); }
+.gstate { font-size: 0.75rem; text-transform: uppercase; letter-spacing: 0.08em; color: var(--accent); }
+.gs.fail .gstate { color: var(--critical); } .gs.done .gstate { color: var(--good); }
+html.presenter .guide { font-size: 1.1em; }
+@media (max-width: 600px) {
+  main table { display: block; max-width: 100%; overflow-x: auto; -webkit-overflow-scrolling: touch; }
+  main table th, main table td { white-space: nowrap; }
+  table.matrix th, table.matrix td { white-space: normal; }
+}

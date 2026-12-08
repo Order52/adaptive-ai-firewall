@@ -9,6 +9,7 @@ from datetime import datetime, timedelta
 from ipaddress import IPv4Address
 from pathlib import Path
 from typing import Annotated, Any, Literal
+from urllib.parse import urlparse
 
 import psutil
 from fastapi import Depends, FastAPI, HTTPException, Query, Request
@@ -340,14 +341,35 @@ def create_app(c: Container) -> FastAPI:
         return c.geoip
 
     # ------------------------------------------------------------ access checks
-    # Operator-triggered proof that a restriction is real: one TCP connect from USR01's probe
-    # agent to a target chosen BY NAME from the configured allow-list (ADR-036). No address,
-    # port or command is accepted from the caller.
+    # Operator-triggered proof that a restriction is real: one TCP connect made by a lab host's
+    # probe agent to a target chosen BY NAME from the configured allow-list (ADR-036). The device is
+    # also chosen by name and must own a configured probe agent; no address, port or command is
+    # accepted from the caller.
+    zone_device = {"10.77.10.0/24": "ATK01", "10.77.20.0/24": "USR01"}
+
+    def _probe_devices() -> dict[str, IPv4Address]:
+        """Device name -> the address its probe agent runs from (the agent URL's host)."""
+        out: dict[str, IPv4Address] = {}
+        if c.cfg.probes is None or c.policy_service.probe is None:
+            return out
+        for a in c.cfg.probes.agents:
+            name = zone_device.get(str(a.owns))
+            host = urlparse(a.url).hostname
+            if name and host:
+                out[name] = IPv4Address(host)
+        return out
+
     def _egress_cfg() -> Any:
         g = c.cfg.geo_enforcement
-        if not g.enabled or c.policy_service.probe is None or g.egress_source is None:
+        if not g.enabled or c.policy_service.probe is None:
             raise HTTPException(503, "no egress probe configured")
         return g
+
+    def _device_source(device: str) -> IPv4Address:
+        src = _probe_devices().get(device)
+        if src is None:
+            raise HTTPException(404, "no probe agent on this device")
+        return src
 
     @app.get("/api/access/targets")
     def access_targets(_: Viewer) -> dict[str, Any]:
@@ -361,26 +383,30 @@ def create_app(c: Container) -> FastAPI:
             }
             for n, t in g.egress_targets.items()
         ]
+        devs = _probe_devices()
         return {
-            "source": str(g.egress_source) if g.egress_source else None,
-            "source_device": "USR01",
-            "available": bool(g.enabled and c.policy_service.probe is not None and g.egress_source),
+            "devices": {d: str(ip) for d, ip in devs.items()},
+            "available": bool(g.enabled and devs),
             "targets": rows,
         }
 
     @app.post("/api/access/egress/{target}")
-    def access_egress(target: str, who: Admin) -> dict[str, Any]:
+    def access_egress(target: str, who: Admin, device: str = "USR01") -> dict[str, Any]:
         g = _egress_cfg()
         t = g.egress_targets.get(target)
         if t is None:
             raise HTTPException(404, "unknown egress target")
-        assert c.policy_service.probe is not None and g.egress_source is not None
+        src = _device_source(device)
+        probe = c.policy_service.probe
+        assert probe is not None
         with access_lock:
-            connected = c.policy_service.probe.egress_connects(g.egress_source, target)
-        c.audit.record(who.name, "access.egress", target, {"connected": connected})
+            connected = probe.egress_connects(src, target)
+        c.audit.record(
+            who.name, "access.egress", target, {"device": device, "connected": connected}
+        )
         return {
-            "source": str(g.egress_source),
-            "source_device": "USR01",
+            "source": str(src),
+            "source_device": device,
             "target": target,
             "address": str(t.address),
             "port": t.port,
@@ -392,17 +418,19 @@ def create_app(c: Container) -> FastAPI:
         }
 
     @app.post("/api/access/waf")
-    def access_waf(who: Admin) -> dict[str, Any]:
+    def access_waf(who: Admin, device: str = "USR01") -> dict[str, Any]:
         _egress_cfg()
-        assert c.policy_service.probe is not None
+        src = _device_source(device)
+        probe = c.policy_service.probe
+        assert probe is not None
         with access_lock:
-            ok = c.policy_service.probe.legitimate_ok()
-        c.audit.record(who.name, "access.waf", "usr01", {"ok": ok})
+            blocked = probe.source_blocked(src)
+        c.audit.record(who.name, "access.waf", device, {"blocked": blocked})
         return {
-            "source": str(c.cfg.probes.legitimate_source) if c.cfg.probes else None,
-            "source_device": "USR01",
+            "source": str(src),
+            "source_device": device,
             "target": "WAF01 https (protected app)",
-            "result": "unavailable" if ok is None else ("connected" if ok else "blocked"),
+            "result": "unavailable" if blocked is None else ("blocked" if blocked else "connected"),
             "at": utcnow().isoformat(),
         }
 

@@ -346,3 +346,26 @@ Click any device or switch in the Live topology (or tab to it and press Enter). 
 | Terminal in the browser | xterm.js with ttyd, GoTTY, WeTTY or Guacamole | **Not built.** A browser shell is a new remote-execution path on a security product, and ADR-046's principle is no free-form commands. The allow-listed, named probes above cover the demonstrable need (reach / cannot reach). If a shell is still wanted, it needs your risk decision: admin-only, off by default, a dedicated forced-command key, audited sessions, idle timeout, never root on FW01/CTRL01; xterm.js (MIT) with ttyd (MIT) is the candidate. |
 
 Not done: an access matrix for devices other than USR01 (only USR01 hosts a probe agent; other rows would be unverified, so they are not shown).
+
+### Follow-ups (2026-12-08)
+
+**Fixed: "Block at FW01" created nothing.** In monitor mode the AI's own block is only *recorded*. The controller's idempotency check then treated a person's identical request as a duplicate and handed back the AI's unapplied record. `PolicyService.submit` now dedupes only against a decision that already owns the device; a recorded or awaiting-approval AI proposal no longer swallows an operator or MCP request. Regression test: `test_operator_request_is_not_swallowed_by_a_recorded_ai_proposal`. Verified live: with the AI's `source_block` recorded (`validated`) for 10.77.10.222, the dashboard click created an operator policy that was applied, then enforced and read back (`readback=true, traffic=blocked`); it was then revoked.
+
+**Access checks now run from ATK01 as well as USR01** (the two hosts with a probe agent). The device is chosen by name (`?device=`) and must own a configured agent, otherwise 404. Other devices show "No probe agent on this device" and no measurements. ATK01's agent unit also got the `alidns-cn` target (live change, same as USR01).
+
+**Guided China demo, one click.** On USR01 or ATK01, *Guided demo: block China and prove it* runs, with a single confirmation: (1) before, all targets reachable; (2) block CN outbound; (3) FW01 table read back; (4) the CN probe fails while the controls connect; (5) revoke, removal read back; (6) CN reachable again. Each step is labelled on screen and scrolls into view in presenter mode (`fig-guided-china-presenter.png`). The block is always revoked at the end, even when a step fails. Verified live from ATK01 in presenter mode: all six steps passed (CN connected, then blocked with the control connected, then connected again).
+
+**Secrets audit.** The device panel stores no credential, makes no request to a device and proxies nothing; its endpoints take names only. None of the five lab tokens appears in the repository working tree or in any commit (searched with `git grep` and `git log -S`); the strings that look like tokens in `docs/` are metric names. Outside the repository, `~/.config/afw/LAB_ACCESS.md` and `TEAM_HANDOFF_WITH_ACCESS.md` hold all five tokens in plain text: keep them out of any share or commit.
+
+**What to rotate, and how** (the admin token was pasted into a chat; the rest are plain-text in the two files above; none was rotated by this work):
+```bash
+uv run afw token list
+AFW_API_TOKENS_FILE=~/.config/afw/api/api_tokens.yaml uv run afw token issue admin --role admin --days 90
+AFW_API_TOKENS_FILE=~/.config/afw/api/api_tokens.yaml uv run afw token issue operator --role operator --days 90
+AFW_API_TOKENS_FILE=~/.config/afw/api/api_tokens.yaml uv run afw token issue dashboard --role viewer --days 90
+AFW_API_TOKENS_FILE=~/.config/afw/api/api_tokens.yaml uv run afw token issue mcp --role operator --channel mcp --days 90
+uv run afw lab deploy --limit ctrl01     # copies the token file; the old value stops working at once
+```
+`issue` with an existing name replaces it and prints the new secret once. Save each new value to its file under `~/.config/afw/api/` (`admin.token`, `operator.token`, `dashboard.token`, `mcp.token`), update the MCP client's token, and remove the plain-text copies from the two handoff files. `fw01-geo` (FW01's list pull) must be rotated together with FW01's pull credential, so use the credential-rotation runbook for it. Note: `afw lab deploy` also rewrites the controller config from the repo, which lacks the live `behavior_only_rate_limit: false`; add that to `config/lab.yaml` first.
+
+**Polish pass.** Every tab was checked at 1920 px and 390 px: no horizontal page scroll, no console errors. On a phone the wide data tables now scroll sideways inside their cards instead of being clipped; the device panel stacks without overflow.

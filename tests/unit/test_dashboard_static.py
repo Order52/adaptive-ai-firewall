@@ -74,6 +74,7 @@ def test_device_panel_uses_only_documented_endpoints_and_no_credentials():
     js = _read("devices.js")
     called = set(re.findall(r"api\(\s*[`\"](/api/[a-z/_]+)", js))
     assert called <= {
+        "/api/health",
         "/api/geo/status",
         "/api/geo/preview/",
         "/api/access/targets",

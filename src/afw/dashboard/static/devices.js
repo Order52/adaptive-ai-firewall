@@ -30,7 +30,7 @@ const DEV_BLURB = {
 };
 const GEO_COUNTRIES = [["CN", "China"], ["RU", "Russia"]];
 
-const D = { res: {}, targets: null, geo: null, busy: false, lastHtml: "", note: "" };
+const D = { res: {}, targets: null, geo: null, busy: false, lastHtml: "", note: "", g: null };
 
 const devInfo = (id) => (NODES[id] ? { ...NODES[id], id, kind: "device" } : SWITCHES[id] ? { ...SWITCHES[id], id, kind: "switch", ip: "layer-2 switch", role: "zone switch" } : null);
 const isGeoPolicy = (p) => p.intent && p.intent.kind === "geo_block";
@@ -67,18 +67,20 @@ function expectedFor(t) {
   }
   return want;
 }
-async function runCheck(kind, name) {
+async function runCheck(kind, name, dev = L.dev) {
   D.busy = true; D.note = ""; renderCase();
   try {
-    const r = kind === "waf" ? await api("/api/access/waf", { method: "POST" }) : await api(`/api/access/egress/${encodeURIComponent(name)}`, { method: "POST" });
-    D.res[kind === "waf" ? "waf" : name] = r;
+    const q = `?device=${encodeURIComponent(dev)}`;
+    const r = kind === "waf" ? await api(`/api/access/waf${q}`, { method: "POST" }) : await api(`/api/access/egress/${encodeURIComponent(name)}${q}`, { method: "POST" });
+    D.res[`${dev}:${kind === "waf" ? "waf" : name}`] = r;
   } catch (e) { D.note = e.message.replace(/^\d+ /, ""); }
   D.busy = false; renderCase();
 }
-async function runAll() {
+async function runAll(dev = L.dev) {
   const names = ["waf", ...((D.targets && D.targets.targets) || []).map((t) => t.name)];
-  for (const n of names) { await runCheck(n === "waf" ? "waf" : "egress", n); }
+  for (const n of names) { await runCheck(n === "waf" ? "waf" : "egress", n, dev); }
 }
+const hasProbe = (id) => !!(D.targets && D.targets.devices && D.targets.devices[id]);
 
 // ---- panel sections
 function activityFor(id) {
@@ -131,16 +133,16 @@ const resTag = (r, exp) => {
 function matrixHtml() {
   const t = D.targets;
   if (!t || !t.available) return `<div class="empty">Live probes are not configured on this controller.</div>`;
-  const admin = ROLE === "admin";
-  const rows = [`<tr><td><b>WAF01</b> HTTPS <span class="muted">(the protected app)</span></td><td class="mono">10.77.30.10:443</td><td>intended: allowed</td><td>${resTag(D.res.waf, "connected")}</td><td>${admin ? `<button class="ghost" data-chk="waf" ${D.busy ? "disabled" : ""}>Check</button>` : ""}</td></tr>`];
+  const admin = ROLE === "admin", dev = L.dev, R = (k) => D.res[`${dev}:${k}`];
+  const rows = [`<tr><td><b>WAF01</b> HTTPS <span class="muted">(the protected app)</span></td><td class="mono">10.77.30.10:443</td><td>intended: allowed</td><td>${resTag(R("waf"), "connected")}</td><td>${admin ? `<button class="ghost" data-chk="waf" ${D.busy ? "disabled" : ""}>Check</button>` : ""}</td></tr>`];
   for (const x of t.targets) {
     const exp = expectedFor(x);
-    rows.push(`<tr><td><b>Internet</b> ${esc(x.name)} <span class="cc">${esc(x.country || "?")}</span></td><td class="mono">${esc(x.address)}:${esc(x.port)}</td><td>${exp === "blocked" ? "blocked (policy enforced, read back)" : exp === "pending" ? "policy changing on FW01…" : "no restriction in force"}</td><td>${resTag(D.res[x.name], exp)}</td><td>${admin ? `<button class="ghost" data-chk="${esc(x.name)}" ${D.busy ? "disabled" : ""}>Check</button>` : ""}</td></tr>`);
+    rows.push(`<tr><td><b>Internet</b> ${esc(x.name)} <span class="cc">${esc(x.country || "?")}</span></td><td class="mono">${esc(x.address)}:${esc(x.port)}</td><td>${exp === "blocked" ? "blocked (policy enforced, read back)" : exp === "pending" ? "policy changing on FW01…" : "no restriction in force"}</td><td>${resTag(R(x.name), exp)}</td><td>${admin ? `<button class="ghost" data-chk="${esc(x.name)}" ${D.busy ? "disabled" : ""}>Check</button>` : ""}</td></tr>`);
   }
-  return `<div class="tbl-wrap"><table class="matrix"><thead><tr><th>From USR01 to</th><th>Address</th><th>Policy says</th><th>Real probe</th><th></th></tr></thead><tbody>${rows.join("")}</tbody></table></div>
+  return `<div class="tbl-wrap"><table class="matrix"><thead><tr><th>From ${esc(dev)} to</th><th>Address</th><th>Policy says</th><th>Real probe</th><th></th></tr></thead><tbody>${rows.join("")}</tbody></table></div>
     ${admin ? `<div class="act-row"><button class="primary" data-chk-all ${D.busy ? "disabled" : ""}>${D.busy ? "Checking…" : "Run all checks"}</button></div>` : `<p class="hint">Running a check needs an admin token.</p>`}
     ${D.note ? `<p class="hint" role="alert">${esc(D.note)}</p>` : ""}
-    <p class="hint">Each row is one real TCP connect made from USR01 (${esc(t.source)}) by its probe agent, to a target named in the controller's fixed list. Nothing here is simulated. UNAVAILABLE means the probe could not run: that is never reported as blocked.</p>`;
+    <p class="hint">Each row is one real TCP connect made from ${esc(dev)} (${esc(t.devices[dev])}) by its probe agent, to a target named in the controller's fixed list. Nothing here is simulated. UNAVAILABLE means the probe could not run: that is never reported as blocked.</p>`;
 }
 function geoHtml() {
   const geoPol = L.d.policies.filter(isGeoPolicy).slice(0, 5);
@@ -173,23 +175,95 @@ async function geoBlock() {
   if (ok) { await act("/api/policies", body, (r) => `Country policy ${r.state}`); poll(); loadDevData(); }
 }
 
+
+// ---- guided demo: block a country, read it back, show the probe failing, revoke, show it working
+const GUIDE_STEPS = [
+  ["before", "Before: every target is reachable", "Real connects from the device to WAF01, Cloudflare (AU), Google (US) and Alibaba DNS (CN)."],
+  ["block", "Block China outbound on FW01", "The validator checks the request; the controller writes the country's networks to FW01."],
+  ["readback", "FW01 table read back", "The controller reads FW01's table back and probes it before it calls the policy enforced."],
+  ["blocked", "The China probe fails", "The same connect to the China target is now refused, while the control targets still connect."],
+  ["revoke", "Revoke the block", "The controller removes the networks from FW01 and confirms by reading the table back."],
+  ["after", "After: China is reachable again", "The same connect to the China target succeeds."],
+];
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const geoPolicyById = (id) => L.d.policies.find((p) => p.policy_id === id);
+async function waitFor(fn, ms, what) {
+  const t0 = Date.now();
+  while (Date.now() - t0 < ms) { await pollNow(); const v = fn(); if (v) return v; await sleep(1500); }
+  throw new Error(`timed out waiting for ${what}`);
+}
+async function pollNow() { try { L.d.policies = await api("/api/policies?limit=120"); L.d.health = await api("/api/health"); D.geo = await api("/api/geo/status"); } catch (_) { /* next poll */ } }
+const cnState = (dev) => { const r = D.res[`${dev}:alidns-cn`], c = D.res[`${dev}:cloudflare-dns`]; return `${r ? r.result : "?"} (control ${c ? c.result : "?"})`; };
+function gset(i, state, note) {
+  D.g.steps[i] = { state, note, at: new Date().toISOString() }; D.lastHtml = ""; renderCase();
+  const cur = $(".gs.run") || $$(".gs.done").pop(); if (cur && cur.scrollIntoView) cur.scrollIntoView({ block: "center", behavior: REDUCED ? "auto" : "smooth" });
+}
+async function guidedDemo() {
+  const dev = L.dev;
+  if (D.g && D.g.running) return;
+  const ok = await confirmDialog({ title: "Run the guided China demo?", body: `<p>It will block China <b>outbound</b> on FW01 for up to 10 minutes, prove it with real connects from ${esc(dev)}, then revoke it and prove it works again. The validator still decides, and the block is always revoked at the end, even if a step fails.</p>`, confirmLabel: "Run the demo", danger: true });
+  if (!ok) return;
+  D.g = { running: true, dev, steps: GUIDE_STEPS.map(() => ({ state: "wait" })), pid: null, err: null };
+  let pid = null;
+  try {
+    gset(0, "run"); await runAll(dev); gset(0, "done", `China ${cnState(dev)}`);
+    gset(1, "run");
+    const body = { kind: "geo_block", target: { type: "country", country_code: "CN", direction: "outbound", simulated: false }, duration_s: 600, reason: "guided demo from the device panel" };
+    const sim = await api("/api/policies/simulate", { method: "POST", body: JSON.stringify(body) });
+    if (!sim.valid) throw new Error("refused by the validator: " + sim.errors.join("; "));
+    const pol = await api("/api/policies", { method: "POST", body: JSON.stringify(body) });
+    pid = pol.policy_id; D.g.pid = pid;
+    gset(1, "done", `policy ${pid.slice(-6)} requested, state ${pol.state}`);
+    gset(2, "run");
+    const enf = await waitFor(() => { const p = geoPolicyById(pid); return p && p.state === "enforced" ? p : (p && ["failed", "rejected"].includes(p.state) ? (() => { throw new Error(`policy ${p.state}`); })() : null); }, 120000, "FW01 read-back");
+    const enfo = (D.geo && D.geo.enforcement && D.geo.enforcement.outbound) || {};
+    gset(2, "done", `AFW_GEO_OUT on FW01 = ${(enfo.countries || []).join(", ") || "?"}, ${enfo.networks ?? "?"} networks; ${(enf.verification || {}).traffic_outbound || "read back"}`);
+    gset(3, "run"); await runAll(dev);
+    const blocked = D.res[`${dev}:alidns-cn`] && D.res[`${dev}:alidns-cn`].result === "blocked";
+    gset(3, blocked ? "done" : "fail", `China ${cnState(dev)}`);
+    if (!blocked) throw new Error("the China probe was not blocked");
+  } catch (e) { D.g.err = e.message; }
+  // always revoke what this run created
+  if (pid) {
+    gset(4, "run");
+    try {
+      await api(`/api/policies/${pid}/revoke`, { method: "POST", body: JSON.stringify({ reason: "guided demo finished" }) });
+      await waitFor(() => { const p = geoPolicyById(pid); return p && p.state === "rolled_back"; }, 120000, "removal read-back");
+      gset(4, "done", "removed from FW01, read back empty");
+      gset(5, "run"); await runAll(dev);
+      const back = D.res[`${dev}:alidns-cn`] && D.res[`${dev}:alidns-cn`].result === "connected";
+      gset(5, back ? "done" : "fail", `China ${cnState(dev)}`);
+    } catch (e) { D.g.err = D.g.err || e.message; gset(4, "fail", e.message); }
+  }
+  D.g.running = false; D.lastHtml = ""; renderCase();
+}
+function guideHtml() {
+  const g = D.g;
+  if (!g) return "";
+  const icon = { wait: "", run: "running", done: "done", fail: "failed" };
+  return `<div class="guide" role="status" aria-live="polite"><div class="guide-h">Guided demo ${g.running ? "running" : g.err ? "stopped: " + esc(g.err) : "complete"} <span class="muted">from ${esc(g.dev)}</span></div>
+    <ol>${GUIDE_STEPS.map(([k, t, d], i) => { const st = g.steps[i] || { state: "wait" }; return `<li class="gs ${st.state}"><span class="gn">${i + 1}</span><div><b>${esc(t)}</b> <span class="gstate">${icon[st.state]}</span><div class="muted">${esc(st.note || d)}</div></div></li>`; }).join("")}</ol></div>`;
+}
+
 function renderDevice(host) {
   const id = L.dev, d = devInfo(id);
   if (!d) { closeDevice(); return; }
   const links = ACCESS_LINKS[id] || [];
   const pols = policiesTouching(id);
   const act1 = activityFor(id);
-  const showAccess = id === "USR01";
+  const showAccess = hasProbe(id);
   const sw = d.kind === "switch" ? `<p>Layer-2 switch for the ${esc(d.zone)} zone. Attached: ${d.nodes.map(esc).join(", ")}. All traffic leaving the zone goes to FW01.</p>` : `<p>${esc(DEV_BLURB[id] || "")}</p>`;
   const html = `
     <div class="case-head"><div><h2 class="case-ip" tabindex="-1">${esc(id)}</h2><div class="case-meta">${esc(d.role)} · ${esc(d.ip)}${d.zone ? ` · ${esc(d.zone)} zone` : " · every zone"}</div></div>
       <button class="ghost" data-dev-close>Back to case file</button></div>
     ${sw}
+    ${showAccess && ROLE === "admin" ? `<div class="act-row"><button class="primary" data-guide ${D.g && D.g.running ? "disabled" : ""}>Guided demo: block China and prove it</button></div>` : ""}
+    ${guideHtml()}
     <div class="sect"><h3>What the controller knows</h3><dl class="kv">${act1.map(([k, v]) => `<dt>${esc(k)}</dt><dd>${esc(v)}</dd>`).join("")}</dl></div>
     ${pols.length ? `<div class="sect"><h3>Restrictions held here</h3>${pols.map((p) => `<div class="ev"><b>${esc(p.intent.kind)}</b> ${esc((p.intent.target || {}).source_ip || (p.intent.target || {}).country_code || "")} · ${esc(p.state)} · by ${esc(p.intent.origin)} · ${tShort(p.created_at)}</div>`).join("")}</div>` : ""}
     <div class="sect"><h3>Open its own interface</h3>${links.map((l) => `<div class="lnk-row"><a class="btnlink" href="${esc(l.href)}" target="_blank" rel="noopener noreferrer">${esc(l.label)}</a><span class="muted">${esc(l.note)}</span></div>`).join("") || `<div class="empty">No graphical interface.</div>`}
       <p class="hint">Opens in its own tab through your SSH tunnel. The dashboard stores no device password and does not proxy the device, so a stolen dashboard token cannot become device access. There is deliberately no shell in the browser: see the access checks below.</p></div>
-    ${showAccess ? `<div class="sect"><h3>Access check: what can this device really reach?</h3>${matrixHtml()}</div><div class="sect"><h3>Country policy and proof</h3>${geoHtml()}</div>` : `<div class="sect"><h3>Access check</h3><p class="hint">Live probes run from USR01, which hosts the probe agent. Select USR01 to check reachability and country blocks.</p></div>`}`;
+    ${showAccess ? `<div class="sect"><h3>Access check: what can this device really reach?</h3>${matrixHtml()}</div><div class="sect"><h3>Country policy and proof</h3>${geoHtml()}</div>` : `<div class="sect"><h3>Access check</h3><div class="empty">No probe agent on this device, so nothing can be measured from it and nothing is shown. Live checks run from ${Object.keys((D.targets && D.targets.devices) || {}).map(esc).join(" and ") || "a device with a probe agent"}.</div></div>`}`;
   if (html === D.lastHtml) return;
   D.lastHtml = html;
   const focusId = document.activeElement && document.activeElement.dataset ? Object.keys(document.activeElement.dataset)[0] : null;
@@ -197,6 +271,7 @@ function renderDevice(host) {
   $$("[data-dev-close]", host).forEach((b) => b.addEventListener("click", closeDevice));
   $$("[data-chk]", host).forEach((b) => b.addEventListener("click", () => runCheck(b.dataset.chk === "waf" ? "waf" : "egress", b.dataset.chk)));
   $$("[data-chk-all]", host).forEach((b) => b.addEventListener("click", runAll));
+  $$("[data-guide]", host).forEach((b) => b.addEventListener("click", guidedDemo));
   $$("[data-geo-block]", host).forEach((b) => b.addEventListener("click", geoBlock));
   $$("[data-revoke]", host).forEach((b) => b.addEventListener("click", async () => { if (await confirmDialog({ title: "Revoke this country policy?", body: "<p>The block is removed from FW01 and the removal is read back.</p>", confirmLabel: "Revoke", danger: true })) { await act(`/api/policies/${b.dataset.revoke}/revoke`, { reason: "operator revoke from the device panel" }, (r) => `Policy ${r.state}`); poll(); loadDevData(); } }));
   if (focusId) { const k = $(`[data-${focusId}]`, host); if (k && k.focus) k.focus(); }

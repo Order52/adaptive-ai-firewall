@@ -198,3 +198,6 @@ def test_access_checks_are_admin_only_and_name_only(settings, tmp_path):
     # an address or free-form host is never a valid target
     r = client.post("/api/access/egress/8.8.8.8", headers=tok["admin"])
     assert r.status_code in (404, 503)
+    # the device is a name too: only a device that owns a probe agent can be asked
+    r = client.post("/api/access/egress/google-dns?device=10.77.50.10", headers=tok["admin"])
+    assert r.status_code in (404, 503)
