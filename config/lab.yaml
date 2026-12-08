@@ -140,6 +140,7 @@ geo_enforcement:
   egress_targets:
     cloudflare-dns: {address: 1.1.1.1, port: 443}
     google-dns: {address: 8.8.8.8, port: 443}
+    alidns-cn: {address: 223.5.5.5, port: 443}   # a real CN address (DB-IP: CN) so a CN block is provable
 
 # Live demo-attack trigger from the dashboard (ADR-046). Admin-only, disabled by
 # default elsewhere; enabled here because this lab's own forced-command SSH key

@@ -51,7 +51,7 @@ const L = {
   visible: false, sel: null, pinned: false, mode: "live", // live | replay
   d: { overview: null, policies: [], events: [], assessments: [], health: null, shadow: null, challenger: null, cfg: null, demo: null },
   paused: false, err: null, seenEv: new Set(), seenIds: new Set(), seeded: false, pkts: [], linkHot: {}, pktNote: "",
-  explain: new Map(), R: null, sec: "response", lastKey: "", demoBg: new Set(), announced: "",
+  explain: new Map(), dev: null, R: null, sec: "response", lastKey: "", demoBg: new Set(), announced: "",
 };
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
 const el = (name, attrs = {}, parent) => { const e = document.createElementNS(SVGNS, name); for (const [k, v] of Object.entries(attrs)) e.setAttribute(k, v); if (parent) parent.appendChild(e); return e; };
@@ -368,6 +368,7 @@ function learnedPanel(ip, a) {
 const SECS = [["response", "Response"], ["why", "Why flagged"], ["evidence", "Safety check"], ["learned", "AI learning"]];
 function renderCase() {
   const host = $("#case");
+  if (L.dev) { renderDevice(host); return; }
   if (L.err && !L.d.overview) { host.innerHTML = `<div class="empty">${esc(L.err)}</div>`; return; }
   const srcs = currentSources();
   if (!L.sel || (!L.pinned && srcs.length && srcs[0].source_ip !== L.sel)) L.sel = srcs.length ? srcs.slice().sort((a, b) => b.risk - a.risk)[0].source_ip : L.sel;
@@ -660,6 +661,7 @@ document.addEventListener("keydown", (e) => {
   if (e.ctrlKey || e.metaKey || e.altKey || /^(INPUT|SELECT|TEXTAREA)$/.test((e.target || {}).tagName || "") || document.querySelector(".overlay")) return;
   const k = e.key.toLowerCase();
   if (k === "p") setPresenter(!document.documentElement.classList.contains("presenter"));
+  else if (k === "escape" && L.dev) closeDevice();
   else if (k === "escape" && document.documentElement.classList.contains("presenter")) setPresenter(false);
   else if (k >= "1" && k <= "4") { L.sec = SECS[Number(k) - 1][0]; renderCase(); }
   else if (k === " ") { e.preventDefault(); togglePause(); }

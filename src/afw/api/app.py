@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import os
+import threading
 import time
 from datetime import datetime, timedelta
 from ipaddress import IPv4Address
@@ -139,6 +140,7 @@ def resources(c: Container) -> dict[str, Any]:
 
 def create_app(c: Container) -> FastAPI:
     app = FastAPI(title="AI-Adaptive-Firewall", version=__version__)
+    access_lock = threading.Lock()
     app.state.c = c
     app.state.tokens = TokenStore(c.settings.api_tokens_file)
     app.add_middleware(
@@ -336,6 +338,73 @@ def create_app(c: Container) -> FastAPI:
         if c.geoip is None:
             raise HTTPException(503, c.geoip_error or "no GeoIP database")
         return c.geoip
+
+    # ------------------------------------------------------------ access checks
+    # Operator-triggered proof that a restriction is real: one TCP connect from USR01's probe
+    # agent to a target chosen BY NAME from the configured allow-list (ADR-036). No address,
+    # port or command is accepted from the caller.
+    def _egress_cfg() -> Any:
+        g = c.cfg.geo_enforcement
+        if not g.enabled or c.policy_service.probe is None or g.egress_source is None:
+            raise HTTPException(503, "no egress probe configured")
+        return g
+
+    @app.get("/api/access/targets")
+    def access_targets(_: Viewer) -> dict[str, Any]:
+        g = c.cfg.geo_enforcement
+        rows = [
+            {
+                "name": n,
+                "address": str(t.address),
+                "port": t.port,
+                "country": c.geoip.lookup(t.address) if c.geoip else None,
+            }
+            for n, t in g.egress_targets.items()
+        ]
+        return {
+            "source": str(g.egress_source) if g.egress_source else None,
+            "source_device": "USR01",
+            "available": bool(g.enabled and c.policy_service.probe is not None and g.egress_source),
+            "targets": rows,
+        }
+
+    @app.post("/api/access/egress/{target}")
+    def access_egress(target: str, who: Admin) -> dict[str, Any]:
+        g = _egress_cfg()
+        t = g.egress_targets.get(target)
+        if t is None:
+            raise HTTPException(404, "unknown egress target")
+        assert c.policy_service.probe is not None and g.egress_source is not None
+        with access_lock:
+            connected = c.policy_service.probe.egress_connects(g.egress_source, target)
+        c.audit.record(who.name, "access.egress", target, {"connected": connected})
+        return {
+            "source": str(g.egress_source),
+            "source_device": "USR01",
+            "target": target,
+            "address": str(t.address),
+            "port": t.port,
+            "country": c.geoip.lookup(t.address) if c.geoip else None,
+            "result": "unavailable"
+            if connected is None
+            else ("connected" if connected else "blocked"),
+            "at": utcnow().isoformat(),
+        }
+
+    @app.post("/api/access/waf")
+    def access_waf(who: Admin) -> dict[str, Any]:
+        _egress_cfg()
+        assert c.policy_service.probe is not None
+        with access_lock:
+            ok = c.policy_service.probe.legitimate_ok()
+        c.audit.record(who.name, "access.waf", "usr01", {"ok": ok})
+        return {
+            "source": str(c.cfg.probes.legitimate_source) if c.cfg.probes else None,
+            "source_device": "USR01",
+            "target": "WAF01 https (protected app)",
+            "result": "unavailable" if ok is None else ("connected" if ok else "blocked"),
+            "at": utcnow().isoformat(),
+        }
 
     @app.get("/api/geo/status")
     def geo_status(_: Viewer) -> dict[str, Any]:

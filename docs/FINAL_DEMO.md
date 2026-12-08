@@ -320,3 +320,29 @@ Known quirk: the first "Block at FW01" click in the run created no policy (its i
 ### Dark theme and phone width (checked 2026-12-07, live controller)
 
 Dark theme (`fig-dashboard-dark.png`, with the uPlot chart) and a 390 px phone viewport in light and dark (`fig-dashboard-phone.png`) render with no console errors and no horizontal page scroll. On a phone the layout stacks and the nav becomes an icon strip; the topology keeps a readable width (720 px) inside a sideways-scrolling frame instead of shrinking to a thumbnail. ADR-015 holds: every script and stylesheet is served by the controller itself.
+
+### Clickable devices, access checks and the China block (2026-12-08)
+
+Click any device or switch in the Live topology (or tab to it and press Enter). The device panel shows what the controller knows, the restrictions held there, a link to the device's own interface, and, on USR01, the access checks and the country policy.
+
+**Demo script (verified live on the lab, outbound CN):**
+1. Click USR01, press *Run all checks*: WAF01 HTTPS, Cloudflare (AU), Google (US) and Alibaba DNS (CN, 223.5.5.5) all CONNECT. `fig-device-usr01-before.png`
+2. Choose China, outbound, *Block country for 10 min*. The confirm dialog shows the validator verdict and the network count (CN: 8161 networks, limit 40000). `fig-device-cn-confirm.png`
+3. The policy appears with its origin and goes applied, then enforced after FW01's table is read back and the egress probe fails against CN while the control connects (about 15 s, FW01 pulls its list). While it is pending the panel says so instead of claiming a mismatch.
+4. *Run all checks* again: the CN row is BLOCKED, the others CONNECTED, and the panel says it matches the policy. `fig-device-cn-blocked.png`
+5. *Revoke*: removal is confirmed by read-back, the CN row CONNECTS again. `fig-device-cn-revoked.png`
+
+**Via MCP:** the same block requested with the `afw` MCP tool `country_policy("CN", "outbound", simulated=False)` appeared in the panel as origin **mcp**, went enforced and the CN row was BLOCKED; `unblock(policy_id)` revoked it (`fig-device-cn-mcp.png`).
+
+**What is real:** every Access-check row is one TCP connect made from USR01's probe agent to a target named in the controller's fixed list (`POST /api/access/egress/{name}` and `/api/access/waf`, admin-only, audited, name-only: no address, port or command is accepted). UNAVAILABLE is shown when a probe could not run and is never reported as blocked. Inbound blocks are verified by table read-back only and the page says so.
+
+**Live changes made for this (additive, 2026-12-08):** one new allow-listed egress target `alidns-cn` (223.5.5.5:443, DB-IP: CN) in `config/lab.yaml` (repo), in `/etc/afw/lab.yaml` on CTRL01 (backup `/etc/afw/lab.yaml.bak-pre-cn-target`) and in USR01's `afw-probe` unit (`AFW_PROBE_EGRESS`); both services restarted. Without a CN target in the probe's allow-list a CN block cannot be proven.
+
+**Device GUI and terminal: decision.**
+
+| Need | Options compared | Decision |
+|---|---|---|
+| Device GUI (OPNsense, noVNC desktop, GNS3) | iframe embed; same-origin reverse proxy; link to the operator's own tunnel | **Link, new tab.** Iframes are blocked by the page CSP (`default-src 'self'`) and by device X-Frame-Options; a reverse proxy would make a dashboard token a path to the OPNsense GUI and lab desktops, a large new attack surface. The links use the operator's existing SSH tunnel ports; no credential is stored. |
+| Terminal in the browser | xterm.js with ttyd, GoTTY, WeTTY or Guacamole | **Not built.** A browser shell is a new remote-execution path on a security product, and ADR-046's principle is no free-form commands. The allow-listed, named probes above cover the demonstrable need (reach / cannot reach). If a shell is still wanted, it needs your risk decision: admin-only, off by default, a dedicated forced-command key, audited sessions, idle timeout, never root on FW01/CTRL01; xterm.js (MIT) with ttyd (MIT) is the candidate. |
+
+Not done: an access matrix for devices other than USR01 (only USR01 hosts a probe agent; other rows would be unverified, so they are not shown).

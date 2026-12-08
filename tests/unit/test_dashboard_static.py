@@ -68,3 +68,21 @@ def test_vendored_files_match_vendor_md() -> None:
     for p in files:
         assert hashlib.sha256(p.read_bytes()).hexdigest() in notes, p
     assert (vendor / "uplot" / "LICENSE").read_text(encoding="utf-8").startswith("The MIT License")
+
+
+def test_device_panel_uses_only_documented_endpoints_and_no_credentials():
+    js = _read("devices.js")
+    called = set(re.findall(r"api\(\s*[`\"](/api/[a-z/_]+)", js))
+    assert called <= {
+        "/api/geo/status",
+        "/api/geo/preview/",
+        "/api/access/targets",
+        "/api/access/waf",
+        "/api/access/egress/",
+        "/api/policies/simulate",
+        "/api/policies",
+        "/api/policies/",  # last: /{id}/revoke
+    }, called
+    # device UIs open in their own tab on the operator's tunnel; no password lives in the page
+    assert not re.search(r"(?i)password\s*[:=]|token\s*[:=]\s*[\"']", js)
+    assert 'rel="noopener noreferrer"' in js

@@ -371,3 +371,33 @@ html.presenter .top { background: var(--nav-bg); padding: var(--s-2) var(--s-5);
   .stage { overflow-x: auto; }
   .stage #topo { min-width: 720px; }
 }
+
+/* device panel */
+.node { cursor: pointer; }
+.node:focus-visible .n-card, .sw:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+.node:hover .n-card { stroke: var(--accent); stroke-width: 2; }
+.node.picked .n-card { stroke: var(--accent); stroke-width: 3; }
+.tbl-wrap { overflow-x: auto; }
+table.matrix { width: 100%; border-collapse: collapse; font-size: 0.86rem; }
+table.matrix th { text-align: left; font-weight: 600; color: var(--text-secondary); border-bottom: 1px solid var(--border-strong); padding: 0.3rem 0.5rem; }
+table.matrix td { border-bottom: 1px solid var(--border); padding: 0.4rem 0.5rem; vertical-align: top; }
+.res { font-weight: 700; letter-spacing: 0.04em; padding: 0.05rem 0.45rem; border-radius: 999px; border: 1px solid currentColor; }
+.res.ok { color: var(--good); } .res.no { color: var(--critical); } .res.hold { color: var(--warning); }
+.match { color: var(--good); font-size: 0.8rem; } .mismatch { color: var(--critical); font-size: 0.8rem; font-weight: 600; }
+.cc { font-family: var(--font-data); font-size: 0.75rem; border: 1px solid var(--border-strong); border-radius: 4px; padding: 0 0.3rem; color: var(--text-secondary); }
+.lnk-row { display: flex; flex-wrap: wrap; gap: var(--s-2) var(--s-3); align-items: center; margin: 0.3rem 0; }
+a.btnlink { display: inline-block; padding: 0.35rem 0.8rem; border: 1px solid var(--accent); color: var(--accent); border-radius: var(--r-1); font-weight: 600; text-decoration: none; }
+a.btnlink:hover { background: color-mix(in srgb, var(--accent) 12%, transparent); }
+label.inl { display: inline-flex; gap: 0.4rem; align-items: center; font-size: 0.85rem; color: var(--text-secondary); }
+label.inl select { font: inherit; padding: 0.25rem 0.4rem; background: var(--surface-1); color: var(--text-primary); border: 1px solid var(--border-strong); border-radius: var(--r-1); }
+.case, .live-right, .livegrid > * { min-width: 0; }
+@media (max-width: 600px) {
+  .kv { grid-template-columns: 1fr; }
+  .kv dt { margin-top: 0.4rem; }
+  .case-head { flex-wrap: wrap; gap: var(--s-2); }
+}
+.act-row { flex-wrap: wrap; }
+.sect, .tbl-wrap { min-width: 0; max-width: 100%; }
+label.inl select { max-width: 100%; }
+@media (max-width: 600px) { label.inl { flex-wrap: wrap; } .case { padding: var(--s-3); } }
+.case h2:focus { outline: none; }

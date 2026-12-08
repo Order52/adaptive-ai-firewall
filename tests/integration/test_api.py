@@ -185,3 +185,16 @@ def test_whoami_and_active_config_are_read_only_and_leak_no_secrets(settings, tm
     text = cfg.text.lower()
     assert "secret" not in text and "token" not in text and "password" not in text
     assert client.post("/api/config", headers=tok["admin"]).status_code == 405
+
+
+def test_access_checks_are_admin_only_and_name_only(settings, tmp_path):
+    """The access proof takes a configured target NAME only, and only from an admin."""
+    settings = settings.model_copy(update={"api_tokens_file": tmp_path / "tokens.yaml"})
+    client, tok, _ = client_with_tokens(settings)
+    assert client.get("/api/access/targets", headers=tok["viewer"]).status_code == 200
+    for path in ("/api/access/egress/google-dns", "/api/access/waf"):
+        assert client.post(path, headers=tok["viewer"]).status_code == 403
+        assert client.post(path, headers=tok["op"]).status_code == 403
+    # an address or free-form host is never a valid target
+    r = client.post("/api/access/egress/8.8.8.8", headers=tok["admin"])
+    assert r.status_code in (404, 503)
