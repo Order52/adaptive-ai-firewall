@@ -64,8 +64,8 @@ updates) are covered in `CI_CD.md`.
 - **Online learning not yet observed live.** The live challenger learned 0 windows,
   because champion proposals tainted every new source (fail-closed). Adaptation is
   shown on recorded real drift only, and the gate refuses the adapted challenger.
-- **Residual poisoning risk.** Four or more colluding, tenured, behaviourally similar
-  sources can corroborate each other (M4). SV-1 (fixed, ADR-039): independence is now
+- **Residual poisoning risk.** Two or more colluding, tenured, behaviourally similar
+  sources can corroborate each other (corrected 2026-12-08: the A2 sweep shows one source cannot poison the learner, two or more can; see `engineering/HARD_TESTS_2026-12-08.md`). It affects the shadow challenger only: a poisoned challenger still has to pass the promotion gate and a human approval. SV-1 (fixed, ADR-039): independence is now
   tested by re-scoring the window without the evidence-generating requests; occlusion
   had called up to 76 % of auth-caused anomalies independent. A source that only
   fails logins is therefore rate limited, not blocked, unless something else about it

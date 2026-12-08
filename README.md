@@ -128,8 +128,8 @@ just drawn this way. Full detail: `docs/GNS3_TOPOLOGY.md`.*
 *This is the adaptive loop in practice, captured on genuine lab traffic: real users
 exercise new routes, drift is detected, a candidate model is trained and put through
 the anti-poisoning gate, and only then — reviewed — is it promoted. Attacker traffic
-cannot define "normal" on its own: no single source, or small colluding set, can pass
-the gate alone.*
+cannot define "normal" on its own: no single source can pass the gate alone; two or more
+colluding sources can still poison the shadow challenger, which is why promotion needs the gate and a human (`docs/SECURITY_AND_LIMITATIONS.md`).*
 
 ## Tech stack
 

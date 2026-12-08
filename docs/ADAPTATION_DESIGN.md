@@ -91,7 +91,7 @@ rate and share caps. The latest label for a source wins. Switch off with
 | One or two sources pushing malicious "normal" | Tenure, per-source rate and share caps, taint from any negative evidence, corroboration across 3 or more similar sources | M4 §3: before the fix, 140/180 poison windows learned; after it, 0/180 |
 | Gradual evasion of sensitive features | Sensitive features capped at profile q99; gate invariance check | M4: gate correctly fails the adapted challenger on invariance |
 | Regressed or poisoned challenger promoted | Gate, human promotion, probation with automatic rollback | M4 scenario C: rollback after 100 windows |
-| **Not covered** | Four or more colluding, tenured, behaviourally similar sources can corroborate each other | Documented residual risk (M4, ADR-028) |
+| **Not covered** | Two or more colluding, tenured, behaviourally similar sources can corroborate each other (corrected 2026-12-08, `engineering/HARD_TESTS_2026-12-08.md`) | Documented residual risk (M4, ADR-028) |
 
 ## 6. Measured status
 
