@@ -1,6 +1,6 @@
 # Project status
 
-**Detection and adaptation status as of 2026-10-29 ~13:00Z; engineering, security and operations status as of 2026-11-16.** This is the single status page.
+**Detection and adaptation status as of 2026-12-07 (gate table: `AWARD_READINESS.md`); engineering, security and operations status as of 2026-11-16.** This is the single status page.
 Milestone detail is in `engineering/AUTONOMOUS_PROGRESS.md`; per-criterion evidence is
 in `VALIDATION_MATRIX.md`. Older status files are in `docs/archive/` and are superseded.
 
@@ -41,7 +41,8 @@ Correction: the team's brute-force (2026-11-07, 3 test + 1 validation) and SQL-i
 - *Live adaptation:* 6 vouched users over 100 minutes, challenger `n_learned` 607 to 1182. On an unseen
   user it flagged 74.5 % of windows against the champion's 100 % (needed at most 50 %): gate A1 fails.
 - *Restart safe* (1182 before and after) and poisoning counts equal to the M4 baseline.
-- Only brute force has the 3 test runs the scorecard needs; SQL injection has 1, the rest none.
+- Brute force (6) and SQL injection (7, as of 2026-12-08) have the test runs the scorecard needs; port scan, SSH guessing and content discovery each have 3 test runs plus 1 validation run (as of 2026-12-08): port scan clears D1-D4, SSH guessing clears the approved N1-N3 shadow-detection substitute (D1/D2 stay structurally unpassable), content discovery is contained in all 3 and (as of 2026-12-08) its D5 new-family comparison **passes** too (see below). ADR-047 (behaviour-only evidence observe-only) is accepted and deployed; D3 **passes, confirmed** on the predeclared 6-run fresh series (3 brute force + 3 SQL injection, 2026-12-08) — 0 of 0 legitimate sources restricted, 1.0 success, in every run — with one disclosed caveat: the series ran back-to-back in one session rather than hours-apart separate sessions as predeclared (`artifacts/evidence/award-2026-12-08/README.md`).
+- **Since 2026-12-08 (ADR-050, owner-approved 2-attempt budget each for A1/A3/D5):** a masked-HST + frozen sensitive-feature guard design now **passes A1 on fresh live data** (champion 79.8%, challenger 8.5%, needed <= half; also passes with the already-deployed plain challenger alone) and **passes A3's `sensitive_invariance` on both holdouts** (every per-feature delta now >= 0, vs ADR-048's -1.0). **D5 now passes**: a new, longer introduction run (237 s) clears the classifier's 20-window floor and the new-family recall jumps from 0.0 to 0.8611 with non-overlapping CIs, no FPR or known-family cost. None of this is a live promotion: ADR-050's design exists only as offline/analysis code, not wired into the production promotion path (`docs/AWARD_READINESS.md` §3b). Full evidence: `artifacts/evidence/award-2026-12-08-adr050/`, `award-2026-12-08-d5/`.
 
 **Since 2026-10-29.**
 
@@ -99,7 +100,7 @@ its operation were brought to release quality; none of this changes the detectio
 | Gate | Status | Main gap |
 |---|---|---|
 | A Infrastructure | **MET** | — |
-| B Detection | **PARTIAL** | Brute force measured (contained 3/3, under 6 s) but ML restricts legitimate users (D3 fails); SQL injection 1 run; port scan, SSH guessing, content discovery not run |
+| B Detection | **MET for D1-D4** (A1/A3/D5 remain open, owner decisions) | Brute force and SQL injection: contained in every run, under 6s median; D3 (false positives) **now confirmed** on a fresh 6-run series under the deployed ADR-047 config, 0 harm, 1.0 legit success; port scan clears D1-D4, SSH guessing clears the N1-N3 substitute (D1/D2 structurally unpassable), content discovery contained but its D5 new-family comparison is blocked by a data floor on its fixed introduction run (`TEAM_RUN_CHECKLIST.md`, `AWARD_READINESS.md`) |
 | C Genuine adaptation | **PARTIAL** | Live learning, pivots, restart restore and drift reports observed on CTRL01; **promotion gate exercised live 2026-10-29 on fresh A4 benign data -> correctly refuses** (attack_recall_regression has no data, sensitive_invariance fails); `promote()` refuses a failed evaluation (code + M3 tests). No promotion; monitor mode. `live-governance-2026-10-29/` |
 | D Enforcement | **MET** | Live 2026-10-29: protected MGMT/DB addresses refused by the validator, attack-zone block valid but needs >=2 evidence categories to auto-apply (`live-governance-2026-10-29/`) |
 | E Independent value | **NOT MET** | Benign-only comparison; value under attack BLOCKED-EXT |

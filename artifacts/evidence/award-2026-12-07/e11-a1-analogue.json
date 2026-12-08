@@ -1,0 +1,51 @@
+{
+ "v2": {
+  "hst_threshold": 0.8064672290072192,
+  "benign_tumbling_windows": 165,
+  "flagged": 155,
+  "flag_rate": 0.9394,
+  "users": 14,
+  "users_with_any_flag": 14
+ },
+ "v3": {
+  "hst_threshold": 0.7471168343917929,
+  "benign_tumbling_windows": 165,
+  "flagged": 97,
+  "flag_rate": 0.5879,
+  "users": 14,
+  "users_with_any_flag": 14
+ },
+ "v4": {
+  "hst_threshold": 0.7894383429408891,
+  "benign_tumbling_windows": 165,
+  "flagged": 94,
+  "flag_rate": 0.5697,
+  "users": 14,
+  "users_with_any_flag": 14
+ },
+ "benign_ips_in_runs": [
+  "10.77.20.206",
+  "10.77.20.207",
+  "10.77.20.208",
+  "10.77.20.209",
+  "10.77.20.210",
+  "10.77.20.211",
+  "10.77.20.212",
+  "10.77.20.213",
+  "10.77.20.214",
+  "10.77.20.215",
+  "10.77.20.216",
+  "10.77.20.217",
+  "10.77.20.218",
+  "10.77.20.219"
+ ],
+ "overlap_with_training_sources": {
+  "v2": [],
+  "v3": [],
+  "v4": []
+ },
+ "criterion_3": {
+  "v2_flags_at_least_half": true,
+  "v3_at_most_half_of_v2": false
+ }
+}

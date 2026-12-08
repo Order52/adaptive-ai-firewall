@@ -1,0 +1,98 @@
+{
+ "a1_analogue": {
+  "checkpoint": "ckpt-2c4af4f6b925",
+  "n_learned": 2141,
+  "unseen_user": "10.77.20.254",
+  "unseen_windows": 0,
+  "champion_flag_rate": 0.0,
+  "challenger_masked_hst_only_rate": 0.0,
+  "challenger_combined_rate": 0.0,
+  "threshold": 0.905384,
+  "pass_a1_le_half_champion": null,
+  "note": "2026-11-21 report measured 94 windows via a stricter first-10-minutes cut; this reconstruction from stored observations found 0."
+ },
+ "a3_options": {
+  "checkpoint": "ckpt-2c4af4f6b925",
+  "n_learned": 2141,
+  "primary": {
+   "threshold": 0.905384,
+   "matched_bases": 64,
+   "per_feature_delta": {
+    "auth_fail_frac": 0.0,
+    "client_err_frac": 0.0,
+    "distinct_usernames": 0.1562,
+    "login_rate": 0.0
+   },
+   "per_feature": {
+    "auth_fail_frac": {
+     "champion": 1.0,
+     "challenger": 1.0
+    },
+    "client_err_frac": {
+     "champion": 1.0,
+     "challenger": 1.0
+    },
+    "distinct_usernames": {
+     "champion": 0.8438,
+     "challenger": 1.0
+    },
+    "login_rate": {
+     "champion": 1.0,
+     "challenger": 1.0
+    }
+   },
+   "n_test": 1190,
+   "n_cal": 1189,
+   "n_attack_windows": 30,
+   "crit1_worst_delta_ge_-0.05": true,
+   "challenger_fpr": 0.0815,
+   "champion_fpr": 0.9462,
+   "crit2_fpr_not_worse": true,
+   "challenger_recall": 1.0,
+   "champion_recall": 1.0,
+   "crit3_recall_ok": true,
+   "crit4_fpr_le_half_champion": true,
+   "all_criteria": true
+  },
+  "secondary": {
+   "threshold": 0.910462,
+   "matched_bases": 72,
+   "per_feature_delta": {
+    "auth_fail_frac": 0.0,
+    "client_err_frac": 0.0,
+    "distinct_usernames": 0.125,
+    "login_rate": 0.0139
+   },
+   "per_feature": {
+    "auth_fail_frac": {
+     "champion": 1.0,
+     "challenger": 1.0
+    },
+    "client_err_frac": {
+     "champion": 1.0,
+     "challenger": 1.0
+    },
+    "distinct_usernames": {
+     "champion": 0.875,
+     "challenger": 1.0
+    },
+    "login_rate": {
+     "champion": 0.9861,
+     "challenger": 1.0
+    }
+   },
+   "n_test": 814,
+   "n_cal": 813,
+   "n_attack_windows": 30,
+   "crit1_worst_delta_ge_-0.05": true,
+   "challenger_fpr": 0.0823,
+   "champion_fpr": 0.9115,
+   "crit2_fpr_not_worse": true,
+   "challenger_recall": 1.0,
+   "champion_recall": 1.0,
+   "crit3_recall_ok": true,
+   "crit4_fpr_le_half_champion": true,
+   "all_criteria": true
+  }
+ }
+}

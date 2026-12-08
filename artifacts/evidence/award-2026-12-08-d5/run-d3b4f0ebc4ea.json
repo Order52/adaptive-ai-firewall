@@ -1,0 +1,26 @@
+{
+  "app_id": "rental",
+  "start": "2026-12-08T12:41:49.679180+00:00",
+  "end": "2026-12-08T12:52:05.903399+00:00",
+  "scenario": "web-content-discovery: content_discovery",
+  "seed": 0,
+  "generator": "team-run by adr050-session; tooling: team choice, e.g. nikto or a directory brute-forcer",
+  "notes": "{\"run_id\": \"run-d3b4f0ebc4ea\", \"status\": \"ended\", \"abort_reason\": \"\", \"marks\": [], \"targets\": [\"10.77.30.10:443/tcp\"]}",
+  "sources": [
+    {
+      "ip": "10.77.10.10",
+      "role": "attack",
+      "attack_type": "content_discovery",
+      "start": "2026-12-08T12:41:49.679180+00:00",
+      "end": "2026-12-08T12:52:05.903399+00:00"
+    },
+    {
+      "ip": "10.77.20.221",
+      "role": "benign"
+    },
+    {
+      "ip": "10.77.20.222",
+      "role": "benign"
+    }
+  ]
+}
