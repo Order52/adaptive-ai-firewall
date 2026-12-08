@@ -18,6 +18,7 @@ from fastapi import Depends, FastAPI, HTTPException, Query, Request
 from fastapi.responses import FileResponse, JSONResponse, PlainTextResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, ConfigDict, Field
+from starlette.middleware.gzip import GZipMiddleware
 
 from afw import __version__
 from afw.api.auth import Principal, Role, TokenStore, require
@@ -156,6 +157,8 @@ def create_app(c: Container) -> FastAPI:
     rate_lock = threading.Lock()  # guards only the tiny rate dict below
     app.state.c = c
     app.state.tokens = TokenStore(c.settings.api_tokens_file)
+    # Responses are JSON and repetitive (the live page polls ~100-200 kB lists): compress them.
+    app.add_middleware(GZipMiddleware, minimum_size=1024, compresslevel=5)
     app.add_middleware(
         HardeningMiddleware,
         rate_per_min=c.settings.api_rate_per_min,

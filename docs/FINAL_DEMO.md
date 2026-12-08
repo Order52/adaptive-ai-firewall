@@ -265,6 +265,25 @@ Separate gate from the live lab; say so first. Details: `engineering/OFFLINE_THI
   the recorded runs. Until those runs exist, say: **attack detection has not been
   measured**.
 
+## 11. Hardening, auto-mode demo and performance (2026-12-08)
+
+**Operating-mode control.** The Live tab (and presenter view) shows the current mode in plain words with a Monitor / Assisted / Auto switch (admin only, uses the existing `POST /api/mode`, so the validator is unchanged: auto kinds only, 300 s max, 10 actions/min, suspended on degraded telemetry). Switching to Auto asks for confirmation and lists those bounds. The default stays `monitor`; when a run that this page watched ends, the page asks once whether to go back to monitor. Figures: `fig-mode-auto-presenter.png`, `fig-mode-dark.png`, `fig-mode-phone.png`.
+
+**Real auto-mode run (SQL injection, launched from the dashboard, ATK01 -> WAF01).** All times UTC 2026-12-08.
+
+| Time | Event |
+|---|---|
+| 18:16:29 | Mode switched to auto from the dashboard; attack launched |
+| 18:16:42 | **AI** rate-limit on 10.77.10.10 (ATK01), 120 s, applied then verified: read-back true, traffic "blocked" (origin `ai`, reasons robust_stats_anomaly, crs_blocked, state:suspicious) |
+| ~18:18:43 | Expired on schedule (`enforced -> expiring -> expired`) |
+| 18:23:05 | Page prompted to return to monitor; switched back |
+
+The AI created exactly one policy, a rate limit on the attacker only. USR01 (10.77.20.10) connected to the WAF at all 19 probes during and after the action; no legitimate source was restricted.
+
+**Performance (dashboard, Live tab, 30 s steady state).** Before: 220 requests, 16.5 MB; boot 40 requests, 1.68 MB. After: 140 requests, 1.45 MB; boot 23 requests, 164 kB. Changes: gzip on API responses (`policies?limit=120` 183 kB -> 25 kB), polling pauses while the browser tab is hidden, and while the Live tab shows only the status-banner data is polled (other tabs refresh at once when opened). API p95 measured at 5-19 ms for every dashboard endpoint (`/api/overview` 11 ms, `/api/learning/shadow` 16 ms); the earlier ~130 ms was under concurrent load.
+
+**Fixes in this batch.** Probe sysctl is resolved on the target and applied by a handler; the probe agent allow-list has unit tests; probes no longer hold a lock (a busy probe answers 409); `diag.timeout_s` is honoured; an agent refusal shows as refused, not unavailable; exit codes cannot 500; probe-agent URLs must be literal IPv4 at config load; an operator request closes the AI proposal it replaces as `superseded`.
+
 ## Demo-day checklist
 
 - [ ] `afw lab status`: 8 VMs started; `afw lab verify`: 41/41

@@ -89,3 +89,18 @@ def test_device_panel_uses_only_documented_endpoints_and_no_credentials():
     # device UIs open in their own tab on the operator's tunnel; no password lives in the page
     assert not re.search(r"(?i)password\s*[:=]|token\s*[:=]\s*[\"']", js)
     assert 'rel="noopener noreferrer"' in js
+
+
+def test_mode_control_only_uses_post_api_mode_and_never_forces_auto_silently():
+    js = _read("mode.js")
+    called = set(re.findall(r"api\(\s*[`\"](/api/[a-z/_]+)", js))
+    assert called <= {"/api/mode", "/api/health", "/api/overview"}, called
+    # switching to auto always asks first, and the page asks to go back to monitor after a run
+    assert 'm === "auto"' in js and "confirmDialog" in js and "Switch back to monitor" in js
+    # the page never changes the default: nothing here sets a mode on load
+    assert "setMode(" not in js.split("function modeWatch")[0].split("async function setMode")[0]
+
+
+def test_mode_prompt_only_follows_a_run_this_page_watched():
+    js = _read("mode.js")
+    assert "watchedRun" in js and "MS.watchedRun === d.run_id" in js

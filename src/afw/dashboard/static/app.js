@@ -372,6 +372,7 @@ async function renderAuthCtl() {
 }
 
 async function refresh() {
+  if (document.hidden) return;
   try {
     overview = await api("/api/overview");
   } catch (e) {
@@ -761,8 +762,17 @@ async function demoAbort() {
   renderDemo();
 }
 
-async function slow() { renderStatus(); renderDetections(); renderConfig(); renderControls(); renderFirewall(); renderPolicies(); renderAdaptation(); renderShadow(); renderChallenger(); renderIdsOnly(); renderModels(); renderNetwork(); renderAuthCtl(); renderExperiments(); renderAudit(); renderDemo(); if (selected) renderBaseline(); }
+// The Live tab polls for itself (live.js). The other tabs' renderers only fill hidden panels there,
+// so while Live is showing, or the browser tab is hidden, run only what the status banner needs.
+const liveShowing = () => { const t = document.querySelector('.tab[data-tab="live"]'); return !!t && !t.hidden; };
+async function slow(force) {
+  if (document.hidden) return;
+  if (liveShowing() && !force) { renderStatus(); return; }
+  renderStatus(); renderDetections(); renderConfig(); renderControls(); renderFirewall(); renderPolicies(); renderAdaptation(); renderShadow(); renderChallenger(); renderIdsOnly(); renderModels(); renderNetwork(); renderAuthCtl(); renderExperiments(); renderAudit(); renderDemo(); if (selected) renderBaseline(); }
 
 loadRole().then(() => { refresh(); slow(); });
 setInterval(refresh, 2000);
 setInterval(slow, 6000);
+// switching away from Live fills the other panels at once instead of waiting for the next tick
+document.addEventListener("afw:tab", (e) => { if (e.detail !== "live") { refresh(); slow(true); } });
+document.addEventListener("visibilitychange", () => { if (!document.hidden) { refresh(); slow(); } });

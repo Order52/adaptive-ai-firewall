@@ -598,7 +598,7 @@ function replayStep() {
 
 // ------------------------------------------------------------------ polling
 async function poll() {
-  if (L.R || !L.visible || L.paused) return;
+  if (L.R || !L.visible || L.paused || document.hidden) return;
   try {
     const [overview_, policies, events, assessments] = await Promise.all([api("/api/overview"), api("/api/policies?limit=120"), api("/api/events?limit=120"), api("/api/assessments?limit=300")]);
     L.err = null; L.d.overview = overview_; L.d.policies = policies; L.d.events = events; L.d.assessments = assessments;
@@ -608,14 +608,14 @@ async function poll() {
   renderAll();
 }
 async function pollSlow() {
-  if (!L.visible) return;
+  if (!L.visible || document.hidden) return;
   const get = async (k, p) => { try { L.d[k] = await api(p); } catch (_) { /* keep last */ } };
   await Promise.all([get("health", "/api/health"), get("shadow", "/api/learning/shadow?limit=200"), get("challenger", "/api/learning/challenger"), L.d.cfg ? 0 : get("cfg", "/api/config")]);
   if (typeof loadProtected === "function" && !PROTECTED.length) loadProtected();
   renderAll();
 }
 async function pollDemo() {
-  if (!L.visible) return;
+  if (!L.visible || document.hidden) return;
   try { L.d.demo = await api("/api/demo/status"); (L.d.demo.benign || []).forEach((ip) => L.demoBg.add(ip)); if (ROLE === "admin" && !DEMO_CFG) DEMO_CFG = await api("/api/demo/config"); } catch (_) { /* viewer or demo disabled */ }
   renderDock();
 }
@@ -640,7 +640,7 @@ function setVisible(v) {
   if (v) { poll(); pollSlow(); pollDemo(); timers = [setInterval(poll, 1500), setInterval(pollSlow, 6000), setInterval(pollDemo, 3000)]; kick(); if (L.R) replayStep(); }
 }
 document.addEventListener("afw:tab", (e) => setVisible(e.detail === "live"));
-document.addEventListener("visibilitychange", () => { if (!document.hidden) kick(); });
+document.addEventListener("visibilitychange", () => { if (!document.hidden) { kick(); if (L.visible) { poll(); pollSlow(); pollDemo(); } } });
 setVisible(location.hash.slice(1) === "live" || !location.hash.slice(1) && (() => { try { return (localStorage.getItem("afw_tab") || "live") === "live"; } catch (_) { return true; } })());
 
 // ------------------------------------------------------------------ theme + presenter mode
