@@ -24,6 +24,7 @@ ROLE_TABLE: dict[tuple[str, str], Role] = {
     **{
         ("GET", p): Role.VIEWER
         for p in [
+            "/api/access/targets",
             "/api/adaptation",
             "/api/assessments/{assessment_id}",
             "/api/assessments",
@@ -72,6 +73,8 @@ ROLE_TABLE: dict[tuple[str, str], Role] = {
             "/api/learning/challenger/evaluate",
             "/api/learning/challenger/{evaluation_id}/promote",
             "/api/learning/challenger/rollback",
+            "/api/access/egress/{target}",
+            "/api/access/waf",
             "/api/mode",
             "/api/strategy",
             "/api/profiles/{app_id}/{version}/promote",
