@@ -13,7 +13,7 @@ from pathlib import Path
 from typing import Literal
 
 import yaml
-from pydantic import BaseModel, ConfigDict, Field, model_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 from afw.domain.features import WindowSpec
@@ -207,6 +207,20 @@ class ProbeAgentConfig(_Cfg):
     url: str
     owns: IPv4Network
     token_file: Path
+
+    @field_validator("url")
+    @classmethod
+    def _literal_ipv4_http_url(cls, v: str) -> str:
+        from urllib.parse import urlsplit
+
+        u = urlsplit(v)
+        try:
+            IPv4Address(u.hostname or "")
+        except ValueError as exc:
+            raise ValueError("probe agent url must use a literal IPv4 address, not a name") from exc
+        if u.scheme not in ("http", "https"):
+            raise ValueError("probe agent url must be http or https")
+        return v
 
 
 class ProbeConfig(_Cfg):

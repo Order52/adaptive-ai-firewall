@@ -75,6 +75,8 @@ class TrafficProbe(Protocol):
         """One TCP connect from ``source`` to a fixed, agent-allowlisted egress target."""
         ...
 
-    def diag(self, source: IPv4Address, command: str, target: str) -> dict[str, object] | None:
+    def diag(
+        self, source: IPv4Address, command: str, target: str, timeout_s: float = 15.0
+    ) -> dict[str, object] | None:
         """One allow-listed read-only diagnostic run by the agent on ``source``'s host."""
         ...

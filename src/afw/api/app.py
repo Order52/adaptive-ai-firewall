@@ -2,9 +2,11 @@
 
 from __future__ import annotations
 
+import contextlib
 import os
 import threading
 import time
+from collections.abc import Iterator
 from datetime import datetime, timedelta
 from ipaddress import IPv4Address
 from pathlib import Path
@@ -150,7 +152,8 @@ class DiagRequest(BaseModel):
 
 def create_app(c: Container) -> FastAPI:
     app = FastAPI(title="AI-Adaptive-Firewall", version=__version__)
-    access_lock = threading.Lock()
+    probe_slot = threading.Lock()  # one probe at a time; never waited for (busy -> 409)
+    rate_lock = threading.Lock()  # guards only the tiny rate dict below
     app.state.c = c
     app.state.tokens = TokenStore(c.settings.api_tokens_file)
     app.add_middleware(
@@ -368,6 +371,16 @@ def create_app(c: Container) -> FastAPI:
                 out[name] = IPv4Address(host)
         return out
 
+    @contextlib.contextmanager
+    def _probe_slot() -> Iterator[None]:
+        """One probe at a time, never waited for: a second caller is told it is busy."""
+        if not probe_slot.acquire(blocking=False):
+            raise HTTPException(409, "another probe is running; try again in a moment")
+        try:
+            yield
+        finally:
+            probe_slot.release()
+
     def _egress_cfg() -> Any:
         g = c.cfg.geo_enforcement
         if not g.enabled or c.policy_service.probe is None:
@@ -408,7 +421,7 @@ def create_app(c: Container) -> FastAPI:
         src = _device_source(device)
         probe = c.policy_service.probe
         assert probe is not None
-        with access_lock:
+        with _probe_slot():
             connected = probe.egress_connects(src, target)
         c.audit.record(
             who.name, "access.egress", target, {"device": device, "connected": connected}
@@ -432,7 +445,7 @@ def create_app(c: Container) -> FastAPI:
         src = _device_source(device)
         probe = c.policy_service.probe
         assert probe is not None
-        with access_lock:
+        with _probe_slot():
             blocked = probe.source_blocked(src)
         c.audit.record(who.name, "access.waf", device, {"blocked": blocked})
         return {
@@ -481,7 +494,7 @@ def create_app(c: Container) -> FastAPI:
         if req.command not in allowed:
             raise HTTPException(400, "that command is not on this device's allow-list")
         now = time.monotonic()
-        with access_lock:
+        with rate_lock:
             if now - diag_last.get(who.name, -1e9) < d.min_interval_s:
                 raise HTTPException(429, "slow down: one diagnostic every few seconds")
             diag_last[who.name] = now
@@ -500,17 +513,16 @@ def create_app(c: Container) -> FastAPI:
             src = _device_source(req.device)
             probe = c.policy_service.probe
             assert probe is not None
-            with access_lock:
-                res = probe.diag(src, req.command, req.target)
+            with _probe_slot():
+                res = probe.diag(src, req.command, req.target, d.timeout_s)
             if res is None:
                 text, code = "the probe agent did not answer (unavailable, not a result)", 3
             elif "error" in res:
                 text, code = f"refused by the agent: {res['error']}", 4
             else:
-                text, code = (
-                    str(res.get("output", ""))[: d.max_output_chars],
-                    int(str(res.get("exit", 0))),
-                )
+                raw = res.get("exit")
+                code = raw if isinstance(raw, int) and not isinstance(raw, bool) else 5
+                text = str(res.get("output", ""))[: d.max_output_chars]
             shown = (
                 f"{req.command} {req.target} ({tgt.address}:{tgt.port}) from {req.device} ({src})"
             )

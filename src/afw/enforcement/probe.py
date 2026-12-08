@@ -57,9 +57,35 @@ class LabProbe:
             return None
         return not bool(res.get("connected"))
 
-    def diag(self, source: IPv4Address, command: str, target: str) -> dict[str, object] | None:
-        """Fixed command + named target only; the agent validates both against its own list."""
-        return self._ask(source, "diag", timeout=20.0, command=command, target=target)
+    def diag(
+        self, source: IPv4Address, command: str, target: str, timeout_s: float = 15.0
+    ) -> dict[str, object] | None:
+        """Fixed command + named target only; the agent validates both against its own list.
+
+        None means the agent could not be reached (unavailable). An agent that answered with
+        an HTTP error refused the request: that is returned as ``{"error": ...}``, never as
+        "unavailable"."""
+        agent = next((a for a in self.agents if source in a.owns), None)
+        if agent is None:
+            return None
+        try:
+            r = httpx.get(
+                f"{agent.url}/v1/diag",
+                params={"source": str(source), "command": command, "target": target},
+                headers={"Authorization": f"Bearer {agent.token}"},
+                timeout=timeout_s,
+            )
+        except httpx.HTTPError:
+            return None
+        if 400 <= r.status_code < 500:
+            return {"error": f"agent_http_{r.status_code}"}
+        if r.status_code != 200:
+            return None
+        try:
+            data = r.json()
+        except ValueError:
+            return None
+        return data if isinstance(data, dict) else None
 
     def egress_connects(self, source: IPv4Address, target: str) -> bool | None:
         res = self._ask(source, "egress", target=target)

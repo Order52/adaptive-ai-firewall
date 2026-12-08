@@ -23,6 +23,7 @@ import http.client
 import ipaddress
 import json
 import os
+import re
 import socket
 import ssl
 import subprocess
@@ -47,6 +48,9 @@ def _egress_targets(spec: str) -> dict[str, tuple[str, int]]:
     out: dict[str, tuple[str, int]] = {}
     for item in filter(None, (x.strip() for x in spec.split(","))):
         name, _, hostport = item.partition("=")
+        # a name never starts with "-": no option injection
+        if not re.fullmatch(r"[a-z0-9][a-z0-9-]*", name):
+            raise ValueError(f"bad target name {name!r}")
         host, _, port = hostport.rpartition(":")
         out[name] = (str(ipaddress.IPv4Address(host)), int(port))
     return out

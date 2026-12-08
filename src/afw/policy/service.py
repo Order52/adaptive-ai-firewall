@@ -179,6 +179,7 @@ class PolicyService:
             if owner is not None:
                 return owner  # the decision is already in force: idempotent no-op
             existing = self.repo.by_idempotency_key(key)
+            supersede: Policy | None = None
             if existing is not None and existing.state in TRACKED_STATES - {S.FAILED}:
                 human_over_proposal = (
                     intent.origin in (PolicyOrigin.OPERATOR, PolicyOrigin.MCP)
@@ -189,6 +190,8 @@ class PolicyService:
                 # nothing on the device, so it must not swallow a person's explicit request.
                 if not human_over_proposal:
                     return existing  # duplicate decision: idempotent no-op
+                if existing.state in (S.VALIDATED, S.PENDING_APPROVAL):
+                    supersede = existing  # closed below once the new request is accepted
 
             mode = self.settings.get_mode()
             verdict = self.validator.validate(
@@ -229,6 +232,13 @@ class PolicyService:
             else:
                 policy = policy.with_state(S.PENDING_APPROVAL, "controller", now)
             self._save(policy, "submitted")
+            if supersede is not None:
+                # The person's request replaces the AI's pending proposal: close it, do not leave
+                # it "pending" next to the policy that actually does the work.
+                closed = supersede.with_state(
+                    S.SUPERSEDED, actor, now, f"superseded by {policy.policy_id}"
+                )
+                self._save(closed, "superseded")
         if policy.state is S.APPLYING:
             self.reconcile()
             policy = self.repo.get(policy.policy_id) or policy

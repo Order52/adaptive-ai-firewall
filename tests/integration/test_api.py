@@ -190,17 +190,76 @@ def test_whoami_and_active_config_are_read_only_and_leak_no_secrets(settings, tm
 def test_access_checks_are_admin_only_and_name_only(settings, tmp_path):
     """The access proof takes a configured target NAME only, and only from an admin."""
     settings = settings.model_copy(update={"api_tokens_file": tmp_path / "tokens.yaml"})
-    client, tok, _ = client_with_tokens(settings)
+    client, tok, _c = client_with_tokens(settings)
     assert client.get("/api/access/targets", headers=tok["viewer"]).status_code == 200
     for path in ("/api/access/egress/google-dns", "/api/access/waf"):
         assert client.post(path, headers=tok["viewer"]).status_code == 403
         assert client.post(path, headers=tok["op"]).status_code == 403
-    # an address or free-form host is never a valid target
+    # an address or free-form host is never a valid target: exactly "unknown target"
     r = client.post("/api/access/egress/8.8.8.8", headers=tok["admin"])
-    assert r.status_code in (404, 503)
+    assert r.status_code == 404 and "unknown egress target" in r.text
     # the device is a name too: only a device that owns a probe agent can be asked
-    r = client.post("/api/access/egress/google-dns?device=10.77.50.10", headers=tok["admin"])
-    assert r.status_code in (404, 503)
+    for bad in ("10.77.50.10", "FW01", "usr01", "x;id"):
+        r = client.post(f"/api/access/egress/google-dns?device={bad}", headers=tok["admin"])
+        assert r.status_code == 404 and "no probe agent on this device" in r.text, bad
+        r = client.post(f"/api/access/waf?device={bad}", headers=tok["admin"])
+        assert r.status_code == 404, bad
+
+
+def test_access_checks_run_and_are_audited(settings, tmp_path):
+    settings = settings.model_copy(update={"api_tokens_file": tmp_path / "tokens.yaml"})
+    client, tok, c = client_with_tokens(settings)
+    probe = c.policy_service.probe
+    probe.egress = {"google-dns": "US", "alidns-cn": "CN"}  # the in-memory lab's geography
+    tg = client.get("/api/access/targets", headers=tok["viewer"]).json()
+    assert set(tg["devices"]) == {"ATK01", "USR01"} and tg["available"] is True
+    r = client.post("/api/access/egress/google-dns?device=ATK01", headers=tok["admin"])
+    assert r.status_code == 200
+    assert r.json()["result"] == "connected" and r.json()["source_device"] == "ATK01"
+    r = client.post("/api/access/waf", headers=tok["admin"])
+    assert r.status_code == 200 and r.json()["result"] == "connected"
+    # with CN blocked outbound the same probe, from the same device, reports "blocked"
+    probe.backend.state = probe.backend.state.model_copy(update={"geo_outbound": frozenset({"CN"})})
+    r = client.post("/api/access/egress/alidns-cn", headers=tok["admin"])
+    assert r.json()["result"] == "blocked"
+    audit = {(e["action"], e["subject"]) for e in c.audit.recent(20)}
+    assert ("access.egress", "google-dns") in audit and ("access.egress", "alidns-cn") in audit
+    assert ("access.waf", "USR01") in audit
+
+
+def test_a_busy_probe_answers_409_instead_of_queueing(settings, tmp_path):
+    import threading
+    import time as _t
+
+    settings = settings.model_copy(update={"api_tokens_file": tmp_path / "tokens.yaml"})
+    client, tok, c = client_with_tokens(settings)
+    probe = c.policy_service.probe
+    probe.egress = {"google-dns": "US"}
+    started, release = threading.Event(), threading.Event()
+    real = probe.egress_connects
+
+    def slow(source, target):
+        started.set()
+        release.wait(5)
+        return real(source, target)
+
+    probe.egress_connects = slow
+    out = {}
+    t = threading.Thread(
+        target=lambda: out.update(
+            r=client.post("/api/access/egress/google-dns", headers=tok["admin"])
+        )
+    )
+    t.start()
+    assert started.wait(5)
+    t0 = _t.monotonic()
+    busy = client.post("/api/access/waf", headers=tok["admin"])
+    assert busy.status_code == 409 and _t.monotonic() - t0 < 1  # refused at once, not queued
+    # the diagnostics rate dict is not blocked by a slow probe either
+    assert client.get("/api/diag/commands", headers=tok["viewer"]).status_code == 200
+    release.set()
+    t.join(5)
+    assert out["r"].status_code == 200
 
 
 def test_diagnostics_are_an_allow_list_admin_only_audited_and_rate_limited(settings, tmp_path):
@@ -267,3 +326,80 @@ def test_diagnostics_disabled_in_config_refuse_everything(settings, tmp_path):
     }
     ok = {"device": "USR01", "command": "tcp", "target": "waf01-https"}
     assert client.post("/api/diag/run", json=ok, headers=tok["admin"]).status_code == 409
+
+
+def test_diag_passes_the_configured_timeout_and_survives_odd_agent_replies(settings, tmp_path):
+    import time as _t
+
+    settings = settings.model_copy(update={"api_tokens_file": tmp_path / "tokens.yaml"})
+    client, tok, c = client_with_tokens(settings)
+    probe = c.policy_service.probe
+    seen = {}
+    replies = iter(
+        [
+            {"output": "x", "exit": "not-a-number"},  # must not 500
+            {"error": "agent_http_400"},  # a refusal, not "unavailable"
+            None,  # unreachable agent: "unavailable"
+        ]
+    )
+
+    def fake(source, command, target, timeout_s=15.0):
+        seen["timeout"] = timeout_s
+        return next(replies)
+
+    probe.diag = fake
+    body = {"device": "USR01", "command": "ping", "target": "cloudflare-dns"}
+    got = []
+    for _ in range(3):
+        r = client.post("/api/diag/run", json=body, headers=tok["admin"])
+        assert r.status_code == 200
+        got.append(r.json())
+        _t.sleep(c.cfg.diag.min_interval_s + 0.05)
+    assert seen["timeout"] == c.cfg.diag.timeout_s  # the config value, not a constant
+    assert got[0]["exit"] == 5
+    assert got[1]["exit"] == 4 and got[1]["output"].startswith("refused by the agent")
+    assert got[2]["exit"] == 3 and "unavailable" in got[2]["output"]
+
+
+def test_labprobe_diag_separates_refused_from_unavailable(monkeypatch):
+    from ipaddress import IPv4Address, IPv4Network
+
+    import httpx
+
+    from afw.enforcement.probe import LabProbe, ProbeAgent
+
+    lp = LabProbe(
+        [ProbeAgent(url="http://10.77.20.10:9180", owns=IPv4Network("10.77.20.0/24"), token="t")],
+        IPv4Address("10.77.20.250"),
+    )
+    src = IPv4Address("10.77.20.10")
+    seen = {}
+
+    def reply(status, body=None):
+        def get(url, **kw):
+            seen.update(kw)
+            return httpx.Response(status, json=body, request=httpx.Request("GET", url))
+
+        return get
+
+    monkeypatch.setattr(httpx, "get", reply(400, {"error": "x"}))
+    assert lp.diag(src, "ping", "cf", 7.0) == {"error": "agent_http_400"}
+    assert seen["timeout"] == 7.0
+    monkeypatch.setattr(httpx, "get", reply(500))
+    assert lp.diag(src, "ping", "cf") is None
+    monkeypatch.setattr(httpx, "get", reply(200, {"output": "ok", "exit": 0}))
+    assert lp.diag(src, "ping", "cf")["exit"] == 0
+    assert lp.diag(IPv4Address("10.77.99.9"), "ping", "cf") is None  # no agent owns it
+
+
+def test_probe_agent_urls_must_be_literal_ipv4():
+    import pytest as _p
+    from pydantic import ValidationError
+
+    from afw.config import ProbeAgentConfig
+
+    ok = ProbeAgentConfig(url="http://10.77.20.10:9180", owns="10.77.20.0/24", token_file="/x")
+    assert ok.url.endswith(":9180")
+    for bad in ("http://usr01:9180", "http://localhost:9180", "ftp://10.77.20.10", "10.77.20.10"):
+        with _p.raises(ValidationError):
+            ProbeAgentConfig(url=bad, owns="10.77.20.0/24", token_file="/x")

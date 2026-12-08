@@ -362,3 +362,20 @@ def test_operator_request_is_not_swallowed_by_a_recorded_ai_proposal(svc):
     # ...and a second identical operator request is still an idempotent no-op
     again = service.submit(intent(origin=PolicyOrigin.OPERATOR))
     assert again.policy_id == human.policy_id
+
+
+def test_operator_request_closes_the_ai_proposal_it_replaces(svc):
+    """A pending AI proposal is closed as superseded (with a pointer), not left pending."""
+    service, _, settings = svc
+    settings.set_mode(OperatingMode.MONITOR, "test")
+    ai = service.submit(intent(origin=PolicyOrigin.AI))
+    assert ai.state is S.VALIDATED
+    human = service.submit(intent(origin=PolicyOrigin.OPERATOR))
+    closed = service.repo.get(ai.policy_id)
+    assert closed.state is S.SUPERSEDED
+    assert closed.history[-1].note == f"superseded by {human.policy_id}"
+    # an operator request the validator REFUSES must not supersede anything
+    ai2 = service.submit(intent(ip="10.77.10.24", origin=PolicyOrigin.AI))
+    refused = service.submit(intent(ip="10.77.10.24", origin=PolicyOrigin.OPERATOR, duration=99999))
+    assert refused.state is not S.ENFORCED
+    assert service.repo.get(ai2.policy_id).state is S.VALIDATED
