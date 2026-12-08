@@ -54,7 +54,7 @@ the first path by which the system changes its own trusted state without a perso
 | Security-path ceilings unchanged (configuration, reviewed commits only) | they bound what "normal" can grow into |
 | At most one automatic promotion per 7 days; at most 3 between two human reviews | bounds the rate of change and forces periodic review |
 | Probation as today (24 h, rate and false-positive triggers), crash-consistent rollback (ADR-040) | fast undo |
-| Learned sources bounded as today (taint, tenure, rate and share caps); refuse if any learned source is tainted later | poisoning (M4 residual: ≥ 4 colluding tenured sources) |
+| Learned sources bounded as today (taint, tenure, rate and share caps); refuse if any learned source is tainted later | poisoning (M4 residual, corrected 2026-12-08: ≥ 2 colluding tenured sources, not 4 -- see AWARD_READINESS.md §3c) |
 | Disabled whenever evidence is degraded (sensor heartbeat stale) or the mode is not `auto` | no change on partial information |
 | Every automatic promotion audited, shown on the dashboard, and revertible by one admin action | accountability |
 

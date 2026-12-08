@@ -304,7 +304,7 @@ The AI created exactly one policy, a rate limit on the attacker only. USR01 (10.
 | Is the AI better than static rules? | Yes, measured for brute force + SQL injection: both the statistical and ML arms beat static rules (which caught 0); the ML arm does not measurably beat the statistical arm on these runs | runbook §4.1, `FINAL_YEAR_PLAN.md` §5 (D4) |
 | Does it adapt? | Learns and detects drift live; no challenger has passed the gate; nothing promoted | §6b, step 7 |
 | What if a model file is corrupt? | Refused before a switch; at start-up the controller runs without ML and reports degraded | ADR-040 |
-| Can an attacker poison learning? | Bounded by taint, tenure, rate and share caps; ≥ 4 colluding sources remain a risk | M4 |
+| Can an attacker poison learning? | Bounded by taint, tenure, rate and share caps; ≥ 2 colluding sources remain a risk (corrected 2026-12-08, was previously misstated as ≥ 4) | M4 |
 
 ## One-command rebuild
 
