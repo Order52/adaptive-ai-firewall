@@ -62,3 +62,12 @@ drops :22 before the application in all 3 runs, as predicted above).
 
 Still outstanding: one validation run per family (`TEAM_RUN_CHECKLIST.md` item 2/4); alternative (b)
 is not needed now that (a) has real passing data.
+
+## Validation runs added, 2026-12-08
+
+`atk-portscan-20261208-validation` and `atk-sshguess-20261208-validation` now exist. Replayed
+through the same offline, frozen calibration alongside the 6 test runs
+(`artifacts/evidence/award-2026-12-08/net-records-final.json`): the result is unchanged, PASS
+for both families. The validation runs themselves correctly do not count toward the 3-test-run
+requirement (`net_scorecard`'s own purpose filter), so they add confirming evidence without
+changing what was already measured. Nothing further remains for this gate.

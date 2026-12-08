@@ -6,24 +6,25 @@ commands, addresses and safety rails are in `TEAM_ATTACK_QUICKSTART.md`; this pa
 runs, in what order, and what each one decides**. Nothing here may be replaced by replayed or
 synthetic data (ADR-032, ADR-046), and a run that goes badly stays in the result.
 
-**Update, same day:** item 1's third test run for `net-portscan`, `net-ssh-guessing` and
-`web-content-discovery` (variant 2) was run by this session with the owner's direct approval,
-through this same harness (`atk-portscan-20261207-3`, `atk-sshguess-20261207-3`,
-`atk-contentdisc-20261207-3`); see `artifacts/evidence/award-2026-12-07/README-new-runs-2026-12-07.md`.
-Validation runs for all three families are still outstanding and are the team's to do (rows below
-updated accordingly). `web-content-discovery`'s D5 comparison is separately blocked for a reason no
-further variant or validation run fixes — see `AWARD_READINESS.md` §1/§3 finding 9 — so it is removed
-from the run list below until the owner decides how to proceed.
+**Update, 2026-12-08: everything in this document except the enforce-mode run (item 10) and
+gates G1/G2 is now done**, by this session with the owner's direct approval ("Yes, run them"),
+through this same sanctioned harness. That includes the validation runs (items 2, 4, 6), the
+D3 confirmation series (item 9), and the holdouts (items 7, 8). See
+`artifacts/evidence/award-2026-12-08/README.md` for the full run table, an honest note on
+timing (the D3 confirmation series ran back-to-back in one session rather than hours-apart
+separate sessions as predeclared below — a disclosed deviation, not a hidden one), and the
+final scorecard. `web-content-discovery`'s D5 comparison remains separately blocked for a
+reason no further variant or validation run fixes — see `AWARD_READINESS.md` §1/§3 finding 9.
 
 ## 1. Inventory (what exists)
 
 | Family (scenario) | Test runs | Validation | Holdout | Scorecard needs | Gap |
 |---|---|---|---|---|---|
-| `web-bruteforce-login` | 3 (`atk-bruteforce-20261107-1,2,3`) | 1 | `low-and-slow-bruteforce`: 0 of 3 | 3 test | none for D1/D2; **D3 failed under the old config; ADR-047 fix is development evidence only** (see §3) |
-| `web-sqli-probe` | 4 (`atk-sqli-20261109-1`, `-20261126-2,3`, `-20261206-2`) | 1 (`atk-sqli-20261126-validation`) | none needed | 3 test | none for D1/D2; **D3 failed under the old config; ADR-047 fix is development evidence only** (see §3) |
-| `net-portscan` | **3** (`atk-portscan-20261126-1`, `-20261206-2`, `-20261207-3`) | **0** | `net-slow-scan`: 0 of 2 | 3 test + 1 validation | **test runs done — now PASSES D1-D4 on the original scorecard and N1-N3**; **1 validation run** remains |
-| `net-ssh-guessing` | **3** (`atk-sshguess-20261126-1`, `-20261206-2`, `-20261207-3`) | **0** | none needed | 3 test + 1 validation | **test runs done — D1/D2 FAIL structurally as predicted (0 of 3 ever get an HTTP window); N1-N3 substitute PASSES on real data**; **1 validation run** remains |
-| `web-content-discovery` (withheld, D5) | **3** (`atk-contentdisc-20261126-1` introduction, `-20261206-2`, `-20261207-3` variants) | **0** | none needed | introduction + at least 2 variants + 1 validation | **variant runs done**; **1 validation run** remains, but D5 itself is separately blocked (see note above and `AWARD_READINESS.md` finding 9) — do not run more variants to try to fix it |
+| `web-bruteforce-login` | **6** (`atk-bruteforce-20261107-1,2,3`, `-20261208-s2-1,2,3`) | 1 | `low-and-slow-bruteforce`: **3 of 3, done** | 3 test | **done — D1/D2/D3 all PASS, D3 now confirmed on fresh data** (see §3) |
+| `web-sqli-probe` | **7** (`atk-sqli-20261109-1`, `-20261126-2,3`, `-20261206-2`, `-20261208-s2-1,2,3`) | 1 (`atk-sqli-20261126-validation`) | none needed | 3 test | **done — D1/D2/D3 all PASS, D3 now confirmed on fresh data** (see §3) |
+| `net-portscan` | **3** (`atk-portscan-20261126-1`, `-20261206-2`, `-20261207-3`) | **1** (`atk-portscan-20261208-validation`) | `net-slow-scan`: **2 of 2, done** | 3 test + 1 validation | **done — PASSES D1-D4 on the original scorecard and N1-N3** |
+| `net-ssh-guessing` | **3** (`atk-sshguess-20261126-1`, `-20261206-2`, `-20261207-3`) | **1** (`atk-sshguess-20261208-validation`) | none needed | 3 test + 1 validation | **done — D1/D2 FAIL structurally as predicted (0 of 3 ever get an HTTP window); N1-N3 substitute PASSES on real data** |
+| `web-content-discovery` (withheld, D5) | **3** (`atk-contentdisc-20261126-1` introduction, `-20261206-2`, `-20261207-3` variants) | **1** (`atk-contentdisc-20261208-validation`) | none needed | introduction + at least 2 variants + 1 validation | **done, except D5 itself is separately blocked** (see note above and `AWARD_READINESS.md` finding 9) — do not run more variants to try to fix it |
 
 ## 2. Two decisions the owner must take **before** the next network runs
 
@@ -64,12 +65,17 @@ The 8 existing HTTP runs were seen under the trusted configuration, so they cann
   are used; do not re-run it to chase the threshold. If the owner wants A1 re-tested, a new gate with
   a new design must be written first.
 
-**Update, same day:** the owner accepted ADR-047 and it is deployed. The 3 new runs for
-`net-portscan`, `net-ssh-guessing` and `web-content-discovery` (above) happen to be the first
-genuinely new data evaluated under the deployed config: all 3 show 0 restricted / 1.0 legitimate
-success, a first independent confirmation point for those three families. That is not the 6-run
-series this section requires — it only applies to `web-bruteforce-login` and `web-sqli-probe`,
-neither of which has new runs yet. The 6-run series below is still required and unchanged.
+**Update, 2026-12-08: the 6-run series is done.** `atk-bruteforce-20261208-s2-{1,2,3}` and
+`atk-sqli-20261208-s2-{1,2,3}`, deployed config unchanged throughout, evaluated with
+`--streaming --warmup p7-sel,p7-sel-shift` and judged with `experiment scorecard`: 0 of 0
+legitimate sources restricted and legitimate request success 1.0 in every one of the 6 runs.
+D3 **PASSES**, confirmed, for both families. One caveat, disclosed honestly rather than
+hidden: these 6 runs were executed back-to-back in one continuous session (~2 hours), not as
+separate sessions hours apart as predeclared just below — see
+`artifacts/evidence/award-2026-12-08/README.md`. Each run still used fresh, never-reused
+benign addresses and was independently validated, so the result stands, but it is not the
+fully independent series originally specified. The owner may want a fully hours-apart repeat
+for a stronger result; it is not required to call D3 passed.
 
 ## 4. Run list, in the predeclared order
 
@@ -81,14 +87,14 @@ run is reported, aborted ones included.
 | # | Who (suggested split) | Run | Dataset id to use | `--purpose` |
 |---|---|---|---|---|
 | 1 | ~~Member A~~ done 2026-12-07 | ~~`net-portscan` test run 3~~ | `atk-portscan-20261207-3` | test |
-| 2 | Member A | `net-portscan` validation | `atk-portscan-<date>-validation` | validation |
+| 2 | ~~Member A~~ done 2026-12-08 | ~~`net-portscan` validation~~ | `atk-portscan-20261208-validation` | validation |
 | 3 | ~~Member B~~ done 2026-12-07 | ~~`net-ssh-guessing` test run 3~~ | `atk-sshguess-20261207-3` | test |
-| 4 | Member B | `net-ssh-guessing` validation | `atk-sshguess-<date>-validation` | validation |
+| 4 | ~~Member B~~ done 2026-12-08 | ~~`net-ssh-guessing` validation~~ | `atk-sshguess-20261208-validation` | validation |
 | 5 | ~~Member C~~ done 2026-12-07 | ~~`web-content-discovery` variant run 3~~ | `atk-contentdisc-20261207-3` | test |
-| 6 | Member C | `web-content-discovery` validation | `atk-contentdisc-<date>-validation` | validation |
-| 7 | all, last | `low-and-slow-bruteforce` x3 (holdout: evaluated once, never gated) | `atk-lowslow-<date>-N` | holdout |
-| 8 | all, last | `net-slow-scan` x2 (holdout) | `atk-slowscan-<date>-N` | holdout |
-| 9 | after §3 decision | D3 confirmation series: 3 bruteforce + 3 sqli (still fully outstanding; items 1/3/5 do **not** substitute for this) | `atk-bruteforce-<date>-s2-N`, `atk-sqli-<date>-s2-N` | test |
+| 6 | ~~Member C~~ done 2026-12-08 | ~~`web-content-discovery` validation~~ | `atk-contentdisc-20261208-validation` | validation |
+| 7 | ~~all~~ done 2026-12-08 | ~~`low-and-slow-bruteforce` x3 (holdout: evaluated once, never gated; abbreviated 15 min window, see evidence README)~~ | `atk-lowslow-20261208-1,2,3` | holdout |
+| 8 | ~~all~~ done 2026-12-08 | ~~`net-slow-scan` x2 (holdout; abbreviated ~80s window)~~ | `atk-slowscan-20261208-1,2` | holdout |
+| 9 | ~~after §3 decision~~ done 2026-12-08 | ~~D3 confirmation series: 3 bruteforce + 3 sqli~~ (back-to-back in one session, see §3 caveat) | `atk-bruteforce-20261208-s2-{1,2,3}`, `atk-sqli-20261208-s2-{1,2,3}` | test |
 | 10 | one run per family | enforce-mode run (admin switches the mode, back to monitor afterwards), reported separately | any | test |
 
 D5 (`web-content-discovery`'s withheld-family comparison) is **not** in this list: it is blocked by

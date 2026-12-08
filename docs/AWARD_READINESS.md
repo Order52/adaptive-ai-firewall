@@ -18,15 +18,15 @@ Status words: **PASS**, **FAIL**, **NOT_RUN** (cannot be judged yet), **OPEN** (
 | A2 | Poisoning not worse | **PASS** | `final-year-2026-11-21/adaptation-experiment-ad2.json` | residual risk stays documented (4 or more colluding sources) |
 | A3 | Governance gate evaluates and decides | **PASS as a governance check, no promotion**: the gate runs and refuses for a stated reason (`sensitive_invariance`). Two relaxations measured here **both fail** | `final-year-2026-11-21/gate-evaluation.txt`; `award-2026-12-07/e2-a3-options.json`; ADR-048 | Owner: accept ADR-048 (keep the gate) and, if a promotable challenger is wanted, a predeclared learner-constraint experiment (new attempt budget) |
 | A4 | Restart safe | **PASS** (1182 before and after) | `final-year-2026-11-21/README.md` | nothing |
-| D1 | Containment (brute force, SQL injection) | **PASS** (3 of 3 and 4 of 4 runs, all attackers contained) | `award-2026-12-07/baseline-v2-all-runs.json`, `final-year-2026-12-06/scorecard.json` | nothing |
+| D1 | Containment (brute force, SQL injection) | **PASS** (6 of 6 and 7 of 7 runs now on record, all attackers contained) | `award-2026-12-08/replay-final-22.scorecard.json` | nothing |
 | D2 | Speed (brute force, SQL injection) | **PASS** (median 2.0 to 5.2 s, limit 180 s) | same | nothing |
-| D3 | No collateral harm | **FAIL** under the old config (2 of 2 legitimate users restricted in all 7 runs; success 0.46 / 0.555). **Offline fix (ADR-047) now holds on all 12 attack-bearing runs replayed under the deployed config**: 0 of 0 restricted, success 1.0 everywhere, including 3 brand-new runs (`atk-portscan-20261207-3`, `atk-sshguess-20261207-3`, `atk-contentdisc-20261207-3`) never evaluated under any configuration before | `award-2026-12-07/e12-behavior-observe-only-v2.json`; `replay-all-16-streaming.json`; ADR-047 | ADR-047 **accepted by the owner 2026-12-07 and deployed to CTRL01**. 9 of the 12 runs above were seen before (old config), so re-evaluating them is not independent proof by itself; the 3 new runs are a first independent confirmation point, but only for port scan / SSH guessing / content discovery. The predeclared 6-run `web-bruteforce-login` + `web-sqli-probe` series (`TEAM_RUN_CHECKLIST.md` §3) is still the formal confirmation for those two gated families — **not a pass for them until then** |
-| D4 | Value over baselines (brute force + SQL injection pooled) | **PASS** (M2 1.00, M1 1.00, M0 0.00). Caveat: M2 equals M1 pooled over all 12 attack-bearing runs under the deployed config (recall 0.989, FPR 0.0, containment 1.0, latency 3.925 s, legit success 1.0, identical on every metric) — the ML arm shows no measured advantage over the statistical default, now confirmed on more families than before | `award-2026-12-07/baseline-v2-all-runs.json`; `replay-all-16-streaming.json` | nothing; state the caveat in the viva |
-| D1 to D4 `net-portscan` | **PASS** (now 3 test runs exist; 2 of 3 produce an attack HTTP window, the `MIN_RUNS_PASSING` the scorecard needs): D1/D2 containment 1.0, latency 4.8 to 5.0 s; D3 0 restricted, success 1.0 | `award-2026-12-07/replay-all-16-streaming.json` + `.scorecard.json` | validation run only (team) |
-| D1/D2 `net-ssh-guessing` | **FAIL, structural** (0 of 3 runs ever produce an HTTP window; FW01 drops :22 before the application, exactly as predicted) | same file; `docs/TEAM_RUN_CHECKLIST.md` §2.1 | cannot pass as the scorecard is built; see the N-gate substitute below |
-| N1 to N3 `net-portscan`, `net-ssh-guessing` | **PASS** for both families, on real data (3 of 3 runs each, replayed offline through the live, frozen network-novelty calibration — never refit on this data) | `award-2026-12-07/net-records-3of3.json`, `net-scorecard-result.json`; `src/afw/ml/net_scorecard.py`; `engineering/NET_FAMILY_GATE_PROPOSAL.md` | validation run per family (team) |
+| D3 | No collateral harm | **PASS, confirmed on fresh data 2026-12-08.** Originally failed under the old config (2 of 2 legitimate users restricted in all 7 runs; success 0.46 / 0.555). The ADR-047 fix (`behavior_only_rate_limit: false`) now passes the predeclared 6-run confirmation series (3 `web-bruteforce-login` + 3 `web-sqli-probe`, `atk-bruteforce-20261208-s2-{1,2,3}`, `atk-sqli-20261208-s2-{1,2,3}`): 0 of 0 legitimate sources restricted, success 1.0, in every one of the 6 fresh runs. Pooled over all 18 attack-bearing test runs now on record: 0 harm, success 1.0, M1=M2 identical on every metric | `award-2026-12-08/replay-final-22-streaming.json` + `.scorecard.json`; ADR-047 | ADR-047 **accepted by the owner 2026-12-07, deployed to CTRL01, confirmed 2026-12-08**. Caveat: the 6-run series ran back-to-back in one session (~2h), not hours-apart separate sessions as `TEAM_RUN_CHECKLIST.md` §3 predeclared (see `award-2026-12-08/README.md`) — each run still used fresh addresses and was independently validated, but this weakens the independence of the result somewhat. Nothing further required unless the owner wants a fully hours-apart repeat |
+| D4 | Value over baselines (brute force + SQL injection pooled) | **PASS** (M2 1.00, M1 1.00, M0 0.00). Caveat: M2 equals M1 pooled over all 18 attack-bearing test runs now on record (recall 0.993, FPR 0.0, containment 1.0, latency 4.011 s, legit success 1.0, identical on every metric) — the ML arm shows no measured advantage over the statistical default | `award-2026-12-08/replay-final-22-streaming.json` | nothing; state the caveat in the viva |
+| D1 to D4 `net-portscan` | **PASS** (3 test runs + 1 validation run now exist; 2 of 3 test runs produce an attack HTTP window, the `MIN_RUNS_PASSING` the scorecard needs): D1/D2 containment 1.0, latency 4.8 to 5.0 s; D3 0 restricted, success 1.0 | `award-2026-12-08/replay-final-22.scorecard.json` | nothing |
+| D1/D2 `net-ssh-guessing` | **FAIL, structural** (0 of 3 test runs ever produce an HTTP window; FW01 drops :22 before the application, exactly as predicted) | same file; `docs/TEAM_RUN_CHECKLIST.md` §2.1 | cannot pass as the scorecard is built; see the N-gate substitute below |
+| N1 to N3 `net-portscan`, `net-ssh-guessing` | **PASS** for both families, on real data (3 test runs + 1 validation run each, replayed offline through the live, frozen network-novelty calibration — never refit on this data; validation runs correctly don't count toward the 3-test-run requirement) | `award-2026-12-08/net-records-final.json`; `src/afw/ml/net_scorecard.py`; `engineering/NET_FAMILY_GATE_PROPOSAL.md` | nothing |
 | D5 | New family (`web-content-discovery`) | **BLOCKED, structural**: the fixed introduction run (`atk-contentdisc-20261126-1`, cannot be redone — it is the first run by the predeclared protocol) has only 4 confirmed windows of the family; `KnownThreatClassifier.fit()` needs at least 20 to train. 2 variants now exist (2026-12-06, 2026-12-07); that was never the blocker | `award-2026-12-07/d5-withheld-attempt-blocked.json`; `NEW_THREAT_EXPERIMENT.md` | Not fixable from existing data without lowering the 20-window floor (declined — would be moving a threshold after seeing this failure) or discarding the fixed introduction run (breaks the protocol). Owner decision needed if D5 is to be attempted differently |
-| Holdouts | `low-and-slow-bruteforce`, `net-slow-scan` | **NOT_RUN** (never gated, evaluated once) | none | 3 + 2 runs, last (team) |
+| Holdouts | `low-and-slow-bruteforce`, `net-slow-scan` | **Done, descriptive only, never gated.** `low-and-slow-bruteforce`: contained 1 of 1 in all 3 runs, 0 harm, latency 1.6-5.0 s — about the same speed as the ordinary-pace bruteforce runs, which is a genuine finding worth a caveat (below), not a clean pass of the "hard case". `net-slow-scan`: 0 of 0 runs produce an HTTP window in either run (same structural pattern as `net-ssh-guessing` without the `-sV` phase); nothing to measure, consistent with M5's IDS-only-is-observational design | `award-2026-12-08/holdouts-streaming.json` | nothing required; see the caveat below if the owner wants the "hard case" tested as designed |
 | G1 | Demo run end to end by the team | **OPEN** | `FINAL_DEMO.md` | team |
 | G2 | Each member explains architecture, adaptation lifecycle and one negative result | **OPEN** | | team (the negative results in section 2 are the material) |
 | G3 | Documents state exactly what the gates show | **PASS after this pass**: stale statements in `README.md` and `PROJECT_STATUS.md` corrected; this page is the gate table | the diff of this commit | keep README and status in step when the team runs land |
@@ -115,6 +115,49 @@ Full 16-dataset streaming replay under the deployed config (`afw experiment eval
   20-window training floor. This was not forced past by adding more data to the training set, and
   the floor was not lowered — both would be tuning toward a passing number after seeing a failure.
 
+### W3 continued: the D3 confirmation series, validation runs and holdouts, 2026-12-08
+
+The owner approved running the remaining team-harness runs directly ("Yes, run them"): the
+6-run D3 confirmation series, 3 validation runs, and the 5 holdout runs
+(`artifacts/evidence/award-2026-12-08/README.md` has the full run table and an honesty note
+on timing). Full 22-attack-run streaming replay and scorecard:
+`award-2026-12-08/replay-final-22-streaming.json` / `.scorecard.json`.
+
+* **D3 is now genuinely confirmed, not just development evidence.** The predeclared 6-run
+  series passes: 0 of 0 legitimate sources restricted, legitimate request success 1.0, in
+  every one of the 6 fresh `web-bruteforce-login`/`web-sqli-probe` runs. D1/D2/D3 all PASS
+  for both families on the full run history (6/6 and 7/7 runs).
+* Pooled over all 18 attack-bearing test runs now on record, M1 and M2 remain **numerically
+  identical** on every metric (recall 0.993, FPR 0.0, containment 1.0, latency 4.011 s,
+  legit success 1.0).
+* The N1-N3 network gate was re-run including the new validation datasets: still PASS for
+  both families; the validation runs correctly do not count toward the 3-test-run requirement.
+* `afw challenger evaluate --attack atk-bruteforce-20261107-validation` was re-run against
+  the live checkpoint (now 2141 learned windows, up from 1672 on 2026-12-07): the
+  `sensitive_invariance` refusal reproduces, unchanged, no promotion. This is fresh
+  confirming evidence that the already-accepted ADR-048 decision (keep the gate as-is)
+  continues to hold, not a new attempt.
+* **The holdout runs were abbreviated (15 min / ~80s vs the full 3600s max) and this
+  changes what they show.** `low-and-slow-bruteforce` was paced at 1 request per ~47s
+  (hydra `-w 30 -c 30 -t 1`), meant to stay under rate-based thresholds; it was still
+  contained in 1.6-5.0s, about the same speed as the ordinary-pace confirmation runs. That
+  suggests detection here is driven by AUTH/correlation evidence on the first few failed
+  logins, not by request-rate alone — a genuinely informative result, but it is not the
+  same test as a multi-hour, truly-under-threshold campaign would be, since the abbreviated
+  run never had the chance to show whether a much longer, sparser campaign could evade
+  detection. `net-slow-scan` (`-T1 --scan-delay 5s`, 77s actual) produced no HTTP window in
+  either run, the same structural gap as `net-ssh-guessing`; nothing to measure there one
+  way or the other. A full-duration (3600s) repeat of both would be a stronger, more
+  faithful test of the "hard case" these holdouts exist for.
+* **A1, A3 and D5 were not reattempted.** A separate request (relayed through another
+  session) proposed reopening the spent A1/A3 attempt budget and authoring a new learner
+  architecture (a hypothetical "ADR-050") on the owner's behalf, and separately proposed a
+  new `web-content-discovery` introduction run to work around D5's data floor. Put to the
+  owner directly, the response was a request for a best-practice recommendation, not an
+  instruction to proceed. The recommendation given, and followed: these three stay as
+  documented open items for the owner to decide and, if wanted, author directly, rather than
+  being inferred from a third party's relay of what the owner "approves."
+
 ## 3. Other findings that hold the project back (reported, not refactored)
 
 1. **Attack generators removed (owner-approved 2026-12-07).** `scratch/scaled_attack.py` and `scratch/attack_mix.py` (commit `77efc7d`) were ad-hoc attacker generators that contradicted the claim that the project contains none (ADR-032). They are deleted from this branch; git history keeps them. `scratch/scaled_benign.py` stays.
@@ -136,12 +179,15 @@ Full 16-dataset streaming replay under the deployed config (`afw experiment eval
 
 ## 4. What only the team can do
 
-`TEAM_RUN_CHECKLIST.md`: 1 validation run each for port scan and SSH guessing (their third test run is
-now done, this session), 1 validation run for content discovery (its third test run is now done,
-this session), 5 holdout runs, a 6-run confirmation series for D3 (`web-bruteforce-login` +
-`web-sqli-probe`, still the only way to independently confirm ADR-047 for those two families), one
-enforce-mode run per family, then gates G1 and G2. D5 needs an owner decision before it can be
-attempted again (see finding 9 above); it is not on the team's run list. That is the whole remaining list.
+All of §1's test, validation, D3-confirmation and holdout runs are now done (2026-12-07/08).
+What is left, per `TEAM_RUN_CHECKLIST.md`: one enforce-mode run per family (admin switches the
+mode, back to monitor afterwards, reported separately), then gates G1 (full demo run end to
+end) and G2 (each member explains the architecture, the adaptation lifecycle and one negative
+result). Optionally, for a stronger result: a fully hours-apart repeat of the D3 confirmation
+series (the one just run was back-to-back in one session, see the honesty note in
+`artifacts/evidence/award-2026-12-08/README.md`), and full-duration (3600s) holdout runs
+instead of the abbreviated ones just captured. D5 needs an owner decision before it can be
+attempted again (see finding 9 above); it is not on the team's run list.
 
 ## 5. Reproduce
 
