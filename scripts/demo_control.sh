@@ -48,6 +48,11 @@ except Exception:
     if [ -n "$run_id" ]; then
       (cd "$REPO" && uv run --offline afw scenario abort "$run_id" "aborted via dashboard" >/dev/null 2>&1) || true
     fi
+    # The kill switch above powered ATK01 off and the runner is now orphaned: stop it (otherwise it
+    # would keep going and overwrite this state with "capturing"/"done" minutes later), and boot
+    # ATK01 again in the background so the next dashboard attack finds an idle, running attacker.
+    pkill -f "scripts/demo_attack.sh" 2>/dev/null || true
+    (cd "$REPO" && setsid nohup uv run --offline afw lab start ATK01 >/dev/null 2>&1 </dev/null &)
     rid_json=$(python3 "$PY" escape "$run_id")
     python3 "$PY" write "$STATE_FILE" "{\"state\": \"aborted\", \"run_id\": $rid_json}"
     python3 "$PY" read "$STATE_FILE"

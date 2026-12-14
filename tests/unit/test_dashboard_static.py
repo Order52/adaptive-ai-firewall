@@ -104,3 +104,23 @@ def test_mode_control_only_uses_post_api_mode_and_never_forces_auto_silently():
 def test_mode_prompt_only_follows_a_run_this_page_watched():
     js = _read("mode.js")
     assert "watchedRun" in js and "MS.watchedRun === d.run_id" in js
+
+
+def test_demo_scripts_keep_the_attacker_usable_after_the_kill_switch():
+    """The dashboard's Abort powers ATK01 off (ADR-046). The host scripts must boot it again and
+    must start a run only on a running attacker, or the next demo attack silently does nothing."""
+    import subprocess
+
+    root = Path(__file__).resolve().parents[2] / "scripts"
+    ctl = (root / "demo_control.sh").read_text()
+    atk = (root / "demo_attack.sh").read_text()
+    abort = ctl[ctl.index("  abort)") :]
+    assert "afw lab start ATK01" in abort and 'pkill -f "scripts/demo_attack.sh"' in abort
+    assert abort.index("afw scenario abort") < abort.index("afw lab start ATK01")  # kill first
+    assert "ensure_atk01" in atk and atk.index("ensure_atk01") < atk.index(
+        'put "{\\"state\\": \\"running\\"'
+    )
+    # a fresh attacker address per run, via a /32 route with a preferred source (no tool changes)
+    assert "next_atk" in atk and "ip route replace 10.77.30.10/32" in atk and "src $atk" in atk
+    for f in ("demo_control.sh", "demo_attack.sh"):
+        subprocess.run(["bash", "-n", str(root / f)], check=True)

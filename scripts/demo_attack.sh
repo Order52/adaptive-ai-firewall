@@ -44,7 +44,40 @@ echo "$next" >"$NEXT_FILE"
 bg1="10.77.20.$n"
 bg2="10.77.20.$((n + 1))"
 
-put "{\"state\": \"running\", \"scenario\": $(esc "$scenario"), \"benign\": [\"$bg1\", \"$bg2\"]}"
+# 0. The attacker VM must be up. The dashboard's Abort is the kill switch (it powers ATK01 OFF), and
+#    a run on a stopped ATK01 would "succeed" in seconds with no attack traffic at all. Start it
+#    (idempotent) and wait until it answers SSH; the state stays "starting" meanwhile.
+ensure_atk01() {
+  (cd "$REPO" && uv run --offline afw lab start ATK01 >/dev/null 2>&1) || true
+  local i
+  for i in $(seq 1 60); do
+    ssh_ -o ConnectTimeout=4 atk01 'systemctl is-active afw-probe' >/dev/null 2>&1 && return 0
+    sleep 4
+  done
+  return 1
+}
+if ! ensure_atk01; then
+  put '{"state": "error", "error": "ATK01 did not come up (see afw lab status)"}'
+  exit 1
+fi
+
+# 0b. A fresh attacker address for every run (10.77.10.100-199, never the same twice in a row), like
+#     the fresh benign addresses above. The controller remembers an attacker (prior_activity raises
+#     its risk, repeat offenders are escalated to a long block that needs a human), so re-using one
+#     address would make a second demo within hours behave differently from the first. The attack
+#     tool is unchanged: a /32 route to the WAF with "src <alias>" makes every tool use the alias.
+NEXT_ATK="$STATE_DIR/next_atk"
+[ -s "$NEXT_ATK" ] || echo 100 >"$NEXT_ATK"
+a=$(cat "$NEXT_ATK")
+{ [ "$a" -lt 100 ] || [ "$a" -gt 199 ]; } && a=100
+echo $((a + 1)) >"$NEXT_ATK"
+atk="10.77.10.$a"
+if ! ssh_ atk01 "sudo ip addr add $atk/24 dev ens3 2>/dev/null; \
+  sudo ip route replace 10.77.30.10/32 via 10.77.10.1 dev ens3 src $atk"; then
+  put '{"state": "error", "error": "could not give ATK01 a fresh attacker address"}'
+  exit 1
+fi
+put "{\"state\": \"running\", \"scenario\": $(esc "$scenario"), \"attacker\": \"$atk\", \"benign\": [\"$bg1\", \"$bg2\"]}"
 
 # 1. benign background on USR01 (v2 personas), 20 min, long enough for run + tail
 scp -F "$SSH_CFG" "$REPO/traffic/benign_personas.py" usr01:/tmp/benign_personas_v2.py >/dev/null 2>&1
@@ -66,7 +99,7 @@ if [ -z "$run_id" ]; then
   put '{"state": "error", "error": "afw scenario begin failed"}'
   exit 1
 fi
-put "{\"state\": \"running\", \"scenario\": $(esc "$scenario"), \"run_id\": $(esc "$run_id"), \"benign\": [\"$bg1\", \"$bg2\"]}"
+put "{\"state\": \"running\", \"scenario\": $(esc "$scenario"), \"run_id\": $(esc "$run_id"), \"attacker\": \"$atk\", \"benign\": [\"$bg1\", \"$bg2\"]}"
 
 # 4. the attack tool itself, from ATK01, against WAF01 only (docs/TEAM_ATTACK_QUICKSTART.md)
 case "$scenario" in
@@ -104,6 +137,8 @@ case "$scenario" in
       -o /tmp/ffuf_demo.json -of json' >/dev/null 2>&1 || true
     ;;
 esac
+
+ssh_ atk01 "sudo ip route del 10.77.30.10/32 2>/dev/null" >/dev/null 2>&1 || true
 
 # 5. end, benign tail, capture (purpose=demo — never evidence), validate
 (cd "$REPO" && uv run --offline afw scenario end "$run_id") >/dev/null 2>&1

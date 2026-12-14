@@ -284,6 +284,29 @@ The AI created exactly one policy, a rate limit on the attacker only. USR01 (10.
 
 **Fixes in this batch.** Probe sysctl is resolved on the target and applied by a handler; the probe agent allow-list has unit tests; probes no longer hold a lock (a busy probe answers 409); `diag.timeout_s` is honoured; an agent refusal shows as refused, not unavailable; exit codes cannot 500; probe-agent URLs must be literal IPv4 at config load; an operator request closes the AI proposal it replaces as `superseded`.
 
+## The 5-minute demo (verified twice on 2026-12-14: 198 s and 170 s)
+
+Everything below is done from the dashboard (presenter view, key `P`) except the MCP step, which is
+the point of that step. `scripts/verify_requirements.py --browser --live-demo` performs exactly this
+sequence, with timings and read-back proof, and restores monitor mode even if it fails.
+
+| Time | You do | The room sees |
+|---|---|---|
+| 0:00 | Operating mode: click **Auto**, confirm | The page says in plain words what auto may do (bounded, reversible, expiring, verified) and its limits |
+| 0:02 | **Attack launcher**: SQL injection | Packets leave ATK01 and cross FW01 to WAF01; the risk bar for the (fresh) attacker address climbs |
+| 0:10 | Nothing: the AI acts | Detected, Explained, Decided, Enforced, Verified light up; a 120 s rate limit on the attacker only; USR01 keeps 100% served |
+| 0:12 | Case file: read why | Evidence with points, corroboration, why the validator allowed it, read-back and traffic proof |
+| 0:15 | **Abort** the attack (kill switch), confirm | The attacker VM is stopped; ATK01 reboots in the background |
+| 2:10 | Nothing: the AI action expires itself | `enforced -> expiring -> expired`, removal confirmed by read-back |
+| 2:12 | Tell the firewall through MCP: block China outbound | Origin `mcp` in the case file; FW01 table read-back; USR01 probe to the China target FAILS, control target works |
+| 2:50 | Revoke through MCP | The same probe works again |
+| 3:15 | Click **Back to monitor** | Default safe mode restored |
+
+Notes: the first attack by any address is contained automatically; a repeat attack by the same address
+within hours is escalated and needs your approval (that is the safety design; the demo runner therefore
+uses a fresh attacker address each time). After Abort, ATK01 needs 2 to 5 minutes to boot before a second
+demo; the dashboard shows "starting" meanwhile.
+
 ## Demo-day checklist
 
 - [ ] `afw lab status`: 8 VMs started; `afw lab verify`: 41/41
