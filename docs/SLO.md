@@ -11,10 +11,15 @@ Targets for a lab-scale single-controller deployment. Every number below is eith
 | 1 | Controller availability | ready 99 % of the time; restart after a crash under 30 s | `afw_ready`, `/api/readyz` | `SIGKILL` of the controller: ready again in **9.3 s**, policies unchanged (9 184), mode kept (drill A, 2026-11-16). Code rollback or upgrade: **16 s** |
 | 2 | Telemetry freshness | a silent sensor is flagged within 150 s and recovery is seen within 10 s of its return | `afw_sensor_stale`, `afw_telemetry_degraded` | WAF heartbeat stopped: flagged at **151 s**, readiness 503 naming the failed checks; ready again **4 s** after restoring (drill B, 2026-11-16) |
 | 3 | Pipeline latency | request visible in the observation store within 3 s (p95); pipeline tick under 100 ms (p95) up to the stated capacity | `afw_tick_milliseconds` | Telemetry latency **0.5-2.0 s** (upper bound of the method, `artifacts/evidence/a3-2026-10-29/telemetry-latency.txt`). Tick p95 **46 ms at 2 000 req/s** (`scripts/loadtest.py ingest`, 2026-11-16) |
-| 4 | False blocks on benign traffic | zero enforced blocks on benign traffic | `afw_active_policies` | 0 policies over a 60-minute benign soak (`RESULTS.md` section 7). Enforce mode is not enabled (monitor mode) until the attack-recall gate passes |
+| 4 | False blocks on benign traffic | zero enforced blocks on benign traffic | `afw_active_policies` | 0 policies over a 60-minute benign soak (`RESULTS.md` section 7). The deployed default is monitor mode |
 
-Not measured: end-to-end time from first malicious request to an applied block (needs the
-team's attack runs, Phase 1), and availability over a calendar month.
+Time to an applied action, partial: in three `auto`-mode demo runs of one scripted scenario
+(`web-sqli-probe`), the AI **rate limit** was enforced about **6 s after the attack was launched**
+(`artifacts/evidence/requirements-2026-12-14-run2/report.json`,
+`requirements-2026-12-31-run1/report.json`, `requirements-2026-12-31-run2/report.json`).
+
+Not measured: time from first malicious request to an applied **block**, a time-to-action
+distribution across scenarios, and availability over a calendar month.
 
 ## Capacity (software, synthetic traffic)
 
@@ -59,7 +64,7 @@ the row; freed pages are returned incrementally. See `runbooks/database-maintena
 | F. Full disk | filled CTRL01's data disk to 92 % (867 MB free) with a removable file | `/api/readyz` 503 with `disk_space` named (`used_pct 92.0`), `afw_ready 0`, `afw_data_disk_used_ratio 0.92`; controller stayed `active`, health ok, mode `monitor` | ready again as soon as the file was removed; disk back to 29 % |
 | G. FW01 reboot | rebooted FW01 through its API (the controller's own API user is refused with 403: least privilege; the provisioning credential was needed) | FW01 confirmed rebooted (`up 0+00:03:08` afterwards); `/api/readyz` showed `backends_reachable` failing for about 5 s; WAF and APP heartbeats paused up to about 118 s, under the 150 s limit, so no sensor was ever flagged stale and telemetry never degraded; Suricata heartbeat fresh (3.6 s) afterwards | `afw lab verify` 41/41; FW01 1 471 MB free memory (the 2.5 GB RAM fix holds); no policies changed |
 
-Not run: a power-loss of the lab host (it reboots unattended at times; GNS3 auto-start is enabled, recovery is `afw lab start`).
+Not run: a power-loss of the lab host (it reboots unattended at times; `afw-lab.service` starts the nodes at boot and retries until all are up).
 
 A stale `ids` sensor (FW01 Suricata) follows the same path as drill B. `degraded` pauses
 automatic enforcement (ADR-031); IDS-only evidence never exceeds WATCH.

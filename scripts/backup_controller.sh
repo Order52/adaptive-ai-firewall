@@ -16,7 +16,7 @@
 set -euo pipefail
 umask 077
 REPO=$(cd "$(dirname "$0")/.." && pwd)
-OUT=$HOME/afw-backups/controller; mkdir -p "$OUT"
+OUT=${AFW_BACKUP_DIR:-$HOME/afw-backups/controller}; mkdir -p "$OUT"
 PASS=$HOME/.config/afw/backup.passphrase
 [ -s "$PASS" ] || { echo "missing $PASS (run scripts/make_offhost_backup.sh once to create it)"; exit 1; }
 SSH="ssh -F $HOME/.config/afw/ssh_config -o BatchMode=yes -o ConnectTimeout=8 ctrl01"
@@ -26,7 +26,10 @@ STG=$(mktemp -d); trap 'rm -rf "$STG"' EXIT
 mkdir -p "$STG/ctrl"
 
 echo "1/4 online snapshot on CTRL01"
-$SSH 'sudo -u afwctl /opt/afw/venv/bin/python - <<"PY"
+$SSH 'set -e
+# never copy a snapshot left over from an earlier, interrupted run
+sudo rm -f /var/lib/afw/.backup-snapshot.sqlite3 /var/lib/afw/.backup-state.tar
+sudo -u afwctl /opt/afw/venv/bin/python - <<"PY"
 import sqlite3, pathlib
 src = sqlite3.connect("file:/var/lib/afw/afw.sqlite3?mode=ro", uri=True, timeout=60)
 # VACUUM INTO writes a consistent, compacted copy while the controller keeps running
@@ -35,7 +38,7 @@ src = sqlite3.connect("file:/var/lib/afw/afw.sqlite3?mode=ro", uri=True, timeout
 src.execute("VACUUM INTO ?", ("/var/lib/afw/.backup-snapshot.sqlite3",))
 src.close()
 PY
-sudo -u afwctl tar -C /var/lib/afw -cf /var/lib/afw/.backup-state.tar models challengers 2>/dev/null || true'
+sudo -u afwctl tar -C /var/lib/afw --ignore-failed-read -cf /var/lib/afw/.backup-state.tar models challengers'
 $SSH 'sudo cat /var/lib/afw/.backup-snapshot.sqlite3' > "$STG/ctrl/afw.sqlite3"
 $SSH 'sudo cat /var/lib/afw/.backup-state.tar' > "$STG/ctrl/state.tar"
 $SSH 'sudo rm -f /var/lib/afw/.backup-snapshot.sqlite3 /var/lib/afw/.backup-state.tar'
@@ -56,8 +59,10 @@ gpg --batch --yes --pinentry-mode loopback --passphrase-file "$PASS" --symmetric
 echo "3/4 restore drill (scratch directory)"
 V=$(mktemp -d); trap 'rm -rf "$STG" "$V"' EXIT
 gpg --batch --yes --pinentry-mode loopback --passphrase-file "$PASS" -d "$ARCH" 2>/dev/null | zstd -dq | tar -C "$V" -xf -
-( cd "$V/ctrl" && sha256sum -c --quiet SHA256SUMS ) && echo "  checksums match"
-[ "$(sqlite3 "$V/ctrl/afw.sqlite3" 'pragma integrity_check' 2>/dev/null || python3 -c "import sqlite3,sys;print(sqlite3.connect(sys.argv[1]).execute('pragma integrity_check').fetchone()[0])" "$V/ctrl/afw.sqlite3")" = ok ] && echo "  integrity_check ok"
+( cd "$V/ctrl" && sha256sum -c --quiet SHA256SUMS ) || { echo "CHECKSUM MISMATCH"; exit 1; }
+echo "  checksums match"
+[ "$(sqlite3 "$V/ctrl/afw.sqlite3" 'pragma integrity_check' 2>/dev/null || python3 -c "import sqlite3,sys;print(sqlite3.connect(sys.argv[1]).execute('pragma integrity_check').fetchone()[0])" "$V/ctrl/afw.sqlite3")" = ok ] || { echo "INTEGRITY CHECK FAILED"; exit 1; }
+echo "  integrity_check ok"
 python3 - "$V/ctrl/afw.sqlite3" > "$V/ctrl/COUNTS.restored" <<'PY'
 import sqlite3, sys
 c = sqlite3.connect(sys.argv[1])

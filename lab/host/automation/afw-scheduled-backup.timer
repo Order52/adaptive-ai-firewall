@@ -1,0 +1,11 @@
+[Unit]
+Description=AI-Adaptive-Firewall: Daily controller backup
+
+[Timer]
+Unit=afw-scheduled@backup.service
+OnCalendar=*-*-* 03:30:00
+# If the host was off at that time, run after the next boot.
+Persistent=true
+
+[Install]
+WantedBy=timers.target

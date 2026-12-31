@@ -1,5 +1,8 @@
 # Backup and restore
 
+**Automatic:** a backup with a restore drill runs daily at 03:30 into `~/afw-backups/scheduled` (newest 14 kept;
+`lab/host/automation/README.md`). Everything below is the manual procedure and the restore.
+
 | What | Script | Time | Contains |
 |---|---|---|---|
 | Code, datasets, frozen models, secrets | `scripts/make_offhost_backup.sh` | 22 s | git bundle, dataset archive, `~/.config/afw` (keys, PKI, tokens), encrypted (AES-256) |
@@ -17,10 +20,11 @@ change to secrets or at least weekly. Targets: RPO 24 h, RTO under 30 min.
 ```bash
 scripts/restore_controller.sh ~/afw-backups/controller/afw-controller-<stamp>.tar.zst.gpg
 api /api/readyz                                                   # {"ready": true}
-ssh -F ~/.config/afw/ssh_config ctrl01 'sudo rm /var/lib/afw/pre-restore-<stamp>.sqlite3'   # when satisfied
+ssh -F ~/.config/afw/ssh_config ctrl01 'sudo rm -f /var/lib/afw/pre-restore-<stamp>.sqlite3 /var/lib/afw/pre-restore-<stamp>.sqlite3-wal'   # when satisfied
 ```
 The script verifies the archive, keeps the current database as `pre-restore-<stamp>.sqlite3`
-(so the restore can be undone), removes the old `-wal`/`-shm` files before installing the
+(plus its `-wal` file as
+`pre-restore-<stamp>.sqlite3-wal`, if there was one, so the restore can be undone), removes the old `-wal`/`-shm` files before installing the
 database, checks the installed file's checksum and integrity on CTRL01, and only then starts
 the service. If any step fails it stops and leaves the service **stopped** with the reason.
 
