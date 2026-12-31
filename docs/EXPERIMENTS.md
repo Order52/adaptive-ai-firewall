@@ -89,10 +89,11 @@ only by evaluation code, never by the detectors (leakage-controlled, ADR-010).
   team-supplied attack telemetry, scored above. The evaluation machinery referenced
   below was already complete and tested; it now has produced the citable M0/M1/M2
   attack metrics it was built for.
-- **Still open:** port scan, SSH guessing and content-discovery recall (fewer than 3
-  runs each); the held-out novelty comparison D5; multi-repetition variance
-  (≥5 runs/scenario/mode) and ablations on the attack arms, which need more runs than
-  exist yet. Generating an attack-scenario driver to close this gap faster remains out
+- **Since 2026-12-08** (`artifacts/evidence/award-2026-12-08/README.md`): port scan passes
+  D1-D4, `net-ssh-guessing` fails D1/D2, content discovery is contained and D5 passes offline
+  (`artifacts/evidence/award-2026-12-08-d5/README.md`). M2 equals M1.
+- **Still open:** multi-repetition variance in separate sessions, full-duration holdouts and
+  ablations on the attack arms. Generating an attack-scenario driver to close this gap faster remains out
   of scope for this project (the team runs attacks with standard tools through the M6
   harness); the one narrow, disclosed exception is the dashboard's own admin-only demo
   trigger (ADR-046), whose traffic is tagged dataset purpose `demo` and is refused by

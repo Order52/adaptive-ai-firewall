@@ -202,15 +202,17 @@ online-learning lifecycle (shadow challenger → gate → human promotion → pr
 rollback). It is run in **monitor mode** by default because the current detectors
 still have a measurable false-positive rate on genuinely new (but benign) traffic —
 this is shown live, not hidden, and is exactly why the mode-tiered safety design
-exists. Attack-side scenario evaluation is ongoing via team-run scripted runs (see
-`docs/engineering/`). For the authoritative, milestone-by-milestone breakdown of
+exists. Attack-side results exist for scripted, team-run lab scenarios only
+(`docs/AWARD_READINESS.md`; the holdout runs were abbreviated). For the authoritative, milestone-by-milestone breakdown of
 what's done, partial, and open, see `docs/PROJECT_STATUS.md`.
 
 **Engineering and operations (2026-11-16).** CI gates (lint, strict types, tests with a
 coverage floor, dependency audit, secret scan, CodeQL, image scan), a security review
 (`docs/SECURITY_CHECKLIST.md`), measured capacity and failure drills (`docs/SLO.md`),
-runbooks (`docs/runbooks/`) and a path to production (`docs/PATH_TO_PRODUCTION.md`). What it
-does **not** yet have is attack-side evaluation, so detection effectiveness is not claimed.
+runbooks (`docs/runbooks/`) and a path to production (`docs/PATH_TO_PRODUCTION.md`). Attack-side
+evaluation covers scripted lab scenarios only (`artifacts/evidence/award-2026-12-08/README.md`):
+`net-ssh-guessing` fails D1/D2, the ML arm shows no measured advantage over the statistical one,
+and no general detection effectiveness is claimed. It is not production ready.
 
 ## Documentation map
 
@@ -220,7 +222,7 @@ The "Start here" table above covers what most readers need. Everything else:
 |---|---|
 | `docs/VALIDATION_MATRIX.md` | Every acceptance criterion → tests → evidence |
 | `docs/COMPONENT_INVENTORY.md` | Nodes, ports, source tree, entry points |
-| `docs/ARCHITECTURE_DECISIONS.md` | Architecture decision records (ADR-001…046) |
+| `docs/ARCHITECTURE_DECISIONS.md` | Architecture decision records (ADR-001…055) |
 | `docs/AI_RESEARCH.md` | Research question, contribution, detectors, leakage controls |
 | `docs/ADAPTATION_DESIGN.md` | Online learning, promotion gate, rollback, in depth |
 | `docs/EXPERIMENTS.md` / `docs/RESULTS.md` | Methodology and measured results, including negative ones |

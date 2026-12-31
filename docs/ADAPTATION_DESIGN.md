@@ -106,6 +106,7 @@ rate and share caps. The latest label for a source wins. Switch off with
   fast settings reach a pivot on the recorded drift run (190 windows) where the old defaults did
   not (45). Evidence: `artifacts/evidence/fast-learning-2026-11-18/README.md`.
 * **The gate currently refuses promotion,** for two reasons:
-  * no real labelled attack runs exist (BLOCKED-EXT);
+  * no real labelled attack runs existed at that time (they do now);
   * the adapted challenger lost sensitivity to auth-abuse-like variants (a real
-    finding).
+    finding), and the gate still refuses on it
+    (`artifacts/evidence/award-2026-12-08/challenger-evaluate-20261208.log`).

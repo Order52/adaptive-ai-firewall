@@ -1,5 +1,9 @@
 # Final architecture vs original goals — rigorous comparison
 
+> Dated record (2026-10-30), kept unchanged. Its statements that live attack detection is
+> blocked are superseded: see `AWARD_READINESS.md` §1 and
+> `artifacts/evidence/award-2026-12-08/README.md`.
+
 **2026-10-30.** The required closing comparison: every demonstrated capability, failure,
 uncertainty, and remaining blocked gate, measured against the original vision of a
 **network-wide AI firewall that learns useful behavioural patterns, improves from

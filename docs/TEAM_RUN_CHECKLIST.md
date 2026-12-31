@@ -100,6 +100,8 @@ run is reported, aborted ones included.
 D5 (`web-content-discovery`'s withheld-family comparison) is **not** in this list: it is blocked by
 the fixed introduction run's window count, which no further run fixes (`AWARD_READINESS.md` finding 9).
 Do not run a 4th content-discovery variant to try to pass it.
+(Resolved 2026-12-08 by a predeclared amendment with a new introduction run; D5 passes offline:
+`artifacts/evidence/award-2026-12-08-d5/README.md`.)
 
 After items 1 to 6, on CTRL01 (the agent can do this part):
 

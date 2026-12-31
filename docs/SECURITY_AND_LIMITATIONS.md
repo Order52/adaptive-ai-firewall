@@ -43,13 +43,15 @@ updates) are covered in `CI_CD.md`.
 
 ## Limitations (honest)
 
-- **Attack-side results, partial.** Since 2026-11-21/2026-12-06, team-run brute-force and
-  SQL-injection attack scenarios have been measured against the predeclared gates
-  D1-D4 (`docs/FINAL_YEAR_PLAN.md` §5): both are contained, fast, and beat static rules,
-  but **both fail no-collateral-harm under the ML strategy** (legitimate users
-  restricted), which is why the controller's default strategy is now `statistical`
-  (ADR-045). Port scan, SSH guessing, content discovery and a qualifying promotion
-  still need more team runs. **This project generates no attack traffic of its own** —
+- **Attack-side results cover scripted lab scenarios only**
+  (`artifacts/evidence/award-2026-12-08/README.md`, `AWARD_READINESS.md` §1). Brute force and
+  SQL injection pass D1-D3 under the deployed ADR-047 configuration (D3 series run back-to-back
+  in one session); the earlier ML configuration failed no-collateral-harm, and the default
+  strategy stays `statistical` (ADR-045). D4 passes only over static rules: M2 equals M1.
+  Port scan passes D1-D4; `net-ssh-guessing` fails D1/D2 (its N1-N3 substitute gate passes).
+  Content discovery is contained and its D5 new-family comparison passes offline
+  (`artifacts/evidence/award-2026-12-08-d5/README.md`). Holdouts were abbreviated. No
+  challenger has been promoted. **This project generates no attack traffic of its own** —
   these runs used the team's standard tools, through the M6 harness, from the lab's own
   isolated attacker host. The one narrow, disclosed exception is the dashboard's
   admin-only, disabled-by-default demo trigger (ADR-046), which re-runs these same
@@ -61,9 +63,11 @@ updates) are covered in `CI_CD.md`.
   72 % (Isolation Forest) of windows when the same personas ran at a slower cadence ten
   days later (`RESULTS.md` §3; P1 measures unseen users). Do not run enforce mode on
   this profile.
-- **Online learning not yet observed live.** The live challenger learned 0 windows,
-  because champion proposals tainted every new source (fail-closed). Adaptation is
-  shown on recorded real drift only, and the gate refuses the adapted challenger.
+- **Online learning runs live but has not improved the deployed model.** The shadow challenger
+  learned 607 to 1182 windows in the 2026-11-21 test
+  (`artifacts/evidence/final-year-2026-11-21/README.md`); the promotion gate still refuses it on
+  `sensitive_invariance` (`artifacts/evidence/award-2026-12-08/challenger-evaluate-20261208.log`),
+  so nothing was promoted.
 - **Residual poisoning risk.** Two or more colluding, tenured, behaviourally similar
   sources can corroborate each other (corrected 2026-12-08: the A2 sweep shows one source cannot poison the learner, two or more can; see `engineering/HARD_TESTS_2026-12-08.md`). It affects the shadow challenger only: a poisoned challenger still has to pass the promotion gate and a human approval. SV-1 (fixed, ADR-039): independence is now
   tested by re-scoring the window without the evidence-generating requests; occlusion
@@ -81,8 +85,20 @@ updates) are covered in `CI_CD.md`.
   traffic correctly, only that it runs and its log path reaches CTRL01.
 - **IDS visibility.** Client→WAF traffic is HTTPS, so Suricata mainly catches scans and
   non-HTTPS signatures; IDS is supporting evidence only and never blocks alone.
-- **Low-and-slow / distributed** misuse falls below the per-window minimum by design
-  (expected miss); an application-level aggregate detector is future work.
+- **Low-and-slow / distributed.** One account guessed from many addresses is now caught
+  (ADR-052: live, 0 of 8 addresses restricted before, 8 of 8 after). Still missed by design: one
+  guess per address, spraying many accounts from many addresses below both limits, and slow
+  misuse outside the login route.
+- **An attack that only looks unusual is watched, not blocked** (ADR-047). Blocking on behaviour
+  alone restricted legitimate users in every recorded run, so a human decides. The catalogue
+  scraping demo shows exactly this.
+- **Most recorded web attacks announced their tool.** In all 5 content-discovery datasets and 7 of 8
+  SQL-injection datasets the WAF recognised the scanner's *name* (CRS rule 913100). One SQL-injection
+  run without it still had 20,649 of 34,368 requests blocked. Since 2026-12-31 the demo attacks send a
+  browser's name (`engineering/DEMO_ATTACKS.md`); the older scorecard runs were not repeated.
+- **Model training read uncapped data (fixed 2026-12-31).** `build_candidate` limited one source
+  to 35 % of the behaviour profile but trained the models on every window, so a busy source could
+  dominate them while the gate reported a healthy share. No deployed model came from this path.
 - **Self-signed lab PKI.** Fine inside the lab only. The controller API is HTTPS with a
   lab-CA certificate (since 2026-10-28); clients must be given the lab CA. The CTRL01
   certificate also names `localhost`/`127.0.0.1` for the SSH tunnel, so any client

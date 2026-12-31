@@ -293,7 +293,7 @@ sequence, with timings and read-back proof, and restores monitor mode even if it
 | Time | You do | The room sees |
 |---|---|---|
 | 0:00 | Operating mode: click **Auto**, confirm | The page says in plain words what auto may do (bounded, reversible, expiring, verified) and its limits |
-| 0:02 | **Attack launcher**: SQL injection | Packets leave ATK01 and cross FW01 to WAF01; the risk bar for the (fresh) attacker address climbs |
+| 0:02 | **Launch an attack**, choose SQL injection | Packets leave ATK01 and cross FW01 to WAF01; the risk bar for the (fresh) attacker address climbs |
 | 0:10 | Nothing: the AI acts | Detected, Explained, Decided, Enforced, Verified light up; a 120 s rate limit on the attacker only; USR01 keeps 100% served |
 | 0:12 | Case file: read why | Evidence with points, corroboration, why the validator allowed it, read-back and traffic proof |
 | 0:15 | **Abort** the attack (kill switch), confirm | The attacker VM is stopped; ATK01 reboots in the background |
@@ -302,6 +302,15 @@ sequence, with timings and read-back proof, and restores monitor mode even if it
 | 2:50 | Revoke through MCP | The same probe works again |
 | 3:15 | Click **Back to monitor** | Default safe mode restored |
 
+**If you have two more minutes**, these two answer the questions examiners ask most:
+
+- *"What if every address stays under your limit?"* Launch **Distributed guessing**. Eight addresses try four
+  passwords each on one account. None looks bad alone; all eight are slowed on the login page in about 12 to 18 s,
+  and the real user can still log in.
+- *"What about an attack you have never seen?"* Launch **Catalogue scraping**. Every request is valid, so no rule
+  matches. The page shows it is unlike normal users, and that the system only watches it: strangeness alone is not
+  proof, so a person decides.
+
 Notes: the first attack by any address is contained automatically; a repeat attack by the same address
 within hours is escalated and needs your approval (that is the safety design; the demo runner therefore
 uses a fresh attacker address each time). After Abort, ATK01 needs 2 to 5 minutes to boot before a second
@@ -309,14 +318,16 @@ demo; the dashboard shows "starting" meanwhile.
 
 ## Demo-day checklist
 
-- [ ] `afw lab status`: 8 VMs started; `afw lab verify`: 41/41
+- [ ] `scripts/preflight.sh` ends in `READY TO PRESENT` (nodes, readiness, mode, sensors, leftover
+      blocks, GeoIP age, 41/41 reachability). Run it after every host reboot.
 - [ ] `api /api/readyz` returns `{"ready": true}` (helper in `runbooks/README.md`)
 - [ ] Health: mode monitor, `telemetry_degraded` false, all three sensors fresh
 - [ ] Tailscale up; the one-command tunnel opens dashboard, OPNsense, GNS3 and the app
 - [ ] Benign traffic running 5 minutes before (use an address the team does not use)
 - [ ] Nothing else running: no capture, no attack run, no model promotion pending
-- [ ] Say once, at the start: live attack detection is not yet measured
-- [ ] Never enable enforce mode; verified-block demo only on a demo address (step 6)
+- [ ] Say once, at the start: detection is measured only for the scripted scenarios in this lab
+      (`AWARD_READINESS.md`); it is not a production firewall
+- [ ] Auto mode only for the demo itself; return to monitor afterwards (the 5-minute demo does)
 
 ## Questions to be ready for
 

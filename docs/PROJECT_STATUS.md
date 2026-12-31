@@ -1,6 +1,6 @@
 # Project status
 
-**Detection and adaptation status as of 2026-12-07 (gate table: `AWARD_READINESS.md`); engineering, security and operations status as of 2026-11-16.** This is the single status page.
+**Detection and adaptation status as of 2026-12-08 (gate table: `AWARD_READINESS.md`); engineering, security and operations status as of 2026-12-31.** This is the single status page.
 Milestone detail is in `engineering/AUTONOMOUS_PROGRESS.md`; per-criterion evidence is
 in `VALIDATION_MATRIX.md`. Older status files are in `docs/archive/` and are superseded.
 
@@ -17,13 +17,22 @@ connectors; `GNS3_TOPOLOGY.md`):
 * a governed online-learning lifecycle: shadow challenger, promotion gate, human
   promotion, probation rollback.
 
-It is **not complete** against the directive's acceptance gates. The attack half of the
-evaluation needs team-run attack scenarios. Online learning now runs live on CTRL01
+It is **not complete** against the directive's acceptance gates, and not production ready.
+Attack-side results cover scripted, team-run lab scenarios only (`AWARD_READINESS.md`). Online learning now runs live on CTRL01
 (learning, pivots, restart restore, gate rejection), but no challenger has passed the
 gate. Its most important measured weakness: the trusted v2 models, trained on one
 5.4-minute run, restrict 13 of 16 unseen legitimate users in replay (`RESULTS.md` §3a).
 A candidate trained on more varied users (v3) removes those false positives but loses
 measurable ML sensitivity, so it fails its predeclared criteria and is not promoted.
+
+**Since 2026-12-31.** Password guessing spread over many addresses is caught (ADR-052: 0 of 8 addresses
+restricted before, 8 of 8 after, no legitimate source restricted). The audit log is a hash chain (ADR-053). Eleven
+attacks can be started from the dashboard, with measured results and their limits (ADR-054,
+`engineering/DEMO_ATTACKS.md`). A path-probing rule was predeclared and then rejected by its own criterion (ADR-055).
+Candidate models no longer train on uncapped data from one busy source. The lab starts itself at boot, and backups with
+a restore drill run daily. 615 unit and integration tests, 77.4 % coverage (floor 75 %). All
+nine presentation requirements passed on the deployed build (`artifacts/evidence/requirements-2026-12-31-run5/`).
+No detection gate changed.
 
 **Since 2026-11-21 (first attack-side and live-adaptation measurements;
 `FINAL_YEAR_PLAN.md`, `artifacts/evidence/final-year-2026-11-21/`).**
@@ -100,12 +109,12 @@ its operation were brought to release quality; none of this changes the detectio
 | Gate | Status | Main gap |
 |---|---|---|
 | A Infrastructure | **MET** | — |
-| B Detection | **MET for D1-D4** (A1/A3/D5 remain open, owner decisions) | Brute force and SQL injection: contained in every run, under 6s median; D3 (false positives) **now confirmed** on a fresh 6-run series under the deployed ADR-047 config, 0 harm, 1.0 legit success; port scan clears D1-D4, SSH guessing clears the N1-N3 substitute (D1/D2 structurally unpassable), content discovery contained but its D5 new-family comparison is blocked by a data floor on its fixed introduction run (`TEAM_RUN_CHECKLIST.md`, `AWARD_READINESS.md`) |
+| B Detection | **MET for D1-D4 except `net-ssh-guessing` D1/D2** | Brute force and SQL injection: contained in every run, under 6 s median; D3 passes on a 6-run series under ADR-047 (run back-to-back); port scan passes D1-D4; SSH guessing fails D1/D2 and passes the N1-N3 substitute; content discovery contained and D5 passes offline (`artifacts/evidence/award-2026-12-08/README.md`, `artifacts/evidence/award-2026-12-08-d5/README.md`) |
 | C Genuine adaptation | **PARTIAL** | Live learning, pivots, restart restore and drift reports observed on CTRL01; **promotion gate exercised live 2026-10-29 on fresh A4 benign data -> correctly refuses** (attack_recall_regression has no data, sensitive_invariance fails); `promote()` refuses a failed evaluation (code + M3 tests). No promotion; monitor mode. `live-governance-2026-10-29/` |
 | D Enforcement | **MET** | Live 2026-10-29: protected MGMT/DB addresses refused by the validator, attack-zone block valid but needs >=2 evidence categories to auto-apply (`live-governance-2026-10-29/`) |
-| E Independent value | **NOT MET** | Benign-only comparison; value under attack BLOCKED-EXT |
+| E Independent value | **PARTIAL** | D4 passes over static rules on scripted brute force and SQL injection; ML (M2) shows no measured value over statistical (M1) (`artifacts/evidence/award-2026-12-08/replay-final-22-streaming.json`) |
 | F Security and operations | **MET** | API HTTPS-only with lab CA (ADR-023 revised); all telemetry mTLS (ADR-035); security review, SLOs, drills and runbooks 2026-11-16 (`SECURITY_CHECKLIST.md`, `SLO.md`) |
-| G Academic defensibility | **PARTIAL** | Team demonstration only the team can do; attack-side methodology unexercised |
+| G Academic defensibility | **PARTIAL** | Team demonstration and explanation, which only the team can do |
 
 ## 3. Milestones (engineering directive)
 
@@ -114,41 +123,37 @@ its operation were brought to release quality; none of this changes the detectio
 | M0 | Audit, baseline, hygiene | DONE |
 | M1 | Provenance-aware corroboration | DONE; SV-1 fixed by counterfactual residual windows (ADR-039), live attack confirmation pending |
 | M2 | Online shadow learning, eligibility, mTLS provenance | DONE (live learning observed 2026-10-28; rate-cap bug found and fixed) |
-| M3 | Champion/challenger gate, promotion, probation, rollback | DONE; live gate BLOCKED-EXT |
+| M3 | Champion/challenger gate, promotion, probation, rollback | DONE; live gate exercised, refuses (`artifacts/evidence/award-2026-12-08/challenger-evaluate-20261208.log`) |
 | M4 | Adaptation experiments on real drift | DONE (poisoning flaw fixed; sensitivity loss traced to threshold calibration) |
 | M5 | Telemetry v2, IDS-only view, liveness | DONE (found and fixed two live defects) |
-| M6 | Attack-evaluation harness | DONE; Gate B BLOCKED-EXT |
+| M6 | Attack-evaluation harness | DONE; used for the team runs (`artifacts/evidence/award-2026-12-08/README.md`) |
 | M7 | Real GeoIP lookup and preview | DONE; directional real-country enforcement added in P5 (ADR-036) |
 | M8 | Dashboard views for M2–M7 | DONE |
 | M9 | Documentation consolidation | DONE (this set) |
 | P1 | Benign generalization (predeclared protocol) | DONE: v2 fails on unseen users; v3 candidate fails sensitivity; neither promoted |
 | P2 | Sensitive invariance mechanism + matched-window gate | DONE |
-| P3 | Independent attack evaluation | BLOCKED-EXT (`engineering/P3_TEAM_ATTACK_RUNBOOK.md`) |
+| P3 | Independent attack evaluation | DONE for scripted lab scenarios; `net-ssh-guessing` fails D1/D2 (`artifacts/evidence/award-2026-12-08/README.md`) |
 | P4 | Real online adaptation | DONE for the governed loop; no promotion |
 | P5 | Hardening | DONE: IDS mTLS, API HTTPS by default, directional real-country enforcement, node count reconciled |
 | P6/P7 | Generalization without sensitivity loss (predeclared, `engineering/P6_GENERALIZATION_AND_SENSITIVITY.md`) | DONE, negative: no eligible candidate in P6 or P7 (A2); Phase E never collected. P7 on clean data: FPR ≤ 0.016, ≤ 1/16 users restricted, only by the AUTH rule on one forgetful user (predicted). Human decision needed (`RESULTS.md` §3c) |
 | N1–N2 | Network visibility: Suricata flow/DNS/TLS/SSH metadata; residual network features; novelty detector | Live in **shadow** on ATTACK/USERS segments (ADR-042); calibration from varied benign users (NV2, validated for benign FP only) |
-| N3–N4 | Supervised known-threat classifier; withheld-family novelty | Code + tests (synthetic); evaluation BLOCKED-EXT |
+| N3–N4 | Supervised known-threat classifier; withheld-family novelty | Code + tests (synthetic); one offline new-family measurement passes (`artifacts/evidence/award-2026-12-08-d5/README.md`); not wired live |
 | N6 | Response states, shared-address guard | Deployed (ADR-043) |
 | A3 | AUTH conflict: account-aware evidence, login-scoped graduated controls (ADR-044, `engineering/A3_AUTH_CONTROLS.md`) | DONE, **negative at the final stage**: selection passed (S); final evaluation on Phase E failed F1 (security path 0.0475 on household users); F2–F5 and attack resistance passed; 0/4 255 legitimate logins refused across 5 unseen sets. Not promoted. Controls deployed live in monitor mode |
 | NV1 | Network novelty on varied benign non-web traffic (`engineering/NV1_NETWORK_NOVELTY_VALIDATION.md`) | DONE, **negative**: dev 1.0 %, one-shot test on 22 unseen users 6.8 % [0.9, 15.8] and 1 strong verdict (heavy user, `dst_hosts_60` ceiling) |
 | NV2 | Network novelty revalidation (`engineering/NV2_NETWORK_NOVELTY_REVALIDATION.md`) | DONE, **positive (benign FP only)**: dev 1.45 %; one-shot test on 22 fresh unseen users 0.59 % [0.16, 1.15], 0 strong. The host-sweep change was not exercised (old ceiling: 0 windows). NV2 calibration live in shadow, identical to the frozen one; not validated for detection |
 | A4 | AUTH household revalidation (`engineering/A4_AUTH_HOUSEHOLD_REVALIDATION.md`) | DONE, **positive**: `distinct_usernames` ceiling-only; fresh unseen data with household coverage; S passed selection and one-shot final (security FPR 0.0112 [0,0.034], 0.0 on households/shared, 0/2791 logins refused, SYNTHETIC sensitivity 1.0). Not promoted; monitor mode |
 | Item 3 | Incremental supervised classifier (river ARF/HAT), verified delayed labels, poisoning/forgetting guards, lifecycle (`ml/incremental.py`) | Code + tests; SYNTHETIC benchmark only: not clearly better than periodic RF refit. Not wired live; never enforcing. Real labelled data BLOCKED-EXT |
-| Team procedure | All GNS3 scenarios incl. network (`TEAM_ATTACK_QUICKSTART.md`), withheld-family experiment (`NEW_THREAT_EXPERIMENT.md`) | Written; runs BLOCKED-EXT |
-| N7 | §8 new-threat experiment; cold restart; dataset archive | Protocol + offline core (run BLOCKED-EXT); restart recovered with no manual step; archive hashed |
+| Team procedure | All GNS3 scenarios incl. network (`TEAM_ATTACK_QUICKSTART.md`), withheld-family experiment (`NEW_THREAT_EXPERIMENT.md`) | Written; runs done, holdouts abbreviated (`artifacts/evidence/award-2026-12-08/README.md`) |
+| N7 | §8 new-threat experiment; cold restart; dataset archive | Protocol + offline core; run measured offline (`artifacts/evidence/award-2026-12-08-d5/README.md`); restart recovered with no manual step; archive hashed |
 | Directive 10-28 items 5–8 | Attack-run preparation, four-way comparison, promotion review, reliability | DONE where not blocked: `afw dataset validate`; S-ML/HYB arms and IDS alerts in datasets (runbook §4.1); `engineering/AUTO_PROMOTION_REVIEW.md` (not enabled); crash-consistent switches (ADR-040) |
 
 ## 4. Outstanding gaps, in priority order
 
-1. **Team attack runs (unblocks B, E, the M3 live gate, half of G) — partly done.**
-   Brute force (3 runs) and SQL injection (4 runs, as of 2026-12-06) now have the ≥3
-   independent runs the scorecard needs and are scored: contained, fast, but the ML
-   strategy fails no-collateral-harm (D3) on both, which is why `statistical` is now the
-   default (ADR-045, `docs/FINAL_YEAR_PLAN.md` §5). Port scan, SSH guessing and
-   content-discovery still need at least one more run each. Procedure:
-   `engineering/P3_TEAM_ATTACK_RUNBOOK.md`. Also confirmed the SV-1 fix live (pure
-   brute force is rate limited, not blocked, as expected).
+1. **Attack-side coverage is narrow.** The scripted lab runs are done
+   (`artifacts/evidence/award-2026-12-08/README.md`), but holdouts were abbreviated, the D3
+   series ran back-to-back, one enforce-mode run per family is still open
+   (`TEAM_RUN_CHECKLIST.md`), `net-ssh-guessing` fails D1/D2, and M2 equals M1.
 2. **AUTH conflict: the controls are fixed; the candidate is not (A3, human decision
    next).**
    - The login-scoped controls passed every friction criterion on 5 unseen sets.
@@ -161,9 +166,10 @@ its operation were brought to release quality; none of this changes the detectio
    - Limitation: the generated users never come near the AUTH thresholds (at most 3
      failures on one account). Friction for real users who fail 5 or more times is shown
      only by SYNTHETIC friction runs.
-3. **Online learning cannot correct the champion's own false positives** (policed
-   sources are tainted, fail-closed by design; `M2_ONLINE_LEARNING_DESIGN.md` §9). An
-   operator FALSE_POSITIVE path is the governed way to clear taint.
+3. **False-positive correction reaches the shadow challenger only.** Operator vouching
+   (`operator_vouching` in `src/afw/config.py`; `src/afw/services/shadow.py`) makes a vouched
+   source's windows learnable and overrides policy taint, never evidence taint. The champion
+   keeps its false positives until a gated, human promotion; none has happened.
 4. **Calibration side of sensitive invariance** (P2): the gate correctly rejects
    challengers whose recalibrated threshold loses sensitivity; whether to bound
    recalibration is an open design question.
@@ -184,18 +190,18 @@ its operation were brought to release quality; none of this changes the detectio
      a single lab population with modelled habits. A validation heavy user just above
      the trained DNS range gave 14 % unfamiliar windows. The host-sweep change was not
      exercised by the test data.
-   - *Network attack recall* needs the team's runs. The incremental classifier is not
-     wired live.
+   - *Network attack side* is measured only for scripted port scan and SSH guessing (N1-N3,
+     offline replay, `artifacts/evidence/award-2026-12-08/net-records-final.json`). The
+     incremental classifier is not wired live.
 
 ## 5. Is it ready as a final-year project?
 
 * **Ready to present as a working, carefully engineered system**, with real
   infrastructure, verified enforcement, governed adaptation and honest negative results.
-* **Partly ready to claim detection effectiveness under attack.** Brute force and SQL
-  injection are now measured live (contained, fast, but ML causes collateral harm —
-  D3 fails; the default strategy was changed because of this). Port scan, SSH guessing,
-  content discovery and a qualifying promotion still need item 1 above, which only the
-  team can do. Full detail: `FINAL_REPORT.md`.
+* **Ready to claim detection only for the scripted lab scenarios measured**
+  (`artifacts/evidence/award-2026-12-08/README.md`): `net-ssh-guessing` fails D1/D2, holdouts
+  were abbreviated, ML adds no measured value over statistical, and no challenger has been
+  promoted. Full detail: `AWARD_READINESS.md`.
 * The team must be able to run `FINAL_DEMO.md` and explain `ARCHITECTURE.md`,
   `ADAPTATION_DESIGN.md` and `RESULTS.md` §3 themselves (Gate G).
 

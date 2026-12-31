@@ -109,9 +109,11 @@ def a1_analogue(c: object) -> dict[str, Any]:  # type: ignore[no-untyped-def]
 
     champ_thr = champ.record.threshold
     champ_rate = _rate(champ.detector, unseen, champ_thr)
-    masked_rate = float(
-        np.mean(np.asarray(challenger.detector.score(combined.masked(_rows(unseen)))) >= thr)
-    ) if unseen else 0.0
+    masked_rate = (
+        float(np.mean(np.asarray(challenger.detector.score(combined.masked(_rows(unseen)))) >= thr))
+        if unseen
+        else 0.0
+    )
     combined_rate = _rate(combined, unseen, thr)
     return {
         "checkpoint": ckpt.checkpoint_id,
@@ -128,7 +130,6 @@ def a1_analogue(c: object) -> dict[str, Any]:  # type: ignore[no-untyped-def]
         "protocol's ad1_report.py); champion and challenger are scored on the identical "
         "population either way, so the ratio comparison is unaffected.",
     }
-
 
 
 def main(path: str) -> None:

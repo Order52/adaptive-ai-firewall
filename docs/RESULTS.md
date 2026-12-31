@@ -256,7 +256,8 @@ code and nginx `limit_req` arithmetic; no traffic, no attack tool).**
 **Limits.**
 - The generated users never came near the thresholds: at most 3 failures in a row on one
   account. So the benign result does not test real users who fail 5 or more times.
-- Distributed guessing and slow multi-source spraying are outside a per-source rule.
+- Distributed guessing and slow multi-source spraying are outside a per-source rule. (Distributed
+  guessing of one account was added on 2026-12-31: ADR-052, `engineering/DISTRIBUTED_GUESSING.md`.)
 - Real attack runs remain BLOCKED-EXT.
 
 **Final evaluation (Phase E, run once): FAIL, so S is not promoted.**
@@ -547,10 +548,10 @@ Evidence: `m5-2026-10-27/reconnect.txt`, `heartbeat-liveness.txt`;
 
 ## 8. Threats to validity and limitations
 
-1. **No adversarial evaluation yet.** Attack recall and the incremental value of M2
-   under attack are unmeasured, pending team-supplied attack traces. The benign-only
-   results cannot speak to detection effectiveness, only to false-positive behaviour,
-   cost, explainability, adaptation safety and stability.
+1. **Limited adversarial evaluation.** The benign results in this document cannot speak to
+   detection effectiveness. Attack results come from scripted lab scenarios only, with
+   abbreviated holdouts, and M2 shows no value over M1
+   (`artifacts/evidence/award-2026-12-08/README.md`).
 2. **Single-source soak.** The endurance test varied journeys over time from one
    source; it is an endurance test, not a concurrency/scale test. Multi-source
    behaviour is covered separately by the six-source training/validation capture.

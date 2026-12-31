@@ -6,7 +6,22 @@ versioning: [SemVer](https://semver.org/). Detailed milestone history is in
 
 ## [Unreleased]
 
+### Security
+- **Candidate models could be dominated by one source.** `build_candidate` capped a source at 35 % of the
+  behaviour profile but trained and calibrated the models on the uncapped windows, including ones the profile had
+  excluded. Profile and models now learn from the same windows. No deployed model came from this path.
+- The audit log is a hash chain; `GET /api/audit/verify` names the first altered row (ADR-053).
+
+### Added
+- Distributed password guessing (one account, many addresses) is detected and slowed per address (ADR-052).
+- Six more dashboard attacks and a grouped launcher (ADR-054); `scripts/measure_demo_attacks.py` records what the
+  controller really did about each.
+- `scripts/preflight.sh`: one read-only command that says whether the lab is ready to present.
+- `lab/host/automation`: lab auto-start at boot, daily verified backups, country-database refresh.
+
 ### Changed
+- An AI proposal recorded in monitor mode no longer stops a real restriction after switching to auto.
+- The demo status is cached for 1.5 s, so open dashboards do not each cost an SSH login.
 - Default detection strategy is now `statistical` (`initial_strategy`, ADR-045); `ml` stays selectable.
 
 ### Fixed
