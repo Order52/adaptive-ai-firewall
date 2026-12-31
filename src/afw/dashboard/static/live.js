@@ -44,14 +44,14 @@ const BAND_RANK = { none: 0, low: 1, elevated: 2, high: 3, critical: 4 };
 const bandColor = (b) => (BAND[b] || BAND.none)[0];
 const SVGNS = "http://www.w3.org/2000/svg";
 const REDUCED = window.matchMedia && matchMedia("(prefers-reduced-motion: reduce)").matches;
-const POLICY_STAGE = { watch: "watch", rate_limit: "rate", source_block: "block", waf_deny: "block" };
+const POLICY_STAGE = { watch: "watch", rate_limit: "rate", login_control: "rate", source_block: "block", waf_deny: "block" };
 
 // ------------------------------------------------------------------ state
 const L = {
   visible: false, sel: null, pinned: false, mode: "live", // live | replay
   d: { overview: null, policies: [], events: [], assessments: [], health: null, shadow: null, challenger: null, cfg: null, demo: null },
   paused: false, err: null, seenEv: new Set(), seenIds: new Set(), seeded: false, pkts: [], linkHot: {}, pktNote: "",
-  explain: new Map(), dev: null, R: null, sec: "response", lastKey: "", demoBg: new Set(), announced: "",
+  explain: new Map(), peaks: new Map(), lastAttacker: null, dev: null, R: null, sec: "response", lastKey: "", demoBg: new Set(), announced: "",
 };
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
 const el = (name, attrs = {}, parent) => { const e = document.createElementNS(SVGNS, name); for (const [k, v] of Object.entries(attrs)) e.setAttribute(k, v); if (parent) parent.appendChild(e); return e; };
@@ -116,12 +116,49 @@ function currentSources() {
     return a ? [{ source_ip: L.R.ip, risk: a.score, band: a.band, categories: a.corroborating_categories, requests: null }] : [];
   }
   const o = L.d.overview; if (!o) return [];
-  return o.live_sources.filter((s) => !protectedIp(s.source_ip)).map((s) => ({ source_ip: s.source_ip, risk: s.risk, band: s.band, categories: s.categories, requests: s.requests }));
+  return o.live_sources.filter((s) => !protectedIp(s.source_ip)).map((s) => ({ source_ip: s.source_ip, risk: s.risk, band: s.band, categories: s.categories, requests: s.requests, assessment_id: s.assessment_id }));
 }
 const srcInfo = (ip) => currentSources().find((s) => s.source_ip === ip) || (() => {
   const as = assessmentsFor(ip), a = as[as.length - 1];
   return a ? { source_ip: ip, risk: a.score, band: a.band, categories: a.corroborating_categories, requests: null, stale: true } : { source_ip: ip, risk: 0, band: "none", categories: [], stale: true };
 })();
+
+// ------------------------------------------------------------------ which source, and which window
+const watchLine = () => ((L.d.cfg && L.d.cfg.risk) || {}).watch ?? 25;
+// The highest recorded window of a source's latest episode (5 min) that reached the watch line.
+function peakFor(ip) {
+  const seen = assessmentsFor(ip).filter((a) => a.score >= watchLine());
+  const cached = !L.R && L.peaks.get(ip);
+  if (cached) seen.push(cached);
+  if (!seen.length) return null;
+  const last = Math.max(...seen.map((a) => T(a.assessed_at)));
+  const peak = seen.filter((a) => last - T(a.assessed_at) <= 300000).reduce((x, y) => (y.score > x.score ? y : x));
+  if (!L.R) L.peaks.set(ip, peak);
+  return peak;
+}
+// The last source that reached the watch line, attack zone first: after a run it stays on screen.
+function lastAttacker() {
+  const hits = L.d.assessments.filter((a) => a.score >= watchLine() && !protectedIp(a.source_ip));
+  const attack = hits.filter((a) => zoneOf(a.source_ip) === "ATTACK");
+  const best = (attack.length ? attack : hits).reduce((x, y) => (!x || T(y.assessed_at) > T(x.assessed_at) ? y : x), null);
+  if (best && (zoneOf(best.source_ip) === "ATTACK" || !L.lastAttacker || zoneOf(L.lastAttacker) !== "ATTACK")) L.lastAttacker = best.source_ip;
+  return L.lastAttacker;
+}
+function selectSource() {
+  const srcs = currentSources().slice().sort((a, b) => b.risk - a.risk);
+  const last = L.R ? null : lastAttacker();
+  if (L.sel && L.pinned) return;
+  const hot = srcs.find((s) => s.risk >= watchLine());
+  L.sel = (hot && hot.source_ip) || last || (srcs[0] && srcs[0].source_ip) || L.sel;
+}
+// What the screen says about a source: its current window while it is live, otherwise its recorded peak.
+function viewOf(ip) {
+  const s = srcInfo(ip), as = assessmentsFor(ip), latest = as[as.length - 1], peak = peakFor(ip);
+  if (s.stale && !L.R && peak) return { s, a: peak, score: peak.score, band: peak.band, peak, atPeak: true };
+  // a live window that scored nothing is not stored: then there is no evidence to show for it
+  const a = s.assessment_id ? as.find((x) => x.assessment_id === s.assessment_id) || (latest && latest.score === s.risk ? latest : null) : latest;
+  return { s, a: a || null, score: s.risk, band: s.band, peak, atPeak: false };
+}
 
 // ------------------------------------------------------------------ rendering: topology
 function renderTopology() {
@@ -281,10 +318,11 @@ function ladderFor(ip) {
   const ver = vp
     ? { key: "verified", title: "Verified on the backend", cls: (vp.verification || {}).readback === true ? "on" : "proposal", status: `${esc(vp.intent.kind)}: ${Object.entries(vp.verification).map(([k, x]) => `${esc(k)}=${esc(x)}`).join(", ")}`, p: vp }
     : { key: "verified", title: "Verified on the backend", cls: "off", status: "no enforced restriction to verify" };
-  const exp = enforcedP.find((p) => ["expired", "rolled_back"].includes(polView(p).last));
+  const lifted = (p) => ["expired", "rolled_back"].includes(polView(p).last);
+  const exp = enforcedP.every(lifted) ? enforcedP[enforcedP.length - 1] : null;
   const expRung = exp
     ? { key: "expired", title: "Expired", cls: "done", status: `${esc(exp.intent.kind)} ${esc(polView(exp).last.replace("_", " "))} · ${tShort(exp.expires_at || exp.updated_at)}` }
-    : { key: "expired", title: "Expired", cls: "off", status: enforcedP.length ? `scheduled${enforcedP[0].expires_at ? " for " + tShort(enforcedP[0].expires_at) : ""}` : "restrictions always expire on their own" };
+    : { key: "expired", title: "Expired", cls: "off", status: enforcedP.length ? `scheduled${inForceUntil(ip) ? " for " + tShort(new Date(inForceUntil(ip)).toISOString()) : ""}` : "restrictions always expire on their own" };
   return [...rungs, ver, expRung];
 }
 // Risk history: uPlot (vendored, MIT, see static/vendor/VENDOR.md). Numbers only; no strings are interpolated.
@@ -365,24 +403,68 @@ function learnedPanel(ip, a) {
     <dt>eligibility, top exclusions</dt><dd>${ex || "none"}</dd>
     <dt>promotion gate</dt><dd>${ev ? (ev.passed ? "passed, frozen, waiting for a human admin" : `refused${fails.length ? ` (${fails.map(esc).join(", ")})` : ""}`) : "no evaluation yet"}; no model promoted</dd></dl>`;
 }
+// ---- under the score: the evidence points against the thresholds, and how this source differs from normal
+const pct = (v) => `${fmt(100 * v, 0)}%`;
+const FEATURE_WORDS = {
+  req_rate: ["requests per second", (v) => fmt(v, 1)], route_count: ["different pages used", (v) => fmt(v, 0)], route_entropy: ["spread across pages", (v) => `${fmt(v, 1)} bits`],
+  unknown_route_frac: ["requests to unknown pages", pct], novel_method_frac: ["unusual request methods", pct], write_frac: ["requests that change data", pct],
+  client_err_frac: ["requests refused (4xx)", pct], server_err_frac: ["server errors (5xx)", pct], login_rate: ["login tries per minute", (v) => fmt(v, 1)],
+  auth_fail_frac: ["failed logins", pct], distinct_usernames: ["account names tried", (v) => fmt(v, 0)], req_bytes_p95: ["large request size", (v) => `${fmt(v, 0)} bytes`],
+  interarrival_cv: ["irregularity of timing", (v) => fmt(v, 2)],
+};
+const EV_WORDS = {
+  behavior_ml: ["Unlike normal users (machine learning)", (o) => o.score != null && `anomaly score ${fmt(o.score, 2)}, flagged from ${fmt(o.threshold, 2)}`],
+  behavior_stat: ["Unlike normal users (statistics)", (o) => o.score != null && `deviation score ${fmt(o.score, 2)}, flagged from ${fmt(o.threshold, 2)}`],
+  waf: ["Web firewall rules tripped", (o) => o.blocked != null && `${fmt(o.blocked, 0)} request${o.blocked === 1 ? "" : "s"} blocked in this window`],
+  auth: ["Failing logins", (o) => (o.failures_open != null ? `${fmt(o.failures_open, 0)} failed logins without success` : o.failures != null && `${fmt(o.failures, 0)} failed logins`)],
+  ids: ["Network intrusion sensor alerts", (o) => o.alerts != null && `${fmt(o.alerts, 0)} alert${o.alerts === 1 ? "" : "s"}`],
+  history: ["Restricted or high-risk before", (o) => o.enforcements != null && `${fmt(o.enforcements, 0)} earlier restriction(s), ${fmt(o.high_risk_windows, 0)} high-risk window(s)`],
+};
+function evidenceHtml(a, score, rules) {
+  const by = new Map();
+  for (const e of (a && a.evidence) || []) {
+    if (!(e.points > 0)) continue;
+    const g = by.get(e.category) || { cat: e.category, points: 0, top: e };
+    g.points += e.points; if (e.points > g.top.points) g.top = e;
+    by.set(e.category, g);
+  }
+  const groups = [...by.values()].sort((x, y) => y.points - x.points);
+  const total = groups.reduce((n, g) => n + g.points, 0);
+  const scale = total > score && total > 0 ? score / total : 1; // categories are capped: the bar never exceeds the score
+  const name = (g) => (EV_WORDS[g.cat] || [g.cat])[0];
+  const fact = (g) => (EV_WORDS[g.cat] && EV_WORDS[g.cat][1](g.top.observed || {})) || g.top.detail;
+  const cls = (g) => `ev-${EV_WORDS[g.cat] ? g.cat : "other"}`;
+  const mark = (v, n) => (v != null ? `<span class="tick" style="left:${Number(v)}%"><span>${n} ${esc(v)}</span></span>` : "");
+  const segs = groups.map((g) => `<i class="eseg ${cls(g)}" style="width:${(g.points * scale).toFixed(1)}%" title="${esc(name(g))}: ${fmt(g.points, 0)} points"></i>`).join("");
+  const rows = groups.map((g) => `<li><i class="${cls(g)}"></i><b>+${fmt(g.points, 0)}</b><span>${esc(name(g))}: <em>${esc(fact(g))}</em></span></li>`).join("");
+  const dets = ((a && a.detections) || []).filter((d) => d.is_anomalous);
+  const seen = new Set();
+  const drivers = dets.flatMap((d) => d.contributions || []).filter((c) => c.score_delta > 0).sort((x, y) => y.score_delta - x.score_delta)
+    .filter((c) => !seen.has(c.feature) && seen.add(c.feature)).slice(0, 3);
+  const driverRow = (c) => { const [label, f] = FEATURE_WORDS[c.feature] || [c.feature, (v) => fmt(v, 2)]; return `<tr><td>${esc(label)}</td><td><b>${esc(f(c.value))}</b></td><td>${esc(f(c.baseline_median))}</td></tr>`; };
+  return `<div class="evbar">
+    <div class="meter" role="img" aria-label="Risk ${fmt(score, 0)} of 100, made of ${groups.map((g) => `${esc(name(g))} ${fmt(g.points, 0)}`).join(", ") || "no evidence"}">${segs}${mark(rules.watch, "watch")}${mark(rules.rate_limit, "rate limit")}${mark(rules.block, "block")}</div>
+    ${rows ? `<ul class="evlist">${rows}</ul>` : `<p class="evnone">No evidence points to show for this window.</p>`}
+    ${scale < 1 && total - score >= 0.5 ? `<p class="evnone">Each kind of evidence is capped: ${fmt(total, 0)} raw points count as ${fmt(score, 0)}.</p>` : ""}
+    ${drivers.length ? `<table class="drivers"><thead><tr><th>Biggest differences</th><th>This source</th><th>Normal</th></tr></thead><tbody>${drivers.map(driverRow).join("")}</tbody></table>` : `<p class="evnone">No behaviour check flagged a difference from normal in this window.</p>`}
+  </div>`;
+}
 const SECS = [["response", "Response"], ["why", "Why flagged"], ["evidence", "Safety check"], ["learned", "AI learning"]];
 function renderCase() {
   const host = $("#case");
   if (L.dev) { renderDevice(host); return; }
   if (L.err && !L.d.overview) { host.innerHTML = `<div class="empty">${esc(L.err)}</div>`; return; }
-  const srcs = currentSources();
-  if (!L.sel || (!L.pinned && srcs.length && srcs[0].source_ip !== L.sel)) L.sel = srcs.length ? srcs.slice().sort((a, b) => b.risk - a.risk)[0].source_ip : L.sel;
+  selectSource();
   if (!L.sel) {
-    host.innerHTML = `<div class="case-head"><div><div class="case-ip">No active source</div><div class="case-meta">Nothing is attacking right now. Launch a demo attack above${ROLE === "admin" ? "" : " (needs an admin token)"}, or replay the most recent recorded one.</div></div><div class="score">0<small>risk</small></div></div>`;
+    host.innerHTML = `<div class="case-head"><div><div class="case-ip">No active source</div><div class="case-meta">Nothing is attacking right now. Launch a demo attack above${ROLE === "admin" ? "" : " (needs an admin token)"}, or replay the most recent recorded one.</div></div><div class="score">0<small>risk</small></div></div>${evidenceHtml(null, 0, (L.d.cfg && L.d.cfg.risk) || {})}`;
     return;
   }
-  const ip = L.sel, s = srcInfo(ip), as = assessmentsFor(ip), a = as[as.length - 1];
+  const ip = L.sel, view = viewOf(ip), s = view.s, as = assessmentsFor(ip), a = view.a;
   const rules = (L.d.cfg && L.d.cfg.risk) || {};
   const lad = ladderFor(ip), ver = verdictFor(ip, lad);
   if (ver.p) loadExplain(ver.p);
   const zone = zoneOf(ip), isBg = L.demoBg.has(ip);
   const cats = a ? a.corroborating_categories : s.categories || [], disc = a ? a.discounted_categories || [] : [];
-  const tick = (v, n) => (v != null ? `<span class="tick" style="left:${v}%"><span>${n} ${v}</span></span>` : "");
   const mode = L.d.overview ? L.d.overview.mode : "";
   const can = canOperate() && !L.R;
   const act = (kind, label) => `<button type="button" data-restrict="${kind}">${label}</button>`;
@@ -400,9 +482,9 @@ function renderCase() {
   host.innerHTML = `
     <div class="case-head">
       <div><div class="case-ip">${esc(ip)}</div>
-        <div class="case-meta">${esc(zone || "?")} zone${zone && ZONE_NODE[zone] ? ` · via ${ZONE_NODE[zone]}` : ""}${isBg ? ` · ${badge("var(--good)", "demo background traffic (benign)")}` : ""}${L.R ? " · REPLAY" : ""}${s.stale ? " · no longer live" : ""}</div></div>
-      <div class="score" style="color:${bandColor(s.band)}">${fmt(s.risk, 0)}<small>${s.band === "none" ? "below watch" : esc(BAND[s.band][1]) + " risk"}</small></div></div>
-    <div><div class="meter" role="img" aria-label="Risk ${fmt(s.risk, 0)} of 100"><div class="fill" style="width:${Math.min(100, s.risk)}%;background:${bandColor(s.band)}"></div>${tick(rules.watch, "watch")}${tick(rules.rate_limit, "rate limit")}${tick(rules.block, "block")}</div>
+        <div class="case-meta">${esc(zone || "?")} zone${zone && ZONE_NODE[zone] ? ` · via ${ZONE_NODE[zone]}` : ""}${isBg ? ` · ${badge("var(--good)", "demo background traffic (benign)")}` : ""}${L.R ? " · REPLAY" : ""}${s.stale ? " · not sending traffic now" : ""}</div></div>
+      <div class="score" style="color:${bandColor(view.band)}">${fmt(view.score, 0)}<small>${view.band === "none" ? "below watch" : esc((BAND[view.band] || BAND.none)[1]) + " risk"}${view.atPeak ? " · peak" : ""}</small></div></div>
+    <div>${evidenceHtml(a, view.score, rules)}
       ${riskChartHtml(as)}</div>
     <div class="subtabs" role="tablist" aria-label="Case file sections">${SECS.map(([k, l], i) => `<button type="button" role="tab" id="sec-${k}" aria-selected="${k === L.sec}" aria-controls="sec-panel" tabindex="${k === L.sec ? 0 : -1}" data-sec="${k}">${i + 1} ${l}</button>`).join("")}</div>
     <div id="sec-panel" role="tabpanel" aria-labelledby="sec-${L.sec}" class="sect">${body[L.sec]}</div>`;
@@ -425,36 +507,57 @@ async function restrict(ip, kindStr) {
 // Every sentence is a template filled with recorded facts; nothing is generated or guessed.
 const CAT_WORDS = { waf: "tripping web-application-firewall rules", auth: "failing logins over and over", ids: "being flagged by the network intrusion sensor", behavior_ml: "behaving unlike normal users (machine-learning check)", behavior_stat: "behaving unlike normal users (statistical check)", history: "having been restricted before", network_novelty: "showing unfamiliar network behaviour" };
 const STAGES = [["detect", "Detected", "a risk score crossed the watch line"], ["explain", "Explained", "evidence and feature drivers recorded"], ["decide", "Decided", "the AI proposed a rate limit or block"], ["enforce", "Enforced", "a restriction was applied on the device"], ["verify", "Verified", "the device was read back and probed"], ["expire", "Expired", "the restriction lifted by itself"]];
+// The restriction still in force for a source that lifts last, or null.
+function inForceUntil(ip) {
+  const until = policiesFor(ip).filter((p) => POLICY_STAGE[p.intent.kind] !== "watch" && p.expires_at && polView(p).applied && !["expired", "rolled_back", "failed"].includes(polView(p).last)).map((p) => T(p.expires_at));
+  return until.length ? Math.max(...until) : null;
+}
+const nowOnScreen = () => (L.R ? L.R.clock : Date.now());
+function liftsIn(until) {
+  const s = Math.ceil((until - nowOnScreen()) / 1000);
+  return s > 0 ? `lifts in ${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}` : "lifting now";
+}
 function stageState(ip) {
-  const rules = (L.d.cfg && L.d.cfg.risk) || {}, as = assessmentsFor(ip), a = as[as.length - 1], lad = ladderFor(ip);
+  const lad = ladderFor(ip), peak = peakFor(ip);
   const r = (k) => lad.find((x) => x.key === k) || {};
   const decided = ["rate", "block"].some((k) => r(k).p), enforced = ["rate", "block"].some((k) => ["on", "done"].includes(r(k).cls));
+  // an AI decision is made from an assessment, so it proves detection even if that window has scrolled out
+  const detected = !!peak || policiesFor(ip).some((p) => p.intent.origin === "ai");
   const done = {
-    detect: !!a && a.score >= (rules.watch ?? 25), explain: !!a && a.evidence.length > 0, decide: decided, enforce: enforced,
-    verify: r("verified").cls === "on", expire: r("expired").cls === "done",
+    detect: detected, explain: detected && (!peak || peak.evidence.length > 0), decide: detected && decided, enforce: detected && enforced,
+    verify: detected && r("verified").cls === "on", expire: detected && r("expired").cls === "done",
   };
   let current = null;
   for (const [k] of STAGES) if (!done[k]) { current = k; break; }
-  return { done, current };
+  return { done, current, until: detected ? inForceUntil(ip) : null };
 }
 function narrate(ip) {
-  const s = srcInfo(ip), as = assessmentsFor(ip), a = as[as.length - 1], zone = zoneOf(ip), lad = ladderFor(ip);
+  const view = viewOf(ip), s = view.s, a = view.a, zone = zoneOf(ip), lad = ladderFor(ip), watch = watchLine();
   const who = `<b>${esc(ip)}</b> (${zone === "ATTACK" ? "the attack network" : zone === "USERS" ? "the users network" : esc(zone || "unknown network")})`;
-  if (!a && s.risk === 0) return `${who} is sending normal traffic. Nothing to act on.`;
-  const cats = (a ? a.corroborating_categories : s.categories) || [];
-  const why = cats.map((c) => CAT_WORDS[c] || esc(c)).join(", and ");
   const evs = L.d.events.filter((e) => e.client_ip === ip), blocked = evs.filter((e) => e.waf_blocked).length;
-  const seen = evs.length ? ` Of its last ${evs.length} observed requests, ${blocked} were stopped by the WAF.` : "";
-  const bandWord = { none: "below the watch line", low: "low", elevated: "elevated", high: "high", critical: "critical" }[s.band] || s.band;
-  const block = lad.find((x) => x.key === "block" && x.p), rate = lad.find((x) => x.key === "rate" && x.p);
-  const top = [block, rate].find((x) => x && x.p);
+  const seen = evs.length ? ` Of its last ${evs.length} observed requests, ${blocked} ${blocked === 1 ? "was" : "were"} stopped by the WAF.` : "";
+  const bandWord = { none: "below the watch line", low: "low", elevated: "elevated", high: "high", critical: "critical" }[view.band] || view.band;
+  const rungs = ["block", "rate"].map((k) => lad.find((x) => x.key === k && x.p)).filter(Boolean);
+  const top = rungs.find((x) => x.cls === "on") || rungs.find((x) => x.cls === "done") || rungs[0];
   const rl = ((L.d.cfg && L.d.cfg.risk) || {}).rate_limit ?? 45;
-  let resp = s.risk >= rl ? "No restriction has been proposed for it yet." : "It is below the rate-limit line, so no restriction is needed.";
+  let resp = view.score >= rl ? "No restriction has been proposed for it yet." : view.score >= watch ? "It is below the rate-limit line, so no restriction is needed." : "No restriction is needed.";
   if (top) {
-    const what = top.key === "block" ? "a block" : "a rate limit";
-    resp = top.cls === "on" ? `A ${what.replace("a ", "")} is <b>in force</b> and has been verified on the device.` : top.cls === "done" ? `A ${what.replace("a ", "")} was applied and has <b>expired</b> on schedule.` : top.cls === "refused" ? `The safety validator <b>refused</b> ${what}.` : `The AI proposed ${what}, but ${(L.d.overview && L.d.overview.mode) === "monitor" ? "monitor mode records proposals without applying them" : "it has not been applied yet"}.`;
+    const what = top.key === "block" ? "block" : "rate limit";
+    const verified = lad.find((x) => x.key === "verified").cls === "on";
+    resp = top.cls === "on" ? `A ${what} is <b>in force</b>${verified ? " and has been verified on the device" : ""}.`
+      : top.cls === "done" ? `A ${what} was applied and has <b>${polView(top.p).last === "rolled_back" ? "been lifted" : "expired"}</b>.`
+      : top.cls === "refused" ? `The safety validator <b>refused</b> a ${what}.`
+      : `The AI proposed a ${what}, but ${(L.d.overview && L.d.overview.mode) === "monitor" ? "monitor mode records proposals without applying them" : "it has not been applied yet"}.`;
   }
-  return `${who} is ${why ? why : "acting suspiciously"}. Risk is <b>${fmt(s.risk, 0)} of 100</b> (${bandWord}).${seen} ${resp}`;
+  const risk = `<b>${fmt(view.score, 0)} of 100</b> (${esc(bandWord)})`;
+  const cats = (a ? a.corroborating_categories : s.categories) || [];
+  const why = cats.map((c) => CAT_WORDS[c] || esc(c)).join(", and ") || "acting suspiciously";
+  if (view.atPeak) return `${who} is not sending traffic now. At its peak it was ${why}, with risk ${risk}.${seen} ${resp}`;
+  if (view.score < watch) {
+    const before = view.peak ? ` Earlier it reached ${fmt(view.peak.score, 0)}.` : "";
+    return `${who} looks normal${view.peak ? " now" : ""}. Risk is ${risk}.${before}${seen} ${resp}`;
+  }
+  return `${who} is ${why}. Risk is ${risk}.${seen} ${resp}`;
 }
 function renderStory() {
   const host = $("#story"); if (!host) return;
@@ -462,24 +565,31 @@ function renderStory() {
   const ev = L.d.events.filter((e) => !protectedIp(e.client_ip));
   const attack = ev.filter((e) => zoneOf(e.client_ip) === "ATTACK"), users = ev.filter((e) => zoneOf(e.client_ip) === "USERS");
   const okUsers = users.filter((e) => e.status < 400 || e.status === 401).length;
+  const usersHeld = L.d.policies.some((p) => p.intent.kind !== "watch" && ["enforced", "applied_unverified"].includes(p.state) && zoneOf(polTarget(p)) === "USERS");
+  const usersNote = !users.length ? "no user traffic in window" : usersHeld ? "a user address is restricted" : okUsers === users.length ? "legitimate traffic unaffected" : `${users.length - okUsers} refused or failed`;
   const kpi = (k, v, n) => `<div class="kpi"><span class="k">${esc(k)}</span><span class="v">${esc(v)}</span><span class="n">${esc(n)}</span></div>`;
   const kpis = L.R ? "" : `<div class="kpis">
     ${kpi("Attack-zone requests", attack.length, "latest 120 observed overall")}
     ${kpi("Stopped by WAF", attack.filter((e) => e.waf_blocked).length, "never reached the app")}
-    ${kpi("User requests served", users.length ? `${Math.round((100 * okUsers) / users.length)}%` : "–", users.length ? `${okUsers} of ${users.length}, legitimate traffic unaffected` : "no user traffic in window")}
+    ${kpi("User requests served", users.length ? `${okUsers} of ${users.length}` : "–", usersNote)}
     ${kpi("Sources in view", srcs.length, `${srcs.filter((x) => (BAND_RANK[x.band] ?? 0) >= 2).length} suspicious`)}
     ${kpi("Enforcing", L.d.overview ? L.d.overview.mode : "–", L.d.overview && L.d.overview.mode === "monitor" ? "AI proposes, humans apply" : "AI decisions are applied")}</div>`;
   let line, strip = "";
-  if (sel && (srcs.some((x) => x.source_ip === sel) || L.R)) {
+  if (sel && (srcs.some((x) => x.source_ip === sel) || L.R || L.pinned || sel === L.lastAttacker)) {
     const st = stageState(sel);
     line = narrate(sel);
-    strip = `<ol class="stages" aria-label="Response progress for ${esc(sel)}">${STAGES.map(([k, t, d], i) => `<li class="${st.done[k] ? "done" : st.current === k ? "now" : ""}" title="${esc(d)}"><span class="n">${i + 1}</span><span class="t">${esc(t)}</span><span class="d">${esc(d)}</span></li>`).join("")}</ol>`;
+    strip = `<ol class="stages" aria-label="Response progress for ${esc(sel)}">${STAGES.map(([k, t, d], i) => {
+      const held = k === "expire" && st.until && !st.done[k];
+      const cls = st.done[k] ? "done" : held ? "held" : st.current === k ? "now" : "";
+      return `<li class="${cls}" title="${esc(d)}"><span class="n">${i + 1}</span><span class="t">${esc(t)}${held ? ` <span class="lifts" data-until="${Number(st.until)}">${liftsIn(st.until)}</span>` : ""}</span><span class="d">${esc(d)}</span></li>`;
+    }).join("")}</ol>`;
   } else {
     const calm = srcs.length;
     line = calm ? `All quiet: ${calm} source${calm === 1 ? " is" : "s are"} active and none look suspicious. Launch a demo attack above to watch the system react.` : "All quiet: no traffic from any client right now. Launch a demo attack above, or press R to replay a recorded one.";
   }
   host.innerHTML = `<div class="say" role="status"><span class="lbl">In plain words</span><p>${line}</p></div>${strip}${kpis}`;
 }
+setInterval(() => { if (L.visible && !L.paused) $$("#story [data-until]").forEach((x) => { x.textContent = liftsIn(Number(x.dataset.until)); }); }, 1000);
 function renderHelp() {
   return `<div class="dialog mcp-dialog" role="dialog" aria-modal="true" aria-label="How to read this screen"><h3>How to read this screen</h3><div class="dlg-body">
     <p><b>The map</b> is the real lab. Traffic from the <b>attack</b> and <b>users</b> networks all passes through the firewall <b>FW01</b>, then the web-application firewall <b>WAF01</b>, then the app <b>APP01</b> and database <b>DB01</b>. <b>CTRL01</b> is the AI controller that watches and decides.</p>
@@ -518,22 +628,32 @@ function renderFeed() {
 }
 
 // ------------------------------------------------------------------ dock: data source + launcher
-const SCEN_SHORT = { "web-sqli-probe": "SQL injection", "net-portscan": "Port scan", "net-ssh-guessing": "SSH guessing", "web-content-discovery": "Content discovery", "web-bruteforce-login": "Password guessing" };
+function openLauncher() {
+  const ov = document.createElement("div"), from = $("[data-launcher]"); ov.className = "overlay";
+  ov.innerHTML = `<div class="dialog atk-dialog" role="dialog" aria-modal="true" aria-label="Launch an attack"><h3>Launch an attack</h3>
+    <p class="hint">Real tools run on ATK01 against this lab only. One attack at a time.</p>
+    <div class="dlg-body">${demoCards(DEMO_CFG.scenarios, "data-demo", false)}</div>
+    <div class="dlg-actions"><button type="button" data-no>Close</button></div></div>`;
+  const close = () => { ov.remove(); document.removeEventListener("keydown", onKey); if (from && from.isConnected) from.focus(); };
+  const onKey = (e) => { if (e.key === "Escape") close(); };
+  ov.addEventListener("click", (e) => { if (e.target === ov) close(); });
+  ov.querySelector("[data-no]").addEventListener("click", close);
+  $$("[data-demo]", ov).forEach((b) => b.addEventListener("click", async () => { close(); await demoStart(b.dataset.demo); pollDemo(); }));
+  document.addEventListener("keydown", onKey); document.body.appendChild(ov); $("[data-demo]", ov).focus();
+}
 let dockKey = "";
 function renderDock() {
   const dm = L.d.demo, cfg = typeof DEMO_CFG !== "undefined" ? DEMO_CFG : null;
   const st = dm ? dm.state : "idle", live = typeof DEMO_LIVE !== "undefined" && DEMO_LIVE.has(st);
   const admin = ROLE === "admin";
-  const scen = (cfg && cfg.scenarios) || (dm && dm.scenarios) || [];
   const html = `<span class="lbl">Source</span>
     <span class="src-mode segs"><button type="button" class="seg${L.R ? "" : " on"}" data-src="live" aria-pressed="${!L.R}">Live</button><button type="button" class="seg${L.R ? " on" : ""}" data-src="replay" aria-pressed="${!!L.R}" title="Re-play the controller's recorded history of the highest-risk recent source (labelled REPLAY)">Replay last attack</button></span>
     ${L.R ? `<span class="segs">${[1, 4, 10].map((x) => `<button type="button" class="seg${L.R.speed === x ? " on" : ""}" data-speed="${x}">${x}x</button>`).join("")}</span>` : ""}
     <span class="segs"><button type="button" class="seg${L.paused ? " on" : ""}" data-pause aria-pressed="${L.paused}" title="Freeze the screen (Space)">${L.paused ? "Paused" : "Pause"}</button><button type="button" class="seg" data-help title="How to read this screen (H)">How to read this</button></span>
     <span class="spacer"></span>
-    <span class="lbl">Demo attack</span>
-    ${cfg && cfg.enabled && admin ? `<span class="segs">${scen.map((s) => `<button type="button" class="seg" data-demo="${esc(s)}" ${live ? "disabled" : ""}>${esc(SCEN_SHORT[s] || s)}</button>`).join("")}</span>${live ? `<button type="button" class="danger" data-demo-abort>Abort</button>` : ""}`
+    ${cfg && cfg.enabled && admin ? `<button type="button" class="primary" data-launcher aria-haspopup="dialog" ${live ? "disabled" : ""}>Launch an attack</button>${live ? `<button type="button" class="danger" data-demo-abort>Abort</button>` : ""}`
       : `${cfg && !cfg.enabled ? `<span class="muted">disabled in this lab's config</span>` : admin ? `<span class="muted">loading</span>` : `<span class="warn-text">Your token is "${esc(ROLE)}": launching needs an admin token.</span> <button type="button" class="primary" data-need-token>Enter admin token</button>`}`}
-    <span class="runstate">${dm ? `${esc(st)}${dm.scenario ? ` · ${esc(SCEN_SHORT[dm.scenario] || dm.scenario)}` : ""}` : ""}</span>`;
+    <span class="runstate">${dm ? `${esc(st)}${dm.scenario ? ` · ${esc(demoName(dm.scenario))}` : ""}` : ""}</span>`;
   if (html === dockKey) return;
   dockKey = html; const d = $("#dock"); d.innerHTML = html;
   const nt = $("[data-need-token]", d); if (nt) nt.addEventListener("click", () => { const f = $("#token-form"); f.hidden = false; $("#token-input").focus(); });
@@ -541,7 +661,7 @@ function renderDock() {
   const hb = $("[data-help]", d); if (hb) hb.addEventListener("click", openHelp);
   $$("[data-src]", d).forEach((b) => b.addEventListener("click", () => (b.dataset.src === "replay" ? startReplay() : stopReplay())));
   $$("[data-speed]", d).forEach((b) => b.addEventListener("click", () => { if (L.R) { L.R.speed = Number(b.dataset.speed); dockKey = ""; renderDock(); } }));
-  $$("[data-demo]", d).forEach((b) => b.addEventListener("click", async () => { await demoStart(b.dataset.demo); pollDemo(); }));
+  const lb = $("[data-launcher]", d); if (lb) lb.addEventListener("click", openLauncher);
   const ab = $("[data-demo-abort]", d); if (ab) ab.addEventListener("click", async () => { await demoAbort(); pollDemo(); });
 }
 
@@ -572,7 +692,7 @@ async function startReplay(forceIp) {
   ev = ev.filter((e) => T(e.observed_at) >= t0 && T(e.observed_at) <= t1);
   L.R = { ip, t0, t1, clock: t0, speed: 4, wall: performance.now(), events: ev, last: t0, keys: times.filter((t) => t >= t0 && t <= t1) };
   L.d.assessments = [...L.d.assessments.filter((a) => a.source_ip !== ip), ...ass];
-  L.sel = ip; L.pinned = true; L.pkts.forEach((p) => p.c.remove()); L.pkts = []; dockKey = "";
+  L.sel = ip; L.pinned = true; L.peaks.delete(ip); L.pkts.forEach((p) => p.c.remove()); L.pkts = []; dockKey = "";
   replayStep(); renderAll();
 }
 function togglePause() { L.paused = !L.paused; if (!L.paused) { dockKey = ""; poll(); } else { dockKey = ""; renderDock(); } }
@@ -628,6 +748,7 @@ function announce() {
 function renderAll() {
   if (!L.visible) return;
   const sb = $("#status"); if (sb) sb.hidden = !!L.R;
+  selectSource();
   renderTopology(); renderCase(); renderStory(); renderFeed(); renderDock(); announce();
   $("#legend").innerHTML = `<span><i style="background:var(--series-1)"></i>request, low risk</span><span><i style="background:var(--warning)"></i>elevated / IDS-only</span><span><i style="background:var(--serious)"></i>high</span><span><i style="background:var(--critical)"></i>critical or WAF-blocked</span><span><i class="sq" style="background:var(--accent)"></i>enforcement read back from device</span><span class="legend-extra">Keys: P presenter · Space pause · H help · [ ] source · F follow top risk · 1-4 sections · R replay</span>`;
 }
@@ -660,6 +781,8 @@ $("#presenter-btn").addEventListener("click", () => setPresenter(!document.docum
 document.addEventListener("keydown", (e) => {
   if (e.ctrlKey || e.metaKey || e.altKey || /^(INPUT|SELECT|TEXTAREA)$/.test((e.target || {}).tagName || "") || document.querySelector(".overlay")) return;
   const k = e.key.toLowerCase();
+  // Space and Enter belong to the focused control; only the page itself treats Space as pause.
+  if ((k === " " || k === "enter") && e.target.closest && e.target.closest("button, a, summary, [role=button]")) return;
   if (k === "p") setPresenter(!document.documentElement.classList.contains("presenter"));
   else if (k === "escape" && L.dev) closeDevice();
   else if (k === "escape" && document.documentElement.classList.contains("presenter")) setPresenter(false);

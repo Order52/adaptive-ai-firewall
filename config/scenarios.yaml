@@ -92,3 +92,65 @@ scenarios:
     max_duration_s: 3600
     expected_evidence: [network_novelty]
     team_tooling: "team choice, e.g. nmap -T1 limited to the four registry ports"
+
+  # Dashboard demo additions (ADR-054, 2026-12-31). Not part of the predeclared scorecard families.
+
+  - id: web-xss-probe
+    family: xss
+    description: Cross-site-scripting probe strings in the car-search parameters.
+    attackers: [10.77.10.10]
+    targets: [{ip: 10.77.30.10, port: 443}]
+    purpose: test
+    max_duration_s: 600
+    expected_evidence: [waf, behavior_ml]
+    team_tooling: "ffuf with traffic/attack_payloads/xss.txt"
+
+  - id: web-path-traversal
+    family: path_traversal
+    description: Attempts to read server files through the car-search parameters.
+    attackers: [10.77.10.10]
+    targets: [{ip: 10.77.30.10, port: 443}]
+    purpose: test
+    max_duration_s: 600
+    expected_evidence: [waf, behavior_ml]
+    team_tooling: "ffuf with traffic/attack_payloads/traversal.txt"
+
+  - id: web-command-injection
+    family: command_injection
+    description: Shell command probes in the car-search parameters.
+    attackers: [10.77.10.10]
+    targets: [{ip: 10.77.30.10, port: 443}]
+    purpose: test
+    max_duration_s: 600
+    expected_evidence: [waf, behavior_ml]
+    team_tooling: "ffuf with traffic/attack_payloads/command.txt"
+
+  - id: web-credential-spraying
+    family: credential_spraying
+    description: A few common passwords tried across many accounts from one address.
+    attackers: [10.77.10.10]
+    targets: [{ip: 10.77.30.10, port: 443}]
+    purpose: test
+    max_duration_s: 600
+    expected_evidence: [auth]
+    team_tooling: "curl loop"
+
+  - id: web-distributed-guessing
+    family: credential_bruteforce_distributed
+    description: One account guessed from eight addresses, four tries each (under the per-address limit).
+    attackers: [10.77.10.10]
+    targets: [{ip: 10.77.30.10, port: 443}]
+    purpose: test
+    max_duration_s: 600
+    expected_evidence: [auth]
+    team_tooling: "curl loop from eight source addresses"
+
+  - id: web-catalog-scraping
+    family: scraping
+    description: Bulk harvesting of the public catalogue with valid requests only; no signature can match.
+    attackers: [10.77.10.10]
+    targets: [{ip: 10.77.30.10, port: 443}]
+    purpose: test
+    max_duration_s: 600
+    expected_evidence: [behavior_ml]
+    team_tooling: "ffuf over valid car ids"

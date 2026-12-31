@@ -291,6 +291,13 @@ class DemoConfig(_Cfg):
         "net-ssh-guessing",
         "web-content-discovery",
         "web-bruteforce-login",
+        # ADR-054: verified live before release, results in docs/engineering/DEMO_ATTACKS.md
+        "web-xss-probe",
+        "web-path-traversal",
+        "web-command-injection",
+        "web-credential-spraying",
+        "web-distributed-guessing",
+        "web-catalog-scraping",
     )
 
 

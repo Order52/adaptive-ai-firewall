@@ -200,3 +200,15 @@ def test_evaluation_refuses_demo_triggered_datasets():
     allowed = aggregate(reps, [_manifest("r0", purpose="demo"), *manifests[1:]], allow_demo=True)
     assert allowed["label"] == "DEMO - NOT A RESULT"
     assert allowed["demo_datasets"] == ["r0"]
+
+
+def test_failed_stop_is_recorded_and_frees_the_journal(tmp_path, reg):
+    j = RunJournal(tmp_path)
+    run = j.begin(reg.get("net-portscan"), "team", T0)
+
+    def kill() -> list[str]:
+        raise TimeoutError("gns3 stop timed out")
+
+    out = j.abort(run.run_id, "test", T0, kill)
+    assert out.status is RunStatus.ABORTED and out.kill_result[0].startswith("KILL FAILED")
+    assert j.active() is None

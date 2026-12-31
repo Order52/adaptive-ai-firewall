@@ -52,6 +52,7 @@ Admin = Annotated[Principal, Depends(require(Role.ADMIN))]
 Firewall = Annotated[Principal, Depends(require(Role.FIREWALL))]
 _PROCESS = psutil.Process(os.getpid())
 _STARTED = time.time()
+DEMO_STATUS_TTL_S = 1.5
 
 
 APP_ID = Field(default="rental", pattern=r"^[a-z0-9_-]{1,32}$")
@@ -267,7 +268,7 @@ def create_app(c: Container) -> FastAPI:
         prof = ctl.inference.profile
         now = utcnow()
         live = sorted(
-            (s for s in ctl.live.values() if now - s.last_seen < timedelta(minutes=2)),
+            (s for s in list(ctl.live.values()) if now - s.last_seen < timedelta(minutes=2)),
             key=lambda s: -s.risk.score,
         )[:25]
         active = c.policy_service.active()
@@ -611,11 +612,13 @@ def create_app(c: Container) -> FastAPI:
 
     # ------------------------------------------------------------ evidence
     @app.get("/api/events")
-    def events(_: Viewer, limit: int = Query(100, le=1000), source: IPv4Address | None = None):  # type: ignore[no-untyped-def]
+    def events(  # type: ignore[no-untyped-def]
+        _: Viewer, limit: int = Query(100, ge=1, le=1000), source: IPv4Address | None = None
+    ):
         return [o.model_dump(mode="json") for o in c.events.recent_observations(limit, source)]
 
     @app.get("/api/detections")
-    def detections(_: Viewer, limit: int = Query(100, le=1000), anomalous: bool = True):  # type: ignore[no-untyped-def]
+    def detections(_: Viewer, limit: int = Query(100, ge=1, le=1000), anomalous: bool = True):  # type: ignore[no-untyped-def]
         return [
             d.model_dump(mode="json")
             for d in c.analysis.recent_detections(limit, anomalous_only=anomalous)
@@ -624,7 +627,7 @@ def create_app(c: Container) -> FastAPI:
     @app.get("/api/assessments")
     def assessments(  # type: ignore[no-untyped-def]
         _: Viewer,
-        limit: int = Query(100, le=1000),
+        limit: int = Query(100, ge=1, le=1000),
         min_score: float = 0.0,
         source: IPv4Address | None = None,
     ):
@@ -665,7 +668,7 @@ def create_app(c: Container) -> FastAPI:
 
     # ------------------------------------------------------------- policies
     @app.get("/api/policies")
-    def policies(_: Viewer, limit: int = Query(100, le=1000)):  # type: ignore[no-untyped-def]
+    def policies(_: Viewer, limit: int = Query(100, ge=1, le=1000)):  # type: ignore[no-untyped-def]
         return [p.model_dump(mode="json") for p in c.policies_repo.recent(limit)]
 
     @app.get("/api/policies/{policy_id}")
@@ -755,7 +758,7 @@ def create_app(c: Container) -> FastAPI:
         }
 
     @app.get("/api/network")
-    def network(_: Viewer, limit: int = 100) -> dict[str, Any]:
+    def network(_: Viewer, limit: int = Query(100, ge=1, le=1000)) -> dict[str, Any]:
         """N1/N2 network view (SHADOW: verdicts are not used by any decision)."""
         ctl = c.controller
         counts = ctl.stats.snapshot()["counts"]
@@ -785,7 +788,9 @@ def create_app(c: Container) -> FastAPI:
         }
 
     @app.get("/api/learning/shadow")
-    def shadow_learning(_: Viewer, app_id: str = "rental", limit: int = 200) -> dict[str, Any]:
+    def shadow_learning(
+        _: Viewer, app_id: str = "rental", limit: int = Query(200, ge=1, le=1000)
+    ) -> dict[str, Any]:
         """Online challenger (shadow only): state, gate outcomes, champion-vs-challenger."""
         sh = c.controller.shadow
         repo = sh.repo if sh else None
@@ -913,8 +918,13 @@ def create_app(c: Container) -> FastAPI:
         return c.experiments.list(name)
 
     @app.get("/api/audit")
-    def audit(_: Viewer, limit: int = Query(100, le=1000)):  # type: ignore[no-untyped-def]
+    def audit(_: Viewer, limit: int = Query(100, ge=1, le=1000)):  # type: ignore[no-untyped-def]
         return c.audit.recent(limit)
+
+    @app.get("/api/audit/verify")
+    def audit_verify(_: Viewer) -> dict[str, Any]:
+        """Recompute the audit hash chain (ADR-053)."""
+        return c.audit.verify()
 
     @app.get("/api/resources")
     def res(_: Viewer) -> dict[str, Any]:
@@ -927,11 +937,23 @@ def create_app(c: Container) -> FastAPI:
     def demo_config(_: Viewer) -> dict[str, Any]:
         return {"enabled": c.cfg.demo.enabled, "scenarios": list(c.cfg.demo.scenarios)}
 
+    # Every open dashboard polls the status, and each miss is an SSH login to the host.
+    demo_lock = threading.Lock()
+    demo_cache: tuple[float, dict[str, Any]] | None = None
+
+    def demo_changed() -> None:
+        nonlocal demo_cache
+        demo_cache = None
+
     @app.get("/api/demo/status")
     def demo_status(_: Viewer) -> dict[str, Any]:
         from afw.demo.trigger import status
 
-        return status(c.cfg.demo).to_dict()
+        nonlocal demo_cache
+        with demo_lock:
+            if demo_cache is None or time.monotonic() - demo_cache[0] > DEMO_STATUS_TTL_S:
+                demo_cache = (time.monotonic(), status(c.cfg.demo).to_dict())
+            return demo_cache[1]
 
     @app.post("/api/demo/start/{scenario_id}")
     def demo_start(scenario_id: str, who: Admin) -> dict[str, Any]:
@@ -943,6 +965,7 @@ def create_app(c: Container) -> FastAPI:
             raise HTTPException(409, str(exc)) from exc
         except DemoRefused as exc:
             raise HTTPException(400, str(exc)) from exc
+        demo_changed()
         c.audit.record(who.name, "demo.start", scenario_id, result.to_dict())
         return result.to_dict()
 
@@ -954,6 +977,7 @@ def create_app(c: Container) -> FastAPI:
             result = abort(c.cfg.demo)
         except DemoDisabled as exc:
             raise HTTPException(409, str(exc)) from exc
+        demo_changed()
         c.audit.record(who.name, "demo.abort", "", result.to_dict())
         return result.to_dict()
 

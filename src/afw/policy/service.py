@@ -122,8 +122,23 @@ class PolicyService:
             p.kind in kinds
             and isinstance(p.intent.target, SourceTarget)
             and p.intent.target.source_ip == source
+            and not self._stale_record(p)
             for p in self.repo.in_states(states)
         )
+
+    def _stale_record(self, p: Policy) -> bool:
+        """An AI proposal only recorded in monitor mode, seen after leaving monitor mode. It
+        was never applied, so it must not stand in the way of real enforcement."""
+        return (
+            p.state is S.VALIDATED
+            and p.intent.origin is PolicyOrigin.AI
+            and p.mode_at_creation is OperatingMode.MONITOR
+            and self.settings.get_mode() is not OperatingMode.MONITOR
+        )
+
+    def _enforcing_count(self) -> int:
+        """Policies that count against the active limit: WATCH entries change no traffic."""
+        return sum(1 for p in self.active() if p.kind is not PolicyKind.WATCH)
 
     def has_active(self, source: IPv4Address, kinds: set[PolicyKind]) -> bool:
         """Enforced or still proposed (pending approval, validated); used to de-duplicate."""
@@ -145,7 +160,7 @@ class PolicyService:
             t = p.intent.target
             if p.kind is not PolicyKind.LOGIN_CONTROL or not isinstance(t, SourceTarget):
                 continue
-            if t.source_ip != source or p.is_expired(now):
+            if t.source_ip != source or p.is_expired(now) or self._stale_record(p):
                 continue
             if active is not RateProfile.LOGIN_DENY:
                 active = p.intent.rate_profile
@@ -166,7 +181,7 @@ class PolicyService:
     def simulate(self, intent: PolicyIntent, degraded: bool = False) -> Verdict:
         mode = self.settings.get_mode()
         return self.validator.validate(
-            intent, mode, len(self.active()), self.clock(), degraded_telemetry=degraded
+            intent, mode, self._enforcing_count(), self.clock(), degraded_telemetry=degraded
         )
 
     def submit(self, intent: PolicyIntent, degraded: bool = False) -> Policy:
@@ -176,13 +191,30 @@ class PolicyService:
             owner = next(
                 (p for p in self.repo.in_states(OWNING_STATES) if p.idempotency_key == key), None
             )
-            if owner is not None:
-                return owner  # the decision is already in force: idempotent no-op
-            existing = self.repo.by_idempotency_key(key)
+            human = intent.origin in (PolicyOrigin.OPERATOR, PolicyOrigin.MCP)
             supersede: Policy | None = None
-            if existing is not None and existing.state in TRACKED_STATES - {S.FAILED}:
+            if owner is not None:
+                # A person asking for longer than the AI's enforced action replaces it;
+                # anything else is already in force: idempotent no-op.
+                outlasts = (
+                    human
+                    and owner.intent.origin is PolicyOrigin.AI
+                    and owner.state is S.ENFORCED
+                    and owner.expires_at is not None
+                    and intent.duration_s is not None
+                    and now + timedelta(seconds=intent.duration_s) > owner.expires_at
+                )
+                if not outlasts:
+                    return owner
+                supersede = owner
+            existing = None if owner is not None else self.repo.by_idempotency_key(key)
+            if (
+                existing is not None
+                and existing.state in TRACKED_STATES - {S.FAILED}
+                and not self._stale_record(existing)
+            ):
                 human_over_proposal = (
-                    intent.origin in (PolicyOrigin.OPERATOR, PolicyOrigin.MCP)
+                    human
                     and existing.intent.origin is PolicyOrigin.AI
                     and existing.state not in OWNING_STATES
                 )
@@ -192,10 +224,12 @@ class PolicyService:
                     return existing  # duplicate decision: idempotent no-op
                 if existing.state in (S.VALIDATED, S.PENDING_APPROVAL):
                     supersede = existing  # closed below once the new request is accepted
+            elif existing is not None and self._stale_record(existing):
+                supersede = existing
 
             mode = self.settings.get_mode()
             verdict = self.validator.validate(
-                intent, mode, len(self.active()), now, degraded_telemetry=degraded
+                intent, mode, self._enforcing_count(), now, degraded_telemetry=degraded
             )
             policy = Policy(
                 policy_id=new_id("pol"),
@@ -214,7 +248,6 @@ class PolicyService:
                 return policy
 
             policy = policy.with_state(S.VALIDATED, "validator", now)
-            human = intent.origin in (PolicyOrigin.OPERATOR, PolicyOrigin.MCP)
             if intent.kind is PolicyKind.WATCH:
                 policy = self._start_apply(
                     policy, actor, now, "monitoring escalation (no traffic effect)"
@@ -251,7 +284,7 @@ class PolicyService:
                 raise PolicyError(f"policy is {p.state}, not pending approval")
             now = self.clock()
             verdict = self.validator.validate(
-                p.intent, OperatingMode.ASSISTED, len(self.active()), now
+                p.intent, OperatingMode.ASSISTED, self._enforcing_count(), now
             )
             if not verdict.ok:
                 p = p.with_state(S.REJECTED, "validator", now, "; ".join(verdict.errors))

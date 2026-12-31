@@ -34,3 +34,20 @@ The validator, the risk bands and the allowed automatic actions are unchanged.
 | PP5 | It stays narrow | catalogue scraping, whose pages all exist, produces no `path_probing` evidence |
 
 If PP2 fails, the rule is not needed and is not added. A failed criterion stays in this document.
+
+## Result, 2026-12-31: PP2 failed, so the rule was not added
+
+`artifacts/evidence/path-probing-2026-12-31/before.json`, live, build without the rule, tools sending a browser's name:
+
+| Attack | Requests refused by the WAF | Highest score | Restricted | Legitimate sources restricted |
+|---|---|---|---|---|
+| Content discovery (`ffuf`, common word list) | 3 of the newest 1000 | 55 | yes, twice (the first limit expired and was renewed) | 0 |
+| Catalogue scraping | 0 of 480 | 25 | no, watched | 0 |
+
+* **PP2 failed.** Disguised content discovery was restricted anyway. Word lists ask for sensitive files, the WAF refuses
+  those, and that corroborates the unusual behaviour. By the rule fixed above, path probing is not added.
+* PP1, PP3, PP4 and PP5 were not run: there is no rule to test.
+* **What this leaves open.** Containment rested on 3 refused requests. A hand-made word list without sensitive names would
+  probably be watched and not restricted. That was not measured; testing it needs a new protocol, not a reading of this one.
+* `seconds_to_first_restriction` is wrong (negative) for content discovery in that file: the script read the first request
+  from the newest 1000 only. Fixed afterwards; `engineering/DEMO_ATTACKS.md` has the re-measured time.

@@ -40,6 +40,7 @@ function openDevice(id) {
   L.dev = id; D.lastHtml = ""; D.note = "";
   $$(".node").forEach((g) => g.classList.toggle("picked", g.id === `node-${id}`));
   loadDevData(); renderCase();
+  $("#case").scrollTop = 0;
   const h = $("#case h2"); if (h) h.focus({ preventScroll: true });
 }
 function closeDevice() {
@@ -195,19 +196,29 @@ async function waitFor(fn, ms, what) {
 }
 async function pollNow() { try { L.d.policies = await api("/api/policies?limit=120"); L.d.health = await api("/api/health"); D.geo = await api("/api/geo/status"); } catch (_) { /* next poll */ } }
 const cnState = (dev) => { const r = D.res[`${dev}:alidns-cn`], c = D.res[`${dev}:cloudflare-dns`]; return `${r ? r.result : "?"} (control ${c ? c.result : "?"})`; };
+// keep what the probes said at one point of the run, so before and after can be read side by side
+function snap(phase, dev) {
+  D.g.proof[phase] = Object.fromEntries(Object.entries(D.res).filter(([k]) => k.startsWith(`${dev}:`)).map(([k, r]) => [k.slice(dev.length + 1), r.result]));
+}
+function proofHtml(g) {
+  const names = Object.keys(g.proof.before || {});
+  if (!names.length) return "";
+  const cell = (phase, n) => { const r = (g.proof[phase] || {})[n]; return r ? `<span class="res ${r === "connected" ? "ok" : r === "blocked" ? "no" : "hold"}">${esc(r.toUpperCase())}</span>` : `<span class="muted">–</span>`; };
+  return `<div class="tbl-wrap"><table class="matrix proof"><thead><tr><th>Target</th><th>Before</th><th>While blocked</th><th>After</th></tr></thead><tbody>${names.map((n) => `<tr><td><b>${esc(n === "waf" ? "WAF01" : n)}</b></td>${["before", "during", "after"].map((p) => `<td>${cell(p, n)}</td>`).join("")}</tr>`).join("")}</tbody></table></div>`;
+}
 function gset(i, state, note) {
   D.g.steps[i] = { state, note, at: new Date().toISOString() }; D.lastHtml = ""; renderCase();
-  const cur = $(".gs.run") || $$(".gs.done").pop(); if (cur && cur.scrollIntoView) cur.scrollIntoView({ block: "center", behavior: REDUCED ? "auto" : "smooth" });
+  const cur = $(".gs.run") || $$(".gs.done").pop(); if (cur && cur.scrollIntoView) cur.scrollIntoView({ block: "nearest", behavior: REDUCED ? "auto" : "smooth" });
 }
 async function guidedDemo() {
   const dev = L.dev;
   if (D.g && D.g.running) return;
   const ok = await confirmDialog({ title: "Run the guided China demo?", body: `<p>It will block China <b>outbound</b> on FW01 for up to 10 minutes, prove it with real connects from ${esc(dev)}, then revoke it and prove it works again. The validator still decides, and the block is always revoked at the end, even if a step fails.</p>`, confirmLabel: "Run the demo", danger: true });
   if (!ok) return;
-  D.g = { running: true, dev, steps: GUIDE_STEPS.map(() => ({ state: "wait" })), pid: null, err: null };
+  D.g = { running: true, dev, steps: GUIDE_STEPS.map(() => ({ state: "wait" })), proof: {}, pid: null, err: null };
   let pid = null;
   try {
-    gset(0, "run"); await runAll(dev); gset(0, "done", `China ${cnState(dev)}`);
+    gset(0, "run"); await runAll(dev); snap("before", dev); gset(0, "done", `China ${cnState(dev)}`);
     gset(1, "run");
     const body = { kind: "geo_block", target: { type: "country", country_code: "CN", direction: "outbound", simulated: false }, duration_s: 600, reason: "guided demo from the device panel" };
     const sim = await api("/api/policies/simulate", { method: "POST", body: JSON.stringify(body) });
@@ -219,7 +230,7 @@ async function guidedDemo() {
     const enf = await waitFor(() => { const p = geoPolicyById(pid); return p && p.state === "enforced" ? p : (p && ["failed", "rejected"].includes(p.state) ? (() => { throw new Error(`policy ${p.state}`); })() : null); }, 120000, "FW01 read-back");
     const enfo = (D.geo && D.geo.enforcement && D.geo.enforcement.outbound) || {};
     gset(2, "done", `AFW_GEO_OUT on FW01 = ${(enfo.countries || []).join(", ") || "?"}, ${enfo.networks ?? "?"} networks; ${(enf.verification || {}).traffic_outbound || "read back"}`);
-    gset(3, "run"); await runAll(dev);
+    gset(3, "run"); await runAll(dev); snap("during", dev);
     const blocked = D.res[`${dev}:alidns-cn`] && D.res[`${dev}:alidns-cn`].result === "blocked";
     gset(3, blocked ? "done" : "fail", `China ${cnState(dev)}`);
     if (!blocked) throw new Error("the China probe was not blocked");
@@ -231,19 +242,20 @@ async function guidedDemo() {
       await api(`/api/policies/${pid}/revoke`, { method: "POST", body: JSON.stringify({ reason: "guided demo finished" }) });
       await waitFor(() => { const p = geoPolicyById(pid); return p && p.state === "rolled_back"; }, 120000, "removal read-back");
       gset(4, "done", "removed from FW01, read back empty");
-      gset(5, "run"); await runAll(dev);
+      gset(5, "run"); await runAll(dev); snap("after", dev);
       const back = D.res[`${dev}:alidns-cn`] && D.res[`${dev}:alidns-cn`].result === "connected";
       gset(5, back ? "done" : "fail", `China ${cnState(dev)}`);
     } catch (e) { D.g.err = D.g.err || e.message; gset(4, "fail", e.message); }
   }
   D.g.running = false; D.lastHtml = ""; renderCase();
+  const proof = $(".guide .proof"); if (proof) proof.scrollIntoView({ block: "nearest", behavior: REDUCED ? "auto" : "smooth" });
 }
 function guideHtml() {
   const g = D.g;
   if (!g) return "";
   const icon = { wait: "", run: "running", done: "done", fail: "failed" };
   return `<div class="guide" role="status" aria-live="polite"><div class="guide-h">Guided demo ${g.running ? "running" : g.err ? "stopped: " + esc(g.err) : "complete"} <span class="muted">from ${esc(g.dev)}</span></div>
-    <ol>${GUIDE_STEPS.map(([k, t, d], i) => { const st = g.steps[i] || { state: "wait" }; return `<li class="gs ${st.state}"><span class="gn">${i + 1}</span><div><b>${esc(t)}</b> <span class="gstate">${icon[st.state]}</span><div class="muted">${esc(st.note || d)}</div></div></li>`; }).join("")}</ol></div>`;
+    <ol>${GUIDE_STEPS.map(([k, t, d], i) => { const st = g.steps[i] || { state: "wait" }; return `<li class="gs ${st.state}"><span class="gn">${i + 1}</span><div><b>${esc(t)}</b> <span class="gstate">${icon[st.state]}</span><div class="muted">${esc(st.note || d)}</div></div></li>`; }).join("")}</ol>${proofHtml(g)}</div>`;
 }
 
 // ---- diagnostics: a terminal-style VIEW of a fixed, read-only command set (no input, no shell)
@@ -288,19 +300,20 @@ function renderDevice(host) {
     ${sw}
     ${showAccess && ROLE === "admin" ? `<div class="act-row"><button class="primary" data-guide ${D.g && D.g.running ? "disabled" : ""}>Guided demo: block China and prove it</button></div>` : ""}
     ${guideHtml()}
+    ${showAccess ? `<div class="sect"><h3>Access check: what can this device really reach?</h3>${matrixHtml()}</div><div class="sect"><h3>Country policy and proof</h3>${geoHtml()}</div>` : ""}
     <div class="sect"><h3>What the controller knows</h3><dl class="kv">${act1.map(([k, v]) => `<dt>${esc(k)}</dt><dd>${esc(v)}</dd>`).join("")}</dl></div>
     ${pols.length ? `<div class="sect"><h3>Restrictions held here</h3>${pols.map((p) => `<div class="ev"><b>${esc(p.intent.kind)}</b> ${esc((p.intent.target || {}).source_ip || (p.intent.target || {}).country_code || "")} · ${esc(p.state)} · by ${esc(p.intent.origin)} · ${tShort(p.created_at)}</div>`).join("")}</div>` : ""}
     <div class="sect"><h3>Open its own interface</h3>${links.map((l) => `<div class="lnk-row"><a class="btnlink" href="${esc(l.href)}" target="_blank" rel="noopener noreferrer">${esc(l.label)}</a><span class="muted">${esc(l.note)}</span></div>`).join("") || `<div class="empty">No graphical interface.</div>`}
       <p class="hint">Opens in its own tab through your SSH tunnel. The dashboard stores no device password and does not proxy the device, so a stolen dashboard token cannot become device access. There is deliberately no shell in the browser: use Diagnostics and the access checks below.</p></div>
     ${diagHtml(id)}
-    ${showAccess ? `<div class="sect"><h3>Access check: what can this device really reach?</h3>${matrixHtml()}</div><div class="sect"><h3>Country policy and proof</h3>${geoHtml()}</div>` : `<div class="sect"><h3>Access check</h3><div class="empty">No probe agent on this device, so nothing can be measured from it and nothing is shown. Live checks run from ${Object.keys((D.targets && D.targets.devices) || {}).map(esc).join(" and ") || "a device with a probe agent"}.</div></div>`}`;
+    ${showAccess ? "" : `<div class="sect"><h3>Access check</h3><div class="empty">No probe agent on this device, so nothing can be measured from it and nothing is shown. Live checks run from ${Object.keys((D.targets && D.targets.devices) || {}).map(esc).join(" and ") || "a device with a probe agent"}.</div></div>`}`;
   if (html === D.lastHtml) return;
   D.lastHtml = html;
   const focusId = document.activeElement && document.activeElement.dataset ? Object.keys(document.activeElement.dataset)[0] : null;
   host.innerHTML = html;
   $$("[data-dev-close]", host).forEach((b) => b.addEventListener("click", closeDevice));
   $$("[data-chk]", host).forEach((b) => b.addEventListener("click", () => runCheck(b.dataset.chk === "waf" ? "waf" : "egress", b.dataset.chk)));
-  $$("[data-chk-all]", host).forEach((b) => b.addEventListener("click", runAll));
+  $$("[data-chk-all]", host).forEach((b) => b.addEventListener("click", () => runAll()));
   $$("[data-dcmd]", host).forEach((b) => b.addEventListener("click", () => { D.tsel[id] = { ...(D.tsel[id] || {}), cmd: b.dataset.dcmd }; D.lastHtml = ""; renderCase(); }));
   $$("#dtarget", host).forEach((x) => x.addEventListener("change", () => { D.tsel[id] = { ...(D.tsel[id] || {}), target: x.value }; D.lastHtml = ""; }));
   $$("[data-drun]", host).forEach((b) => b.addEventListener("click", () => { const sl = D.tsel[id] || {}, cmd = sl.cmd || (D.diag.devices[id] || [])[0], t = $("#dtarget") ? $("#dtarget").value : null; runDiag(id, cmd, cmd === "table_readback" ? null : t); }));

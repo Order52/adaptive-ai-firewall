@@ -339,10 +339,14 @@ def test_unapplied_proposals_do_not_affect_traffic_but_enforced_ones_do(svc):
     assert service.submit(intent(ip=pending)).state is S.PENDING_APPROVAL
     settings.set_mode(OperatingMode.AUTO, "test")
     assert service.submit(intent(ip=enforced)).state is S.ENFORCED
+    assert service.has_active(IPv4Address(pending), kinds)  # still de-duplicates proposals
+    # a monitor-mode record was never applied: after leaving monitor it must not stand in the way
+    assert not service.has_active(IPv4Address(monitored), kinds)
     for ip in (monitored, pending):
-        assert service.has_active(IPv4Address(ip), kinds)  # still de-duplicates proposals
         assert not service.is_affecting(IPv4Address(ip), kinds)  # nothing was applied
     assert service.is_affecting(IPv4Address(enforced), kinds)
+    settings.set_mode(OperatingMode.MONITOR, "test")
+    assert service.has_active(IPv4Address(monitored), kinds)  # deduplicated while monitoring
 
 
 def test_operator_request_is_not_swallowed_by_a_recorded_ai_proposal(svc):

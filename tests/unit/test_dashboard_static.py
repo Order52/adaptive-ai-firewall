@@ -53,8 +53,10 @@ def test_demo_scenarios_offered_match_the_three_place_allow_list():
         text = (STATIC.parents[3] / "scripts" / script).read_text(encoding="utf-8")
         for s in allowed:
             assert s in text, (script, s)
-    labelled = set(re.findall(r'"((?:web|net)-[a-z-]+)":', _read("live.js")))
-    assert labelled <= allowed, labelled - allowed
+            if script == "demo_attack.sh":  # a real branch, not just the allow-list
+                assert re.search(rf"^  {s}\)", text, re.M), s
+    labelled = set(re.findall(r'"((?:web|net)-[a-z-]+)": \{ group:', _read("app.js")))
+    assert labelled == allowed, labelled ^ allowed
 
 
 def test_vendored_files_match_vendor_md() -> None:
@@ -124,3 +126,40 @@ def test_demo_scripts_keep_the_attacker_usable_after_the_kill_switch():
     assert "next_atk" in atk and "ip route replace 10.77.30.10/32" in atk and "src $atk" in atk
     for f in ("demo_control.sh", "demo_attack.sh"):
         subprocess.run(["bash", "-n", str(root / f)], check=True)
+
+
+def test_evidence_bar_uses_configured_thresholds_and_escapes_controller_data():
+    js = _read("live.js")
+    body = js[js.index("function evidenceHtml") : js.index("const SECS")]
+    for line in ("watch", "rate_limit", "block"):
+        assert f"mark(rules.{line}," in body
+    # every string that comes from the controller is escaped before it reaches the page
+    for expr in ("esc(name(g))", "esc(fact(g))", "esc(label)", "esc(f(c.value))"):
+        assert expr in body, expr
+    # shown under the score in the case file, with or without a selected source
+    assert js.count("${evidenceHtml(") == 2
+
+
+def test_plain_words_do_not_overclaim():
+    js = _read("live.js")
+    # below the watch line a source is described as normal, never by its evidence categories
+    narrate = js[js.index("function narrate") : js.index("function renderStory")]
+    assert narrate.index("view.score < watch") < narrate.index("is ${why}. Risk")
+    assert "looks normal" in narrate
+    # "unaffected" only when every user request was served and no user address is restricted
+    assert 'usersHeld ? "a user address is restricted" : okUsers === users.length ?' in js
+    assert "${okUsers} of ${users.length}" in js
+    # later lifecycle steps cannot be done while detection is pending
+    for step in ("decide", "enforce", "verify", "expire"):
+        assert re.search(rf"\b{step}: detected &&", js), step
+
+
+def test_presenter_view_keeps_the_controls_the_demo_clicks():
+    css = _read("app.css")
+    hidden = [
+        sel
+        for sel, rule in re.findall(r"([^{}]+)\{([^{}]*)\}", css)
+        if "display: none" in rule and "html.presenter" in sel
+    ]
+    for needed in ("[data-demo]", "[data-demo-abort]", "[data-mode]", "#modebar", ".dock {"):
+        assert not any(needed in sel for sel in hidden), needed

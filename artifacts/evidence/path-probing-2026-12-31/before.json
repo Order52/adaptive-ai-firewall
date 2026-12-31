@@ -1,0 +1,56 @@
+[
+  {
+    "scenario": "web-content-discovery",
+    "run_id": "run-22966a48f8dc",
+    "end_state": "done",
+    "attack_sources": {
+      "10.77.10.115": {
+        "peak_score": 55.0,
+        "evidence": [
+          "crs_blocked",
+          "robust_stats_anomaly"
+        ],
+        "proposed": [
+          "rate_limit",
+          "rate_limit"
+        ],
+        "applied": [
+          [
+            "rate_limit",
+            "2026-12-31T17:45:29.723703+00:00"
+          ],
+          [
+            "rate_limit",
+            "2026-12-31T17:43:24.496488+00:00"
+          ]
+        ],
+        "requests": 1000,
+        "seconds_to_first_restriction": -121.5
+      }
+    },
+    "contained": "1 of 1",
+    "legitimate_sources_restricted": [],
+    "user_logins_during_attack": {
+      "200": 40
+    }
+  },
+  {
+    "scenario": "web-catalog-scraping",
+    "run_id": "run-c6a9026eb028",
+    "end_state": "done",
+    "attack_sources": {
+      "10.77.10.116": {
+        "peak_score": 25.0,
+        "evidence": [
+          "robust_stats_anomaly"
+        ],
+        "requests": 480
+      }
+    },
+    "contained": "0 of 1",
+    "legitimate_sources_restricted": [],
+    "user_logins_during_attack": {
+      "200": 22
+    }
+  }
+]

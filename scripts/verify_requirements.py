@@ -53,6 +53,12 @@ SCENARIOS = {
     "net-ssh-guessing",
     "web-content-discovery",
     "web-bruteforce-login",
+    "web-xss-probe",
+    "web-path-traversal",
+    "web-command-injection",
+    "web-credential-spraying",
+    "web-distributed-guessing",
+    "web-catalog-scraping",
 }
 DEMO_SCENARIO = "web-sqli-probe"
 ATTACK_NET = "10.77.10."
@@ -223,7 +229,7 @@ def check_static(c: httpx.Client) -> None:
         "R2",
         "R2.2",
         cfg.get("enabled") is True and set(cfg.get("scenarios", [])) == SCENARIOS,
-        "attack launcher offers exactly the five sanctioned scenarios",
+        "attack launcher offers exactly the sanctioned scenarios",
         ",".join(cfg.get("scenarios", [])),
     )
 
@@ -611,12 +617,14 @@ def browser_static(ui: UI) -> None:
     ui.page.keyboard.press("p")  # presenter view
     p.wait_for_timeout(600)
     modes = p.locator("[data-mode]").count()
+    p.click("[data-launcher]")
     demos = p.locator("[data-demo]").count()
+    p.keyboard.press("Escape")
     rec(
         "R1",
         "R1.4",
-        modes >= 3 and demos == 5,
-        "in the real page: presenter view toggles; mode control (3) and the five attack buttons are present",
+        modes >= 3 and demos == len(SCENARIOS),
+        "in the real page: presenter view toggles; mode control (3) and a launcher with every attack",
         f"mode buttons {modes}, attack buttons {demos}",
     )
     nodes = p.locator("#topo g.node").count()
@@ -726,6 +734,7 @@ def live_demo(c: httpx.Client, ui: UI | None) -> None:
         launched = False
         if ui:
             try:
+                ui.page.click("[data-launcher]")
                 ui.page.click(f"[data-demo={DEMO_SCENARIO}]")
                 ui.click_yes()
                 launched = True

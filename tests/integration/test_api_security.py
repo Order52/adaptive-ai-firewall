@@ -30,6 +30,7 @@ ROLE_TABLE: dict[tuple[str, str], Role] = {
             "/api/assessments/{assessment_id}",
             "/api/assessments",
             "/api/audit",
+            "/api/audit/verify",
             "/api/config",
             "/api/detections",
             "/api/events",

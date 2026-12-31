@@ -710,13 +710,31 @@ async function renderConfig() {
 // ------------------------------------------------------------ demo attack (ADR-046)
 // Admin-only. The dashboard only ever starts/polls/aborts; the host-side forced-command
 // script (scripts/demo_control.sh) is the one place the actual attack tooling runs.
+// One entry per scenario; the Live tab's launcher and the Demo panel both read it. "expect" says what
+// a live run really showed (docs/engineering/DEMO_ATTACKS.md), so change it only with a new measurement.
+const DEMO_GROUPS = [["inject", "Break into the application"], ["login", "Guess passwords"], ["unknown", "No known signature"], ["recon", "Look for a way in"]];
 const DEMO_SCENARIOS = {
-  "web-sqli-probe": "SQL injection probe (sqlmap vs. the car-search app)",
-  "net-portscan": "Port scan (nmap SYN + version scan)",
-  "net-ssh-guessing": "SSH credential guessing (hydra)",
-  "web-content-discovery": "Content discovery (ffuf)",
-  "web-bruteforce-login": "Password guessing at the login page (curl loop)",
+  "web-sqli-probe": { group: "inject", name: "SQL injection", does: "sqlmap tries to read the database through the car search.", expect: "WAF rules and unusual behaviour agree." },
+  "web-xss-probe": { group: "inject", name: "Cross-site scripting", does: "Script tags planted in the search box.", expect: "WAF rules and unusual behaviour agree." },
+  "web-path-traversal": { group: "inject", name: "Server file theft", does: "Asks for files such as /etc/passwd.", expect: "WAF rules and unusual behaviour agree." },
+  "web-command-injection": { group: "inject", name: "Command injection", does: "Tries to run shell commands on the server.", expect: "WAF rules and unusual behaviour agree." },
+  "web-bruteforce-login": { group: "login", name: "Password guessing", does: "One address, three accounts, many passwords.", expect: "Repeated failures slow its logins only." },
+  "web-credential-spraying": { group: "login", name: "Password spraying", does: "Two common passwords across twelve accounts.", expect: "Many accounts failing from one address." },
+  "web-distributed-guessing": { group: "login", name: "Distributed guessing", does: "One account, eight addresses, four tries each.", expect: "No address looks bad alone; together they do." },
+  "net-portscan": { group: "recon", name: "Port scan", does: "nmap looks for open services.", expect: "The firewall drops it; the sensor reports it." },
+  "net-ssh-guessing": { group: "recon", name: "SSH guessing", does: "hydra tries SSH passwords.", expect: "The firewall drops it before any server." },
+  "web-content-discovery": { group: "recon", name: "Content discovery", does: "ffuf hunts for hidden pages.", expect: "Many unknown pages and WAF hits." },
+  "web-catalog-scraping": { group: "unknown", name: "Catalogue scraping", does: "Harvests every car with valid requests.", expect: "Noticed as unusual and watched, never auto-blocked." },
 };
+const demoName = (id) => (DEMO_SCENARIOS[id] || { name: id }).name;
+function demoCards(ids, attr, disabled) {
+  const known = DEMO_GROUPS.map(([g, title]) => [title, ids.filter((s) => (DEMO_SCENARIOS[s] || {}).group === g)]);
+  const other = ids.filter((s) => !DEMO_SCENARIOS[s]);
+  return `<div class="atk-groups">${[...known, ["Other", other]].filter(([, list]) => list.length).map(([title, list]) => `<section class="atk-group n${Math.min(list.length, 4)}"><h4>${esc(title)}</h4><div class="atk-cards">${list.map((s) => {
+    const d = DEMO_SCENARIOS[s] || { name: s, does: "", expect: "" };
+    return `<button type="button" class="atk-card" ${attr}="${esc(s)}" ${disabled ? "disabled" : ""}><b>${esc(d.name)}</b><span>${esc(d.does)}</span><span class="exp">${esc(d.expect)}</span></button>`;
+  }).join("")}</div></section>`).join("")}</div>`;
+}
 const DEMO_LABEL = { idle: "Idle", starting: "Starting…", running: "Running", capturing: "Capturing dataset…", done: "Done", aborted: "Aborted", error: "Error" };
 const DEMO_LIVE = new Set(["starting", "running", "capturing"]);
 let DEMO_CFG = null;
@@ -737,19 +755,18 @@ async function renderDemo() {
   let st;
   try { st = await api("/api/demo/status"); } catch (e) { el.innerHTML = `<div class="empty">${esc(e.message.replace(/^\d+ /, ""))}</div>`; return; }
   const live = DEMO_LIVE.has(st.state);
-  const btns = (DEMO_CFG.scenarios || []).map((s) => `<button type="button" class="seg" data-demo-start="${esc(s)}" ${live ? "disabled" : ""}>${esc(DEMO_SCENARIOS[s] || s)}</button>`).join("");
-  el.innerHTML = `<div class="segs">${btns}</div>
+  el.innerHTML = `${demoCards(DEMO_CFG.scenarios || [], "data-demo-start", live)}
     <p class="hint">Pick one. It takes several minutes end to end (benign background traffic, the attack itself, then a benign tail before the dataset is captured) — watch Threats and Firewall &amp; controls while it runs.</p>
-    <div class="status-sub" style="margin-top:8px"><b>${esc(DEMO_LABEL[st.state] || st.state)}</b>${st.scenario ? ` — ${esc(DEMO_SCENARIOS[st.scenario] || st.scenario)}` : ""}${st.dataset_id ? ` — dataset <code>${esc(st.dataset_id)}</code>` : ""}${st.error ? ` — ${esc(st.error)}` : ""}</div>
+    <div class="status-sub" style="margin-top:8px"><b>${esc(DEMO_LABEL[st.state] || st.state)}</b>${st.scenario ? ` — ${esc(demoName(st.scenario))}` : ""}${st.dataset_id ? ` — dataset <code>${esc(st.dataset_id)}</code>` : ""}${st.error ? ` — ${esc(st.error)}` : ""}</div>
     ${live ? `<button type="button" class="danger" id="demo-abort" style="margin-top:8px">Abort run</button>` : ""}`;
   el.querySelectorAll("[data-demo-start]").forEach((b) => b.addEventListener("click", () => demoStart(b.dataset.demoStart)));
   const ab = $("#demo-abort");
   if (ab) ab.addEventListener("click", demoAbort);
 }
 async function demoStart(scenario) {
-  const label = DEMO_SCENARIOS[scenario] || scenario;
+  const label = demoName(scenario);
   if (!(await confirmDialog({
-    title: `Run ${label}?`,
+    title: `Launch attack: ${label}?`,
     body: `<p>This sends real attack traffic from ATK01 at this lab's own WAF, with fresh benign background traffic alongside it. It is captured as dataset purpose <code>demo</code> and is <b>never</b> counted as scorecard evidence.</p>`,
     confirmLabel: "Start", danger: true,
   }))) return;

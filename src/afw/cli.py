@@ -403,6 +403,8 @@ def scenario_abort(run_id: str, reason: str) -> None:
     _, journal = _harness()
     r = journal.abort(run_id, reason, utcnow(), _kill_atk01)
     typer.echo(f"{r.run_id} {r.status.value}: {r.kill_result}")
+    if any("NOT stopped" in x or x.startswith("KILL FAILED") for x in r.kill_result):
+        raise typer.Exit(1)  # callers must not report the attack as stopped
 
 
 @sc_app.command("watchdog")
@@ -427,14 +429,25 @@ def scenario_manifest(
     run_id: str,
     out: Path,
     benign: Annotated[str, typer.Option(help="comma-separated benign background IPs")] = "",
+    attacker: Annotated[
+        str, typer.Option(help="comma-separated addresses the attack really used")
+    ] = "",
 ) -> None:
     """Write the capture manifest (ground truth from the journal) for `afw dataset capture`."""
+    from ipaddress import IPv4Network
+
     from afw.lab.scenarios import manifest_for
 
     reg, journal = _harness()
     r = journal.get(run_id)
     ips = [IPv4Address(x) for x in benign.split(",") if x]
-    out.write_text(json.dumps(manifest_for(r, reg.get(r.scenario_id), ips), indent=2))
+    spec = reg.get(r.scenario_id)
+    if attacker:
+        used = tuple(IPv4Address(x) for x in attacker.split(",") if x)
+        if any(a not in IPv4Network("10.77.10.0/24") for a in used):
+            raise typer.BadParameter("every attacker address must be in the ATTACK zone")
+        spec = spec.model_copy(update={"attackers": used})
+    out.write_text(json.dumps(manifest_for(r, spec, ips), indent=2))
     typer.echo(f"wrote {out}")
 
 
@@ -948,17 +961,41 @@ def lab_start(
     nodes: Annotated[list[str] | None, typer.Argument()] = None,
     project: str = "AI-Adaptive-Firewall",
 ) -> None:
-    """Start the given nodes (default: all)."""
+    """Start the given nodes (default: all), firewall first, and wait until they report started."""
+    import httpx
+
     from afw.lab.gns3 import Gns3Client, Gns3Error
 
     c = Gns3Client.from_env()
     p = c.find_project(project)
     if p is None:
         raise Gns3Error(f"project {project} not found; run `afw lab build`")
-    for name, n in c.node_by_name(p["project_id"]).items():
-        if (not nodes or name in nodes) and n["status"] != "started":
+    found = c.node_by_name(p["project_id"])
+    pending, failed = {}, []
+    # FW01 first: every other VM reaches the network through it
+    for name, n in sorted(found.items(), key=lambda kv: kv[0] != "FW01"):
+        if (nodes and name not in nodes) or n["status"] == "started":
+            continue
+        try:
             c.node_action(p["project_id"], n["node_id"], "start")
+        except httpx.TimeoutException:
+            typer.echo(f"{name}: start still in progress")  # continues server-side
+        except (httpx.HTTPError, Gns3Error) as exc:
+            typer.echo(f"{name}: {exc}")  # one bad node must not abort the others
+            failed.append(name)
+            continue
+        pending[name] = n["node_id"]
+    for name, nid in pending.items():
+        try:
+            c.wait_status(p["project_id"], nid, "started", timeout=180)
             typer.echo(f"started {name}")
+        except (httpx.HTTPError, Gns3Error) as exc:
+            typer.echo(f"{name}: {exc}")
+            failed.append(name)
+    failed += [name for name in nodes or [] if name not in found]
+    if failed:
+        typer.echo(f"not started: {', '.join(failed)}")
+        raise typer.Exit(1)
 
 
 @lab_app.command("stop")
