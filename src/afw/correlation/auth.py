@@ -16,7 +16,10 @@ or successful login in the last ``recent`` interval:
 
 * ``account_guessing``: some account's streak >= 5;
 * ``credential_spraying``: >= 3 accounts with a streak, together >= 5 failures;
-* ``success_after_guessing``: a recent success for an account whose streak was >= 5.
+* ``success_after_guessing``: a recent success for an account whose streak was >= 5;
+* ``distributed_guessing`` (ADR-052): one account failing from >= 5 sources, >= 10 failures
+  together, when this source contributed at least 2. A success clears only the source it
+  came from, so the real user logging in neither hides the attack nor is implicated by it.
 """
 
 from __future__ import annotations
@@ -35,6 +38,9 @@ RECENT_S = 30
 GUESSING_STREAK = 5
 SPRAY_ACCOUNTS = 3
 SPRAY_FAILURES = 5
+DISTRIBUTED_SOURCES = 5
+DISTRIBUTED_FAILURES = 10
+DISTRIBUTED_OWN_FAILURES = 2
 _UNKNOWN_ACCOUNT = "?"
 _MAX_EVENTS_PER_SOURCE = 5000
 
@@ -64,6 +70,8 @@ class AuthTracker:
         self.lookback = timedelta(seconds=lookback_s)
         self.recent = timedelta(seconds=recent_s)
         self._src: dict[IPv4Address, _Source] = defaultdict(_Source)
+        # account -> source -> its failures since its own last success on that account
+        self._failing: dict[str, dict[IPv4Address, deque[datetime]]] = {}
 
     # -- input -----------------------------------------------------------------
     def add(self, o: HttpObservation) -> None:
@@ -75,14 +83,23 @@ class AuthTracker:
             if o.status in (403, 429) and not o.reached_backend:
                 s.rejected.append(o.observed_at)
             return
-        s.attempts.append(
-            _Attempt(
-                at=o.observed_at,
-                account=o.username_hash or _UNKNOWN_ACCOUNT,
-                success=o.auth_outcome is AuthOutcome.SUCCESS,
-                request_id=o.request_id,
-            )
+        a = _Attempt(
+            at=o.observed_at,
+            account=o.username_hash or _UNKNOWN_ACCOUNT,
+            success=o.auth_outcome is AuthOutcome.SUCCESS,
+            request_id=o.request_id,
         )
+        s.attempts.append(a)
+        self._index(o.client_ip, a)
+
+    def _index(self, src: IPv4Address, a: _Attempt) -> None:
+        if a.account == _UNKNOWN_ACCOUNT:
+            return  # pooling attempts without an account hash would merge unrelated users
+        if a.success:
+            self._failing.get(a.account, {}).pop(src, None)
+            return
+        by_src = self._failing.setdefault(a.account, {})
+        by_src.setdefault(src, deque(maxlen=_MAX_EVENTS_PER_SOURCE)).append(a.at)
 
     def prune(self, now: datetime) -> None:
         cut = now - self.lookback
@@ -94,6 +111,15 @@ class AuthTracker:
                 s.rejected.popleft()
             if not s.attempts and not s.rejected:
                 del self._src[ip]
+        for account in list(self._failing):
+            by_src = self._failing[account]
+            for ip in list(by_src):
+                while by_src[ip] and by_src[ip][0] < cut:
+                    by_src[ip].popleft()
+                if not by_src[ip]:
+                    del by_src[ip]
+            if not by_src:
+                del self._failing[account]
 
     # -- queries ---------------------------------------------------------------
     def _window(self, src: IPv4Address, now: datetime) -> list[_Attempt]:
@@ -118,6 +144,28 @@ class AuthTracker:
         if s is None:
             return 0
         return sum(1 for a in s.attempts if since <= a.at <= now and not a.success)
+
+    def _distributed(
+        self, src: IPv4Address, accounts: Iterable[str], now: datetime
+    ) -> tuple[int, int, int] | None:
+        """The widest distributed attack ``src`` takes part in, if any:
+        (sources, failures, failures from ``src``)."""
+        lo = now - self.lookback
+        widest: tuple[int, int, int] | None = None
+        for account in accounts:
+            counts = {
+                ip: n
+                for ip, times in self._failing.get(account, {}).items()
+                if (n := sum(1 for t in times if lo <= t <= now))
+            }
+            total, own = sum(counts.values()), counts.get(src, 0)
+            if (
+                own >= DISTRIBUTED_OWN_FAILURES
+                and len(counts) >= DISTRIBUTED_SOURCES
+                and total >= DISTRIBUTED_FAILURES
+            ):
+                widest = max(widest or (0, 0, 0), (len(counts), total, own))
+        return widest
 
     def active_sources(self, now: datetime) -> set[IPv4Address]:
         """Sources with an answered login attempt in the recent interval."""
@@ -164,6 +212,17 @@ class AuthTracker:
                         20.0 + min(10.0, total - SPRAY_FAILURES),
                         "credential_spraying",
                         f"{total} failed logins across {len(open_)} accounts without success",
+                    )
+                )
+            recent_accounts = {a.account for a in attempts if a.at > recent_lo and not a.success}
+            if (spread := self._distributed(src, recent_accounts, now)) is not None:
+                sources, failures, own = spread
+                candidates.append(
+                    (
+                        20.0 + min(10.0, sources - DISTRIBUTED_SOURCES),
+                        "distributed_guessing",
+                        f"one account is failing from {sources} addresses ({failures} failed "
+                        f"logins), {own} of them from this one",
                     )
                 )
         if not candidates:

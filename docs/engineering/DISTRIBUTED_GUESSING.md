@@ -46,3 +46,14 @@ section and a fresh run.
   who mistyped. It needs a control on the account side (MFA, breached-password checks), not a firewall.
 * Spraying many accounts from many addresses, below both the per-source and the per-account limits, stays a miss.
 * These are one live run each with `purpose=demo`. They demonstrate the mechanism; they are not scorecard evidence.
+
+## Result, 2026-12-31: all four criteria pass
+
+Evidence: `artifacts/evidence/distributed-guessing-2026-12-31/`.
+
+| # | Measured | Result |
+|---|---|---|
+| DG1 | 81 datasets, 212,192 logins (73,063 labelled benign): 0 non-attack sources. At most 3 benign sources ever failed on one account; the rule needs 5 | PASS |
+| DG2 | Build without the rule: 0 of 8 sources restricted | PASS |
+| DG3 | Build with the rule: 8 of 8, 12.0 to 18.2 s after each source's first guess | PASS |
+| DG4 | 0 legitimate sources restricted; 9 of 9 USR01 logins succeeded | PASS |

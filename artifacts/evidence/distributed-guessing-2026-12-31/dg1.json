@@ -1,0 +1,577 @@
+{
+  "criterion": "DG1: 0 non-attack sources",
+  "datasets": 81,
+  "logins": 212192,
+  "benign_logins": 73063,
+  "non_attack_sources_fired": 0,
+  "result": "PASS",
+  "rows": [
+    {
+      "dataset": "a3-sel",
+      "logins": 1242,
+      "benign_logins": 1242,
+      "most_sources_failing_on_one_account": 1,
+      "fired": {}
+    },
+    {
+      "dataset": "a3-sel-shift",
+      "logins": 595,
+      "benign_logins": 595,
+      "most_sources_failing_on_one_account": 1,
+      "fired": {}
+    },
+    {
+      "dataset": "a4-final",
+      "logins": 1671,
+      "benign_logins": 1671,
+      "most_sources_failing_on_one_account": 1,
+      "fired": {}
+    },
+    {
+      "dataset": "a4-final-hh",
+      "logins": 686,
+      "benign_logins": 686,
+      "most_sources_failing_on_one_account": 1,
+      "fired": {}
+    },
+    {
+      "dataset": "a4-final-shift",
+      "logins": 434,
+      "benign_logins": 434,
+      "most_sources_failing_on_one_account": 1,
+      "fired": {}
+    },
+    {
+      "dataset": "a4-sel",
+      "logins": 1113,
+      "benign_logins": 1113,
+      "most_sources_failing_on_one_account": 1,
+      "fired": {}
+    },
+    {
+      "dataset": "a4-sel-hh",
+      "logins": 867,
+      "benign_logins": 867,
+      "most_sources_failing_on_one_account": 1,
+      "fired": {}
+    },
+    {
+      "dataset": "a4-sel-shift",
+      "logins": 437,
+      "benign_logins": 437,
+      "most_sources_failing_on_one_account": 1,
+      "fired": {}
+    },
+    {
+      "dataset": "atk-bruteforce-20261107-1",
+      "logins": 6877,
+      "benign_logins": 19,
+      "most_sources_failing_on_one_account": 1,
+      "fired": {}
+    },
+    {
+      "dataset": "atk-bruteforce-20261107-2",
+      "logins": 8203,
+      "benign_logins": 105,
+      "most_sources_failing_on_one_account": 1,
+      "fired": {}
+    },
+    {
+      "dataset": "atk-bruteforce-20261107-3",
+      "logins": 9474,
+      "benign_logins": 0,
+      "most_sources_failing_on_one_account": 1,
+      "fired": {}
+    },
+    {
+      "dataset": "atk-bruteforce-20261107-validation",
+      "logins": 15491,
+      "benign_logins": 183,
+      "most_sources_failing_on_one_account": 1,
+      "fired": {}
+    },
+    {
+      "dataset": "atk-bruteforce-20261208-s2-1",
+      "logins": 12481,
+      "benign_logins": 16,
+      "most_sources_failing_on_one_account": 1,
+      "fired": {}
+    },
+    {
+      "dataset": "atk-bruteforce-20261208-s2-2",
+      "logins": 7553,
+      "benign_logins": 23,
+      "most_sources_failing_on_one_account": 1,
+      "fired": {}
+    },
+    {
+      "dataset": "atk-bruteforce-20261208-s2-3",
+      "logins": 8047,
+      "benign_logins": 0,
+      "most_sources_failing_on_one_account": 1,
+      "fired": {}
+    },
+    {
+      "dataset": "atk-contentdisc-20261126-1",
+      "logins": 36,
+      "benign_logins": 36,
+      "most_sources_failing_on_one_account": 1,
+      "fired": {}
+    },
+    {
+      "dataset": "atk-contentdisc-20261206-2",
+      "logins": 18,
+      "benign_logins": 18,
+      "most_sources_failing_on_one_account": 1,
+      "fired": {}
+    },
+    {
+      "dataset": "atk-contentdisc-20261207-3",
+      "logins": 3,
+      "benign_logins": 3,
+      "most_sources_failing_on_one_account": 0,
+      "fired": {}
+    },
+    {
+      "dataset": "atk-contentdisc-20261208-2",
+      "logins": 0,
+      "benign_logins": 0,
+      "most_sources_failing_on_one_account": 0,
+      "fired": {}
+    },
+    {
+      "dataset": "atk-contentdisc-20261208-validation",
+      "logins": 0,
+      "benign_logins": 0,
+      "most_sources_failing_on_one_account": 0,
+      "fired": {}
+    },
+    {
+      "dataset": "atk-lowslow-20261208-1",
+      "logins": 8141,
+      "benign_logins": 121,
+      "most_sources_failing_on_one_account": 1,
+      "fired": {}
+    },
+    {
+      "dataset": "atk-lowslow-20261208-2",
+      "logins": 8131,
+      "benign_logins": 116,
+      "most_sources_failing_on_one_account": 1,
+      "fired": {}
+    },
+    {
+      "dataset": "atk-lowslow-20261208-3",
+      "logins": 8058,
+      "benign_logins": 50,
+      "most_sources_failing_on_one_account": 1,
+      "fired": {}
+    },
+    {
+      "dataset": "atk-portscan-20261126-1",
+      "logins": 2,
+      "benign_logins": 2,
+      "most_sources_failing_on_one_account": 0,
+      "fired": {}
+    },
+    {
+      "dataset": "atk-portscan-20261206-2",
+      "logins": 6,
+      "benign_logins": 6,
+      "most_sources_failing_on_one_account": 1,
+      "fired": {}
+    },
+    {
+      "dataset": "atk-portscan-20261207-3",
+      "logins": 2,
+      "benign_logins": 2,
+      "most_sources_failing_on_one_account": 0,
+      "fired": {}
+    },
+    {
+      "dataset": "atk-portscan-20261208-validation",
+      "logins": 0,
+      "benign_logins": 0,
+      "most_sources_failing_on_one_account": 0,
+      "fired": {}
+    },
+    {
+      "dataset": "atk-slowscan-20261208-1",
+      "logins": 7,
+      "benign_logins": 7,
+      "most_sources_failing_on_one_account": 0,
+      "fired": {}
+    },
+    {
+      "dataset": "atk-slowscan-20261208-2",
+      "logins": 14,
+      "benign_logins": 14,
+      "most_sources_failing_on_one_account": 1,
+      "fired": {}
+    },
+    {
+      "dataset": "atk-sqli-20261109-1",
+      "logins": 5820,
+      "benign_logins": 55,
+      "most_sources_failing_on_one_account": 1,
+      "fired": {}
+    },
+    {
+      "dataset": "atk-sqli-20261126-2",
+      "logins": 11305,
+      "benign_logins": 69,
+      "most_sources_failing_on_one_account": 1,
+      "fired": {}
+    },
+    {
+      "dataset": "atk-sqli-20261126-3",
+      "logins": 5696,
+      "benign_logins": 78,
+      "most_sources_failing_on_one_account": 1,
+      "fired": {}
+    },
+    {
+      "dataset": "atk-sqli-20261126-validation",
+      "logins": 5631,
+      "benign_logins": 13,
+      "most_sources_failing_on_one_account": 1,
+      "fired": {}
+    },
+    {
+      "dataset": "atk-sqli-20261206-2",
+      "logins": 67,
+      "benign_logins": 67,
+      "most_sources_failing_on_one_account": 1,
+      "fired": {}
+    },
+    {
+      "dataset": "atk-sqli-20261208-s2-1",
+      "logins": 5633,
+      "benign_logins": 13,
+      "most_sources_failing_on_one_account": 1,
+      "fired": {}
+    },
+    {
+      "dataset": "atk-sqli-20261208-s2-2",
+      "logins": 5276,
+      "benign_logins": 3,
+      "most_sources_failing_on_one_account": 1,
+      "fired": {}
+    },
+    {
+      "dataset": "atk-sqli-20261208-s2-3",
+      "logins": 5618,
+      "benign_logins": 0,
+      "most_sources_failing_on_one_account": 1,
+      "fired": {}
+    },
+    {
+      "dataset": "atk-sshguess-20261126-1",
+      "logins": 21,
+      "benign_logins": 21,
+      "most_sources_failing_on_one_account": 1,
+      "fired": {}
+    },
+    {
+      "dataset": "atk-sshguess-20261206-2",
+      "logins": 11,
+      "benign_logins": 11,
+      "most_sources_failing_on_one_account": 1,
+      "fired": {}
+    },
+    {
+      "dataset": "atk-sshguess-20261207-3",
+      "logins": 1,
+      "benign_logins": 1,
+      "most_sources_failing_on_one_account": 0,
+      "fired": {}
+    },
+    {
+      "dataset": "atk-sshguess-20261208-validation",
+      "logins": 66,
+      "benign_logins": 66,
+      "most_sources_failing_on_one_account": 1,
+      "fired": {}
+    },
+    {
+      "dataset": "demo-bruteforce-login-20261207-2265925",
+      "logins": 98,
+      "benign_logins": 8,
+      "most_sources_failing_on_one_account": 1,
+      "fired": {}
+    },
+    {
+      "dataset": "demo-portscan-20261207-1969330",
+      "logins": 1,
+      "benign_logins": 1,
+      "most_sources_failing_on_one_account": 0,
+      "fired": {}
+    },
+    {
+      "dataset": "demo-sqli-probe-20261207-2135480",
+      "logins": 4,
+      "benign_logins": 4,
+      "most_sources_failing_on_one_account": 0,
+      "fired": {}
+    },
+    {
+      "dataset": "demo-sqli-probe-20261208-29239",
+      "logins": 1,
+      "benign_logins": 1,
+      "most_sources_failing_on_one_account": 0,
+      "fired": {}
+    },
+    {
+      "dataset": "demo-sqli-probe-20261214-224565",
+      "logins": 5,
+      "benign_logins": 5,
+      "most_sources_failing_on_one_account": 0,
+      "fired": {}
+    },
+    {
+      "dataset": "demo-sqli-probe-20261214-229157",
+      "logins": 0,
+      "benign_logins": 0,
+      "most_sources_failing_on_one_account": 0,
+      "fired": {}
+    },
+    {
+      "dataset": "demo-sqli-probe-20261214-233421",
+      "logins": 0,
+      "benign_logins": 0,
+      "most_sources_failing_on_one_account": 0,
+      "fired": {}
+    },
+    {
+      "dataset": "demo-sqli-probe-20261214-236237",
+      "logins": 15,
+      "benign_logins": 15,
+      "most_sources_failing_on_one_account": 1,
+      "fired": {}
+    },
+    {
+      "dataset": "demo-test",
+      "logins": 1518,
+      "benign_logins": 255,
+      "most_sources_failing_on_one_account": 2,
+      "fired": {}
+    },
+    {
+      "dataset": "demo-train",
+      "logins": 559,
+      "benign_logins": 559,
+      "most_sources_failing_on_one_account": 1,
+      "fired": {}
+    },
+    {
+      "dataset": "demo-val",
+      "logins": 1499,
+      "benign_logins": 294,
+      "most_sources_failing_on_one_account": 3,
+      "fired": {}
+    },
+    {
+      "dataset": "n2-benign-train",
+      "logins": 1769,
+      "benign_logins": 1769,
+      "most_sources_failing_on_one_account": 1,
+      "fired": {}
+    },
+    {
+      "dataset": "n2-benign-val",
+      "logins": 1024,
+      "benign_logins": 1024,
+      "most_sources_failing_on_one_account": 1,
+      "fired": {}
+    },
+    {
+      "dataset": "nv1-train",
+      "logins": 5379,
+      "benign_logins": 5379,
+      "most_sources_failing_on_one_account": 2,
+      "fired": {}
+    },
+    {
+      "dataset": "nv1-val",
+      "logins": 2207,
+      "benign_logins": 2207,
+      "most_sources_failing_on_one_account": 1,
+      "fired": {}
+    },
+    {
+      "dataset": "nv2-test",
+      "logins": 3450,
+      "benign_logins": 3450,
+      "most_sources_failing_on_one_account": 1,
+      "fired": {}
+    },
+    {
+      "dataset": "nv2-test-shift",
+      "logins": 582,
+      "benign_logins": 582,
+      "most_sources_failing_on_one_account": 1,
+      "fired": {}
+    },
+    {
+      "dataset": "nv2-train",
+      "logins": 10297,
+      "benign_logins": 10297,
+      "most_sources_failing_on_one_account": 2,
+      "fired": {}
+    },
+    {
+      "dataset": "nv2-val",
+      "logins": 1217,
+      "benign_logins": 1217,
+      "most_sources_failing_on_one_account": 1,
+      "fired": {}
+    },
+    {
+      "dataset": "p1-shift",
+      "logins": 286,
+      "benign_logins": 286,
+      "most_sources_failing_on_one_account": 1,
+      "fired": {}
+    },
+    {
+      "dataset": "p1-test",
+      "logins": 1040,
+      "benign_logins": 1040,
+      "most_sources_failing_on_one_account": 1,
+      "fired": {}
+    },
+    {
+      "dataset": "p1-train",
+      "logins": 2033,
+      "benign_logins": 2033,
+      "most_sources_failing_on_one_account": 1,
+      "fired": {}
+    },
+    {
+      "dataset": "p1-train-6u",
+      "logins": 1073,
+      "benign_logins": 1073,
+      "most_sources_failing_on_one_account": 1,
+      "fired": {}
+    },
+    {
+      "dataset": "p1-val",
+      "logins": 654,
+      "benign_logins": 654,
+      "most_sources_failing_on_one_account": 1,
+      "fired": {}
+    },
+    {
+      "dataset": "p6-final",
+      "logins": 1863,
+      "benign_logins": 1863,
+      "most_sources_failing_on_one_account": 1,
+      "fired": {}
+    },
+    {
+      "dataset": "p6-final-shift",
+      "logins": 407,
+      "benign_logins": 407,
+      "most_sources_failing_on_one_account": 1,
+      "fired": {}
+    },
+    {
+      "dataset": "p6-final-v1",
+      "logins": 148,
+      "benign_logins": 148,
+      "most_sources_failing_on_one_account": 1,
+      "fired": {}
+    },
+    {
+      "dataset": "p6-sel",
+      "logins": 3111,
+      "benign_logins": 3111,
+      "most_sources_failing_on_one_account": 1,
+      "fired": {}
+    },
+    {
+      "dataset": "p6-sel-shift",
+      "logins": 443,
+      "benign_logins": 443,
+      "most_sources_failing_on_one_account": 1,
+      "fired": {}
+    },
+    {
+      "dataset": "p6-train",
+      "logins": 9380,
+      "benign_logins": 9380,
+      "most_sources_failing_on_one_account": 2,
+      "fired": {}
+    },
+    {
+      "dataset": "p6-val",
+      "logins": 3645,
+      "benign_logins": 3645,
+      "most_sources_failing_on_one_account": 1,
+      "fired": {}
+    },
+    {
+      "dataset": "p7-sel",
+      "logins": 1329,
+      "benign_logins": 1329,
+      "most_sources_failing_on_one_account": 1,
+      "fired": {}
+    },
+    {
+      "dataset": "p7-sel-shift",
+      "logins": 422,
+      "benign_logins": 422,
+      "most_sources_failing_on_one_account": 1,
+      "fired": {}
+    },
+    {
+      "dataset": "p7-train",
+      "logins": 7761,
+      "benign_logins": 7761,
+      "most_sources_failing_on_one_account": 2,
+      "fired": {}
+    },
+    {
+      "dataset": "p7-val",
+      "logins": 2944,
+      "benign_logins": 2944,
+      "most_sources_failing_on_one_account": 1,
+      "fired": {}
+    },
+    {
+      "dataset": "real-benign-train",
+      "logins": 167,
+      "benign_logins": 167,
+      "most_sources_failing_on_one_account": 1,
+      "fired": {}
+    },
+    {
+      "dataset": "real-benign-train2",
+      "logins": 298,
+      "benign_logins": 298,
+      "most_sources_failing_on_one_account": 1,
+      "fired": {}
+    },
+    {
+      "dataset": "real-benign-val",
+      "logins": 135,
+      "benign_logins": 135,
+      "most_sources_failing_on_one_account": 1,
+      "fired": {}
+    },
+    {
+      "dataset": "real-drift-hold-20261027",
+      "logins": 266,
+      "benign_logins": 266,
+      "most_sources_failing_on_one_account": 1,
+      "fired": {}
+    },
+    {
+      "dataset": "real-drift-learn-20261027",
+      "logins": 428,
+      "benign_logins": 428,
+      "most_sources_failing_on_one_account": 1,
+      "fired": {}
+    }
+  ]
+}

@@ -1,0 +1,158 @@
+[
+  {
+    "scenario": "web-distributed-guessing",
+    "run_id": "run-60d8d278cf73",
+    "end_state": "done",
+    "attack_sources": {
+      "10.77.10.212": {
+        "peak_score": 48.0,
+        "evidence": [
+          "distributed_guessing",
+          "robust_stats_anomaly"
+        ],
+        "proposed": [
+          "login_control"
+        ],
+        "applied": [
+          [
+            "login_control",
+            "2026-12-31T17:34:44.717303+00:00"
+          ]
+        ],
+        "requests": 4,
+        "seconds_to_first_restriction": 12.4
+      },
+      "10.77.10.211": {
+        "peak_score": 48.0,
+        "evidence": [
+          "distributed_guessing",
+          "robust_stats_anomaly"
+        ],
+        "proposed": [
+          "login_control"
+        ],
+        "applied": [
+          [
+            "login_control",
+            "2026-12-31T17:34:43.835783+00:00"
+          ]
+        ],
+        "requests": 4,
+        "seconds_to_first_restriction": 12.0
+      },
+      "10.77.10.208": {
+        "peak_score": 48.0,
+        "evidence": [
+          "distributed_guessing",
+          "robust_stats_anomaly"
+        ],
+        "proposed": [
+          "login_control"
+        ],
+        "applied": [
+          [
+            "login_control",
+            "2026-12-31T17:34:48.489544+00:00"
+          ]
+        ],
+        "requests": 4,
+        "seconds_to_first_restriction": 18.2
+      },
+      "10.77.10.209": {
+        "peak_score": 48.0,
+        "evidence": [
+          "distributed_guessing",
+          "robust_stats_anomaly"
+        ],
+        "proposed": [
+          "login_control"
+        ],
+        "applied": [
+          [
+            "login_control",
+            "2026-12-31T17:34:47.756769+00:00"
+          ]
+        ],
+        "requests": 4,
+        "seconds_to_first_restriction": 16.9
+      },
+      "10.77.10.215": {
+        "peak_score": 48.0,
+        "evidence": [
+          "distributed_guessing",
+          "robust_stats_anomaly"
+        ],
+        "proposed": [
+          "login_control"
+        ],
+        "applied": [
+          [
+            "login_control",
+            "2026-12-31T17:34:47.017194+00:00"
+          ]
+        ],
+        "requests": 4,
+        "seconds_to_first_restriction": 13.2
+      },
+      "10.77.10.214": {
+        "peak_score": 48.0,
+        "evidence": [
+          "distributed_guessing",
+          "robust_stats_anomaly"
+        ],
+        "proposed": [
+          "login_control"
+        ],
+        "applied": [
+          [
+            "login_control",
+            "2026-12-31T17:34:46.282331+00:00"
+          ]
+        ],
+        "requests": 4,
+        "seconds_to_first_restriction": 13.0
+      },
+      "10.77.10.210": {
+        "peak_score": 48.0,
+        "evidence": [
+          "distributed_guessing",
+          "robust_stats_anomaly"
+        ],
+        "proposed": [
+          "login_control"
+        ],
+        "applied": [
+          [
+            "login_control",
+            "2026-12-31T17:34:45.471663+00:00"
+          ]
+        ],
+        "requests": 4,
+        "seconds_to_first_restriction": 14.1
+      },
+      "10.77.10.213": {
+        "peak_score": 48.0,
+        "evidence": [
+          "distributed_guessing",
+          "robust_stats_anomaly"
+        ],
+        "proposed": [
+          "login_control"
+        ],
+        "applied": [
+          [
+            "login_control",
+            "2026-12-31T17:34:49.241325+00:00"
+          ]
+        ],
+        "requests": 4,
+        "seconds_to_first_restriction": 16.4
+      }
+    },
+    "contained": "8 of 8",
+    "legitimate_sources_restricted": [],
+    "user_logins_during_attack": {
+      "200": 9
+    }
+  }
+]
