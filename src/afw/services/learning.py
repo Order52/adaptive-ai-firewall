@@ -30,7 +30,7 @@ from afw.persistence.repositories import (
     SqlProfileRepository,
 )
 from afw.ports.repositories import AuditLog
-from afw.profiling.builder import _endpoint_stats, build_profile
+from afw.profiling.builder import _endpoint_stats, build_profile, learnable_windows
 
 DEFAULT_KINDS = (
     DetectorKind.ROBUST_STATS,
@@ -214,13 +214,14 @@ class LearningService:
         val_obs = [o for o in clean if o.observed_at >= cut + gap]
 
         catalog = self._catalog_from(app_id, train_obs, min_sources=3)
+        train_vectors = self.windows(train_obs, catalog)
         now = self.clock()
         profile = build_profile(
             app_id=app_id,
             version=self.profiles.next_version(app_id),
             parent_version=trusted.version,
             window=self.cfg.window,
-            vectors=self.windows(train_obs, catalog),
+            vectors=train_vectors,
             observations=train_obs,
             dataset_ids=(f"live:{since.isoformat()}..{until.isoformat()}",),
             created_at=now,
@@ -228,14 +229,14 @@ class LearningService:
             min_windows=100,
         )
         new_catalog = self.catalog(app_id, profile)
-        val_benign = self.windows(val_obs, new_catalog)
+        val_benign = learnable_windows(self.windows(val_obs, new_catalog))
         attack_val: list[FeatureVector] = []
         if attack_validation_ids:
             _, attack_val = self._labeled(attack_validation_ids, new_catalog)
         records = train_and_register(
             profile=profile,
             data=TrainingData(
-                train_benign=self.windows(train_obs, catalog),
+                train_benign=learnable_windows(train_vectors),
                 val_benign=val_benign,
                 val_attack=attack_val,
                 train_dataset_ids=profile.provenance.dataset_ids,

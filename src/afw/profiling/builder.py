@@ -39,6 +39,9 @@ class InsufficientData(ValueError):
 ExclusionRule = Callable[[FeatureVector], str | None]
 
 
+MAX_SOURCE_SHARE = 0.35
+
+
 def default_exclusion(fv: FeatureVector) -> str | None:
     if fv.evidence.get("waf_hit_requests", 0) > 0:
         return "waf_evidence"
@@ -77,6 +80,16 @@ def cap_source_share(
             kept.extend(items)
     kept.sort(key=lambda v: v.window_end)
     return kept, dropped
+
+
+def learnable_windows(
+    vectors: Sequence[FeatureVector], max_share: float = MAX_SOURCE_SHARE
+) -> list[FeatureVector]:
+    """The windows ``build_profile`` keeps: no attack evidence, no source above ``max_share``.
+
+    Models must be fitted and calibrated on these too. Trained on the raw windows, one busy
+    source could dominate them while the profile's own share still looked healthy."""
+    return cap_source_share([v for v in vectors if default_exclusion(v) is None], max_share)[0]
 
 
 def _feature_stats(values: np.ndarray) -> FeatureStats:
@@ -134,7 +147,7 @@ def build_profile(
     dataset_ids: Sequence[str],
     created_at: datetime,
     exclusion: ExclusionRule = default_exclusion,
-    max_source_share: float = 0.35,
+    max_source_share: float = MAX_SOURCE_SHARE,
     min_sources: int = 3,
     min_windows: int = 200,
     min_endpoint_sources: int = 2,
