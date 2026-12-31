@@ -159,6 +159,8 @@ audit = Table(
     Column("action", String(64), nullable=False),
     Column("subject", String(64), nullable=False),
     Column("detail", Text, nullable=False),
+    # hash chain (migration 0005, ADR-053); NULL only on rows older than the chain
+    Column("hash", String(64), nullable=True),
 )
 
 experiment_results = Table(

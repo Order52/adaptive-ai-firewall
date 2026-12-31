@@ -2,9 +2,10 @@
 
 from __future__ import annotations
 
+import hashlib
 import json
 import re
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from datetime import UTC, datetime
 from ipaddress import IPv4Address
 from typing import Any, TypeVar
@@ -652,18 +653,65 @@ class SqlSettingsRepository(_Repo):
         self.put("mode", mode.value)
 
 
+def _audit_hash(prev: str, row_id: int, values: Mapping[str, Any]) -> str:
+    body = [prev, row_id, values["at"].isoformat()]
+    body += [values[k] for k in ("actor", "action", "subject", "detail")]
+    return hashlib.sha256(json.dumps(body).encode()).hexdigest()
+
+
 class SqlAuditLog(_Repo):
+    """Append-only log in which every row commits to the previous one (ADR-053).
+
+    ``verify`` finds an edited, inserted, reordered or removed row. It cannot see the newest rows
+    being cut off, or a full rewrite by someone who can write the database; for those, compare
+    ``head`` with a copy kept elsewhere (the encrypted backups contain one).
+    """
+
     def record(self, actor: str, action: str, subject: str, detail: dict[str, object]) -> None:
+        values = {
+            "at": utc_naive(utcnow()),
+            "actor": actor[:64],
+            "action": action[:64],
+            "subject": subject[:64],
+            "detail": json.dumps(detail, default=str),
+        }
         with self.engine.begin() as c:
+            # Insert first: that takes SQLite's write lock, so no other writer can append between
+            # reading the previous hash and storing this one.
+            res = c.execute(insert(t.audit).values(**values))
+            row_id = int(res.inserted_primary_key[0])  # type: ignore[index]
+            prev = c.execute(
+                select(t.audit.c.hash)
+                .where(t.audit.c.id < row_id)
+                .order_by(desc(t.audit.c.id))
+                .limit(1)
+            ).scalar()
             c.execute(
-                insert(t.audit).values(
-                    at=utc_naive(utcnow()),
-                    actor=actor[:64],
-                    action=action[:64],
-                    subject=subject[:64],
-                    detail=json.dumps(detail, default=str),
-                )
+                update(t.audit)
+                .where(t.audit.c.id == row_id)
+                .values(hash=_audit_hash(prev or "", row_id, values))
             )
+
+    def verify(self) -> dict[str, object]:
+        """Recompute the chain. ``broken_at`` is the id of the first row that does not fit."""
+        head, chained, unchained = "", 0, 0
+        broken_at: int | None = None
+        with self.engine.connect() as c:
+            for r in c.execute(select(t.audit).order_by(t.audit.c.id)):
+                if r.hash is None and not chained:
+                    unchained += 1  # written before the chain existed
+                    continue
+                if r.hash != _audit_hash(head, r.id, r._asdict()):
+                    broken_at = r.id
+                    break
+                head, chained = r.hash, chained + 1
+        return {
+            "ok": broken_at is None,
+            "chained": chained,
+            "unchained": unchained,
+            "broken_at": broken_at,
+            "head": head,
+        }
 
     def recent(self, limit: int = 100) -> list[dict[str, object]]:
         q = select(t.audit).order_by(desc(t.audit.c.id)).limit(limit)
