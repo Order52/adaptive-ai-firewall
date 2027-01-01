@@ -1,5 +1,5 @@
-"""F4 (docs/engineering/FAILURE_TESTS.md): one address runs the same dashboard attack three times in
-auto mode. What happens to it while its longer block waits for a person?
+"""F4 (docs/engineering/FAILURE_TESTS.md): one address repeats the same dashboard attack in auto mode
+until its longer block waits for a person, at most ten times. What happens to it meanwhile?
 
 Uses the dashboard's own attack; only its choice of a fresh address is overridden. Restores monitor
 mode, the address counter, and ends what is left.
@@ -23,10 +23,12 @@ from verify_requirements import client, get, policies, post  # isort: skip
 
 NEXT = Path.home() / ".config/afw/demo/next_atk"
 INTERIM = "interim_until_approved"
+MAX_ATTACKS = 10
 
 
-def blocked(c: Any) -> set[str]:
-    return {ip for b in get(c, "/api/health")["backends"] for ip in b.get("blocked_sources") or []}
+def restricted(c: Any) -> set[str]:
+    kinds = ("blocked_sources", "rate_limited", "login_controls")
+    return {ip for b in get(c, "/api/health")["backends"] for k in kinds for ip in b.get(k) or []}
 
 
 def brief(p: dict[str, Any]) -> dict[str, Any]:
@@ -60,18 +62,15 @@ def main(out: Path, octet: int, scenario: str) -> int:
     with client() as c:
         post(c, "/api/mode", {"mode": "auto"})
         try:
-            for _ in range(3):
+            for _ in range(MAX_ATTACKS):
                 NEXT.write_text(f"{octet}\n")
                 r = measure(c, scenario)
                 runs.append({k: r[k] for k in ("contained", "legitimate_sources_restricted")})
                 runs[-1]["decisions"] = [brief(p) for p in mine(c)]
                 out.write_text(json.dumps({"source": ip, "runs": runs}, indent=2) + "\n")
-                while any(
-                    ip in (b.get("blocked_sources") or [])
-                    for b in get(c, "/api/health")["backends"]
-                ):
-                    if len(runs) == 3:
-                        break
+                if any(d["waited_for_approval"] for d in runs[-1]["decisions"]):
+                    break
+                while ip in restricted(c):  # so that every attack meets an open door
                     time.sleep(5)
         finally:
             post(c, "/api/mode", {"mode": "monitor"})

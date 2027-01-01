@@ -24,3 +24,8 @@ unchanged; the controller was ready after 6 s and put the limit back.
 **F4, run 1: not a test of F4.** The XSS attack earned a 120 s rate limit, never a block, so no longer block could wait for anyone
 (the second attack fell inside the first limit, the third was limited again). Of the dashboard's attacks only the port scan earned
 an automatic block in earlier runs. Run 2 therefore uses it; the criterion is unchanged (written before run 2).
+
+**F4, run 2: again not a test of F4.** Three port scans earned a 120 s rate limit and then a first 120 s block; the second fell
+inside the limit. Only the third block has to wait for approval (120, 240, 480 s), so "three times" in the table was my mistake.
+Run 3 repeats the attack until that happens, at most ten times, and waits for each restriction to end first. What has to hold
+then is unchanged. (A first start of run 3 with the old script was stopped after seconds and left no result.)
