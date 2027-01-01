@@ -68,6 +68,10 @@ block waited for a person and a 300 s block was in force in the same second. No 
 - F8: 59 old lines instead of about 130,000, nothing dropped, healthy after 11 s. Two of ten requests got error 502 while APP01
   restarted.
 
+**F9, run 1: failed** (`outage-run1.json`). All 3,000 requests were lost. WAF01 had moved the waiting lines to files, but after the
+power cut all seven files were empty: Linux had not written them yet. The reading position had been saved, so nothing was sent
+again. The sensors now force these files to disk; this costs time only while lines are waiting.
+
 ## A power cut nobody planned (2027-01-01, 06:36 and 06:38)
 
 Ubuntu's automatic update on the lab host replaced libc and other libraries. `needrestart` then restarted every service that used

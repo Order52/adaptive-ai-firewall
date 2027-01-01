@@ -9,8 +9,8 @@ ruleset(name="afw_fwd") {
   # ADR-038): CTRL01 acknowledges each line once queued; unacknowledged lines are
   # resent after a reconnect, so a dead session loses nothing.
   # Disk-assisted queue: buffered lines survive a sender restart. From 500 waiting lines on they go
-  # to disk, so a power cut during an outage of CTRL01 loses at most about that many, and what the
-  # system had not yet written to disk.
+  # to disk, so a power cut during an outage of CTRL01 loses at most about that many.
+  # syncQueueFiles: without it the files were still empty after a power cut 45 s later (F9, run 1).
   action(type="omrelp" target="{{ ctrl_ip }}" port="{{ telemetry_relp_port }}"
          tls="on" tls.authMode="name" tls.permittedPeer=["ctrl01.lab.afw"]
          tls.caCert="/etc/afw/telemetry/ca.pem" tls.myCert="/etc/afw/telemetry/client.pem"
@@ -18,6 +18,6 @@ ruleset(name="afw_fwd") {
          template="RSYSLOG_TraditionalForwardFormat"
          queue.type="LinkedList" queue.size="20000" queue.filename="afw_waf_fwd"
          queue.saveOnShutdown="on" queue.checkpointInterval="100"
-         queue.highWatermark="500" queue.lowWatermark="100" queue.maxDiskSpace="100m"
+         queue.highWatermark="500" queue.lowWatermark="100" queue.syncQueueFiles="on" queue.maxDiskSpace="100m"
          action.resumeRetryCount="-1" action.resumeInterval="10")
 }
