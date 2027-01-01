@@ -1,6 +1,6 @@
-"""F7 and F8, which replace F5 and F6 (docs/engineering/FAILURE_TESTS.md): what happens when
+"""F7 and F10 (F7 and F8 replaced F5 and F6, F10 replaced F8; docs/engineering/FAILURE_TESTS.md): what happens when
 APP01 sends its log again?
-F7 makes it repeat the whole day's log; F8 cuts its power (reset without writing anything to disk).
+F7 makes it repeat the whole day's log; F10 cuts its power (reset without writing anything to disk).
 USR01 makes ordinary requests meanwhile. No attack is involved.
 
 usage: uv run python scripts/award/failure_replay.py OUT.json [URL]
@@ -111,20 +111,20 @@ def main(out: Path, url: str) -> int:
             and f7["recorded"] == sent
         )
         print(json.dumps(f7))
-        f8 = run(c, url, POWER_CUT, 180, 10)
-        ch = f8["change"]
-        f8["pass"] = bool(
-            f8["app01_restarted"]
-            and f8["recorded"] == f8["ordinary_requests"]["sent"]
-            and ch["late:app"] <= 200
+        f10 = run(c, url, POWER_CUT, 180, 10)
+        ch = f10["change"]
+        f10["pass"] = bool(
+            f10["app01_restarted"]
+            and f10["recorded"] == f10["ordinary_requests"]["sent"]
+            and ch["late:app"] <= 60_000
             and ch["join_overflow"] == ch["queue_drop"] == 0
-            and not [s for s in f8["degraded_seconds"] if s > 150]
+            and not [s for s in f10["degraded_seconds"] if s > 30]
         )
-    result = {"F7_log_repeated": f7, "F8_power_cut": f8}
+    result = {"F7_log_repeated": f7, "F10_power_cut": f10}
     out.parent.mkdir(parents=True, exist_ok=True)
     out.write_text(json.dumps(result, indent=2) + "\n")
     print(json.dumps(result, indent=2))
-    return 0 if f7["pass"] and f8["pass"] else 1
+    return 0 if f7["pass"] and f10["pass"] else 1
 
 
 if __name__ == "__main__":

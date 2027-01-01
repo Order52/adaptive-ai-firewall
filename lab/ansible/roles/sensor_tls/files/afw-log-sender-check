@@ -21,7 +21,7 @@ from pathlib import Path
 
 SPOOL = Path("/var/spool/rsyslog")
 LOGS = Path("/var/log/afw")
-RESEND = 2_000_000  # about 7,000 requests; more would keep the controller catching up for long
+RESEND = 10_000_000  # about 37,000 requests, sent in about 5 s
 
 
 def say(text: str) -> None:

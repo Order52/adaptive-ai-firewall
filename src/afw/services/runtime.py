@@ -73,7 +73,7 @@ NET_PENDING_MAX = 50_000  # network events buffered between ticks (~1 s of a bus
 CLOCK_STEP = timedelta(seconds=2)
 LATE_AFTER = timedelta(seconds=60)  # older web records come from a replay or a backlog
 CATCHING_UP_S = 10.0  # a sensor that sent an old record this recently is still behind
-REFILL_S = 0.06  # the receiver tries a full queue again every 50 ms
+REFILL_S = 0.25  # a sender that had to wait needs 0.1 to 0.2 s before its next lines arrive
 DRAIN_S = 0.8  # longest time one round spends on waiting lines before it assesses
 MAX_SIGHTINGS = 200
 SIGHTING_GAP = timedelta(minutes=5)  # quiet for longer: a new sighting
@@ -153,6 +153,8 @@ class Controller:
         self.lines: queue.Queue[Line] | None = None
         self._behind_at: float | None = None
         self._stop = threading.Event()
+        self._next_round = threading.Event()  # set: more lines are waiting, do not pause
+        self._backlog = False
         self._threads: list[threading.Thread] = []
         self.policies.on_enforced = self._on_enforced
         self.last_tick: datetime | None = None
@@ -682,7 +684,7 @@ class Controller:
         self.lines = lines
         if lines is not None:  # a live receiver: mTLS sensors must heartbeat
             self._started_at = time.monotonic()
-        self._spawn("processor", self._process_loop, 1.0)
+        self._spawn("processor", self._process_loop, 1.0, self._next_round)
         self.policies.background = True
         self._spawn("reconciler", self.policies.reconcile, 5.0, self.policies.wake)
         self._spawn("drift", self.check_drift, 30.0)
@@ -711,20 +713,23 @@ class Controller:
         self._threads.append(th)
 
     def _process_loop(self) -> None:
-        """Take the waiting lines, then assess. While a backlog comes in, wait for the receiver to
-        refill the queue, so that a round takes many queues and not just one."""
+        """Take the waiting lines, then assess. While a backlog comes in, wait for the sender, which
+        sends in bursts, and start the next round at once instead of after the usual pause."""
         if self.lines is not None:
             until = time.monotonic() + DRAIN_S
-            taken, backlog = 0, max(1, self.cfg.telemetry.queue_size // 2)
+            taken, many = 0, max(1, self.cfg.telemetry.queue_size // 2)
             while (left := until - time.monotonic()) > 0:
-                wait = min(left, REFILL_S) if taken >= backlog else 0.0
+                wait = min(left, REFILL_S) if self._backlog or taken >= many else 0.0
                 try:
                     sender, line, role = self.lines.get(block=wait > 0, timeout=wait or None)
                 except queue.Empty:
                     break
                 taken += 1
                 self.ingest_line(sender, line, role)
+            self._backlog = taken >= many
         self.tick()
+        if self._backlog:
+            self._next_round.set()
 
     def _retention(self) -> None:
         now = self.clock()
@@ -737,6 +742,7 @@ class Controller:
 
     def stop(self) -> None:
         self._stop.set()
+        self._next_round.set()
         self.policies.wake.set()
         if self.shadow is not None:
             self.shadow.stop()

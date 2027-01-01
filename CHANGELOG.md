@@ -34,6 +34,9 @@ versioning: [SemVer](https://semver.org/). Detailed milestone history is in
   offender is blocked while its longer block waits for approval, and attacker 11 in a minute as soon as the minute is over.
   Slow devices no longer hold up detection. Proposals refused at the active limit no longer pile up. A login control that was
   only proposed no longer counts as an earlier offence.
+- **Log lines lost in a power cut.** If WAF01 or APP01 lost power while CTRL01 was down, up to all waiting requests were lost (F9).
+  After a stop that was not clean, they now send the last 10 MB of each web log again, set a damaged queue aside and write files to
+  disk within about 5 s. The controller stores a repeated request once and no longer drops an old one whose other half is missing.
 - **Lab start-up.** VMs boot in about 6 s instead of over 2 minutes. Automatic updates of the host no longer restart GNS3 (run
   `sudo bash lab/host/automation/install.sh` once). An open browser no longer delays stopping the controller by 30 s.
 - **CodeQL findings.** Every TLS connection states TLS 1.2 as its minimum, and the demo command is built from the configured scenario

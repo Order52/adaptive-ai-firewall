@@ -15,6 +15,7 @@ is gone? F1 to F3 use a person's own block and rate limit on an address nobody u
 | F7 | As F5 | Nothing is dropped and all requests are recorded; the controller says its evidence is incomplete while APP01 is behind, and is healthy again within 120 s |
 | F8 | As F6 | At most 200 old application records arrive, nothing is dropped, and evidence is healthy after 150 s |
 | F9 | CTRL01 is down during 3,000 ordinary requests, and then WAF01 loses power | At most 700 requests are never recorded (500 lines waiting in memory, two intervals of 100), and evidence is healthy at the end |
+| F10 | As F8 | APP01 repeats at most the last 10 MB of its log (60,000 records), every request the user made is recorded once, nothing is dropped, and evidence is healthy again within 30 s |
 
 F9 (`scripts/award/failure_outage.py`) was written after the review below and before its first run.
 
@@ -70,7 +71,41 @@ block waited for a person and a 300 s block was in force in the same second. No 
 
 **F9, run 1: failed** (`outage-run1.json`). All 3,000 requests were lost. WAF01 had moved the waiting lines to files, but after the
 power cut all seven files were empty: Linux had not written them yet. The reading position had been saved, so nothing was sent
-again. The sensors now force these files to disk; this costs time only while lines are waiting.
+again. rsyslog then also refused to use the damaged queue, at every later start. Since then the sensors force these files to disk,
+and a check before rsyslog starts sets a damaged queue aside (`lab/ansible/roles/sensor_tls/files/afw-log-sender-check`).
+
+**F9, run 2: failed** (`outage-run2.json`). 2,988 of 3,000 lost; this time no waiting files were left at all. The web log itself had
+every line. Two repeats by hand, which are not runs of F9, lost 16 of 1,000 and 1,008 of 3,000,
+each time the first requests of the outage. Why rsyslog had not saved those is not explained. Since its queue cannot be relied on,
+the log became the source: after a stop that was not clean, the last 2 MB of each web log
+(about 7,000 requests) are sent again, and the controller stores each request id once. The sensors also write changed files to
+disk within about 5 s; the system image waited up to a minute.
+
+**F9, run 3: passes, 2 lost** (`outage-run3.json`), before the log was sent again. After runs 1 and 2 this was luck, not proof.
+
+**F9, run 4: passes, 5 lost** (`outage-run4.json`), **but the new part did not work**: the rsyslog service may not change the mode of a
+file it has given away. Found in the journal, not by the criterion. It was then tested alone, with the waiting files moved away on
+both sensors: 1,000 of 1,000 requests came back, each stored once. From this run on the script waits 20 s instead of 45 s
+before the cut, which is the harder case.
+
+**F9, run 5: failed** (`outage-run5.json`). Nothing was lost, but evidence was degraded at the end. Only WAF01 had restarted, so the
+repeated lines waited for APP01's half, which never came, and 5,487 were dropped from the full table. An old request is now passed
+on without its other half instead of dropped: if it is stored already its id shows that, if not it is stored as unverified, which
+cannot lead to a block.
+
+**F9, run 6: passes** (`outage-run6.json`). 3,000 of 3,000 requests recorded, evidence healthy. The criterion never changed.
+
+**F7 and F8, run 2: both failed** (`replay-run3.json`), with the version that passed F9.
+
+- F7: nothing lost, but 135.5 s for 236,012 old lines against a limit of 120 s. That is the speed of run 1 with a longer log, so the
+  faster loop from the review had changed nothing on the lab. Two causes, both measured. The real sender pauses 0.1 to 0.2 s after
+  it had to wait, and each such gap ended in the processor's pause of one second; its test had used a sender without gaps. And
+  forcing the waiting lines to disk (added after run 1 of F9) kept APP01's disk 96 % busy: about 1,000 lines a second, against 9,600
+  without it. The next round now starts at once during a backlog, and the forced writes are gone again: the repeated log
+  protects the lines now. Because repeating is cheap, it covers 10 MB (about 37,000 requests) instead of 2 MB.
+- F8: 9,665 old lines against a limit of 200, healthy after 18 s. F8 assumed that a sensor never repeats its log; since F9 it
+  does so on purpose. F8 therefore stays failed, and F10 replaces it. F10 was written after this result and before its own
+  first run.
 
 ## A power cut nobody planned (2027-01-01, 06:36 and 06:38)
 

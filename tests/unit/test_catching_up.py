@@ -115,12 +115,15 @@ def test_requests_leave_the_joining_table_in_time_order(ctl):
 
 
 def test_a_backlog_is_taken_much_faster_than_one_queue_per_second(ctl):
-    """The receiver refills a full queue every 50 ms; the processor must keep up with it."""
-    size, rounds = ctl.cfg.telemetry.queue_size, 10
+    """Measured on the lab: a sensor that repeats its log sends in bursts, with gaps of 0.1 to 0.2 s
+    after it had to wait. Those gaps must not end in the processor's pause of a second."""
+    size, rounds = ctl.cfg.telemetry.queue_size, 8
     ctl.lines = queue.Queue(maxsize=size)
 
-    def receiver() -> None:
+    def sensor() -> None:
         for i in range(size * rounds):
+            if i % 1000 == 0:
+                time.sleep(0.15)
             while True:
                 try:
                     ctl.lines.put_nowait((APP, old(app_line(rid=f"{i:032x}")), "app"))
@@ -128,13 +131,28 @@ def test_a_backlog_is_taken_much_faster_than_one_queue_per_second(ctl):
                 except queue.Full:
                     time.sleep(0.05)
 
-    sender = threading.Thread(target=receiver, daemon=True)
     began = time.monotonic()
-    sender.start()
-    while counts(ctl).get("late:app", 0) < size * rounds:
-        ctl._process_loop()
-        assert time.monotonic() - began < rounds * 0.8, "no faster than one queue per second"
-        time.sleep(1.0)  # as the processor thread does between rounds
+    threading.Thread(target=sensor, daemon=True).start()
+    ctl._spawn("processor", ctl._process_loop, 1.0, ctl._next_round)
+    try:
+        while counts(ctl).get("late:app", 0) < size * rounds:
+            assert time.monotonic() - began < rounds * 0.7, "no faster than one queue per second"
+            time.sleep(0.02)
+        assert ctl.last_tick_mono is not None  # and it still assessed in between
+    finally:
+        ctl._stop.set()
+        ctl._next_round.set()
+
+
+def test_the_processor_pauses_again_when_the_backlog_is_gone(ctl):
+    ctl.lines = queue.Queue()
+    for i in range(ctl.cfg.telemetry.queue_size):
+        ctl.lines.put((APP, old(app_line(rid=f"{i:032x}")), "app"))
+    ctl._process_loop()
+    assert ctl._next_round.is_set()
+    ctl._next_round.clear()  # as the processor thread does
+    ctl._process_loop()
+    assert not ctl._next_round.is_set()
 
 
 def test_a_round_ends_even_if_lines_never_stop(ctl, monkeypatch):
