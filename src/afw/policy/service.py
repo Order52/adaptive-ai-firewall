@@ -79,6 +79,11 @@ def idempotency_key(intent: PolicyIntent) -> str:
     )[:32]
 
 
+def _what(intent: PolicyIntent) -> tuple[str, PolicyKind, str]:
+    """What a refusal is about: this kind of restriction on this target of this application."""
+    return intent.app_id, intent.kind, intent.target.model_dump_json()
+
+
 class PolicyError(ValueError):
     pass
 
@@ -129,8 +134,9 @@ class PolicyService:
         self._deadline: dict[str, float] = {}  # monotonic end of each timed policy
         self._probed: dict[str, float] = {}  # when each policy's traffic was last probed
         self._probe_s = 0.0  # spent on probes in this cycle
-        self._service_ok: bool | None = None  # this cycle's answer, asked once
-        self._service_asked = False
+        self._service_silent = False  # the control probe did not answer in this cycle
+        # When a person last refused this restriction (monotonic); None: they asked for it since.
+        self._refused: dict[tuple[str, PolicyKind, str], float | None] = {}
         self.bookkeeping_error: str | None = None
         self.last_cycle: float | None = None  # monotonic time of the last finished cycle
         self._attempts: dict[str, int] = {}
@@ -243,6 +249,7 @@ class PolicyService:
     def submit(self, intent: PolicyIntent, degraded: bool = False) -> Policy:
         if intent.origin in (PolicyOrigin.OPERATOR, PolicyOrigin.MCP):
             self._settle()
+            self._refused[_what(intent)] = None  # wanting it now overrides an earlier refusal
         policy = self._submit(intent, degraded)
         if policy.state is S.PENDING_APPROVAL:
             interim = self._interim(intent, degraded)
@@ -275,10 +282,13 @@ class PolicyService:
         same kind of restriction on this target. Until that wears off the AI can only propose it."""
         if not verdict.auto_eligible:
             return False
+        key = _what(intent)
+        if key in self._refused:  # a change of the clock does not matter here
+            at = self._refused[key]
+            return at is None or time.monotonic() - at >= REFUSAL_HOLDS.total_seconds()
         now = self.clock()
-        return not any(
-            p.kind is intent.kind
-            and p.intent.target == intent.target
+        return not any(  # from before a restart
+            _what(p.intent) == key
             and any(
                 h.to_state in (S.REJECTED, S.ROLLBACK_PENDING)
                 and h.actor != "validator"
@@ -437,6 +447,7 @@ class PolicyService:
             p = p.model_copy(update={"approved_by": actor})
             p = self._start_apply(p, actor, now, "approved")
             self._save(p, "approved")
+            self._refused[_what(p.intent)] = None
         self.reconcile()
         return self._get(policy_id)
 
@@ -446,18 +457,19 @@ class PolicyService:
             p = self._get(policy_id)
             p = p.with_state(S.REJECTED, actor, self.clock(), reason)
             self._save(p, "rejected by operator")
+            self._refused[_what(p.intent)] = time.monotonic()
         self._end_bridge(p, actor)
         return p
 
     def _end_bridge(self, p: Policy, actor: str) -> None:
-        """End the temporary block that stood in for a proposal. The refusal is already stored, so
-        no new one can appear; one that is just being applied is ended after that."""
+        """End the temporary block if ``p`` was a block of the same source. The refusal is already
+        stored, so no new one can appear; one that is just being applied is ended after that."""
         for _ in range(4):
             with self._lock:
                 bridges = [
                     q
                     for q in self.repo.in_states(OWNING_STATES | {S.FAILED})
-                    if q.intent.target == p.intent.target and INTERIM in q.intent.reason_codes
+                    if _what(q.intent) == _what(p.intent) and INTERIM in q.intent.reason_codes
                 ]
                 for q in bridges:
                     if q.state is not S.APPLYING:
@@ -473,15 +485,13 @@ class PolicyService:
             p = self._get(policy_id)
             now = self.clock()
             if p.state in (S.VALIDATED, S.PENDING_APPROVAL):
-                p = p.with_state(
-                    S.EXPIRED if p.state is S.VALIDATED else S.REJECTED, actor, now, reason
-                )
+                p = p.with_state(S.REJECTED, actor, now, reason)
                 self._save(p, "withdrawn")
             else:
                 p = p.with_state(S.ROLLBACK_PENDING, actor, now, reason)
                 self._save(p, "rollback requested")
-        if p.kind is PolicyKind.SOURCE_BLOCK:
-            self._end_bridge(p, actor)
+            self._refused[_what(p.intent)] = time.monotonic()
+        self._end_bridge(p, actor)
         if p.state is S.ROLLBACK_PENDING:
             self.reconcile()
         return self._get(policy_id)
@@ -581,7 +591,7 @@ class PolicyService:
                         report.heartbeat = True
                     except Exception as exc:
                         log.warning("heartbeat_failed", backend=b.name, error=str(exc))
-            self._probe_s, self._service_asked = 0.0, False
+            self._probe_s, self._service_silent = 0.0, False
             late = self._guarded(
                 "advance",
                 lambda: self._advance(now, desired, applied, observed, report, before, geo_error),
@@ -853,9 +863,13 @@ class PolicyService:
             self._probe_s += time.monotonic() - began
 
     def _legitimate_ok(self) -> bool | None:
-        if not self._service_asked and self.probe is not None:
-            self._service_ok, self._service_asked = self.probe.legitimate_ok(), True
-        return self._service_ok
+        """Asked after every source, since the service may go down meanwhile; but a silent agent is
+        asked only once per cycle."""
+        if self.probe is None or self._service_silent:
+            return None
+        ok = self.probe.legitimate_ok()
+        self._service_silent = ok is None
+        return ok
 
     def _prove(self, p: Policy, now: datetime, report: ReconcileReport) -> None:
         t = p.intent.target

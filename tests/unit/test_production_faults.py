@@ -382,8 +382,10 @@ def test_a_block_a_person_ended_is_only_proposed_again(two, clock):
     assert svc.approve(waiting.policy_id, "person").state is S.ENFORCED
 
 
-def test_a_refusal_holds_for_shorter_blocks_and_then_wears_off(two, clock):
+def test_a_refusal_holds_for_shorter_blocks_and_then_wears_off(two, clock, monkeypatch):
     svc, fw, _ = two
+    mono = [1000.0]
+    monkeypatch.setattr("afw.policy.service.time.monotonic", lambda: mono[0])
     p = svc.submit(long())
     svc.reject(p.policy_id, "person", "no")
     decide(svc, clock, long())
@@ -392,6 +394,7 @@ def test_a_refusal_holds_for_shorter_blocks_and_then_wears_off(two, clock):
     assert not fw.state.blocked_sources
     svc.submit(intent("10.77.10.50"))  # another source is another matter
     assert fw.state.blocked_sources == {IPv4Address("10.77.10.50")}
+    mono[0] += 15 * 60
     decide(svc, clock, intent(), after=15 * 60)
     assert IP in fw.state.blocked_sources
 
@@ -433,7 +436,72 @@ def test_a_cycle_does_not_overwrite_what_a_person_did_meanwhile(two):
     assert svc.repo.get(p.policy_id).state is S.ROLLBACK_PENDING
 
 
+def test_refusing_a_rate_limit_leaves_the_block_alone(two, clock):
+    svc, fw, _ = two
+    svc.submit(long())
+    limit = {"kind": K.RATE_LIMIT, "rate_profile": RateProfile.STRICT}
+    p = svc.submit(intent(**limit), degraded=True)
+    assert svc.reject(p.policy_id, "person", "no").state is S.REJECTED
+    assert IP in fw.state.blocked_sources
+    decide(svc, clock, long(), after=301)
+    svc.reconcile()
+    decide(svc, clock, long())
+    assert IP in fw.state.blocked_sources
+
+
+@pytest.mark.parametrize("step", [-3600, 3600])
+def test_a_clock_step_does_not_cancel_a_refusal(two, clock, step):
+    svc, fw, _ = two
+    svc.reject(svc.submit(long()).policy_id, "person", "no")
+    decide(svc, clock, intent(), after=step)
+    assert not fw.state.blocked_sources
+
+
+def test_a_refusal_survives_a_restart(two, clock):
+    old, fw, waf = two
+    old.revoke(old.submit(intent()).policy_id, "person")
+    svc = PolicyService(
+        old.repo, old.validator, [fw, waf], old.settings, old.audit, old.probe, old.clock
+    )
+    svc.reconcile()
+    decide(svc, clock, intent())
+    assert not fw.state.blocked_sources
+
+
+def test_asking_for_a_block_ends_an_earlier_refusal(two, clock):
+    svc, fw, _ = two
+    svc.revoke(svc.submit(intent()).policy_id, "person")
+    svc.submit(intent(duration=60, origin=PolicyOrigin.OPERATOR))
+    clock.advance(61)
+    svc.reconcile()
+    svc.reconcile()
+    assert not fw.state.blocked_sources
+    decide(svc, clock, intent())
+    assert IP in fw.state.blocked_sources
+
+
+def test_withdrawing_a_monitor_record_is_a_refusal_too(two, clock):
+    svc, fw, _ = two
+    svc.settings.set_mode(OperatingMode.MONITOR, "test")
+    svc.revoke(svc.submit(intent()).policy_id, "person")
+    svc.settings.set_mode(OperatingMode.AUTO, "test")
+    decide(svc, clock, intent())
+    assert not fw.state.blocked_sources
+
+
 # ------------------------------------------------------------------ probes
+def test_an_outage_during_the_probes_is_not_taken_for_a_block(two):
+    svc, _, _ = two
+    svc.background = True
+    first, second = svc.submit(intent()), svc.submit(intent("10.77.10.50"))
+    up = iter([True, False])
+    svc.probe.source_blocked = lambda source: True
+    svc.probe.legitimate_ok = lambda: next(up)
+    svc.reconcile()
+    states = {svc.repo.get(p.policy_id).state for p in (first, second)}
+    assert states == {S.ENFORCED, S.APPLIED_UNVERIFIED}
+
+
 @pytest.mark.parametrize("blocks", [5, 20])
 def test_silent_probe_agents_do_not_stop_the_heartbeat(two, clock, monkeypatch, blocks):
     svc, fw, _ = two
@@ -686,6 +754,7 @@ def test_readiness_does_not_count_rounds_that_failed(settings):
     c.controller.windows.emit = lambda now: (_ for _ in ()).throw(OSError("disk full"))
     with pytest.raises(OSError):
         c.controller.tick(T0)
+    c.controller.tick(T0 + timedelta(seconds=1))  # between two rounds: nothing is analysed
     assert not readiness(c)["checks"]["traffic_analysis_running"]["ok"]
 
 

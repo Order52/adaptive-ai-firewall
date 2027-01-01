@@ -446,8 +446,8 @@ class Controller:
             self.auth.prune(now)
             if self.lifecycle is not None and self.lifecycle.check(self.app_id, now):
                 self.reload()  # probation breached: the parent champion is active again
+            self.last_tick_mono = time.monotonic()  # only here: a round that failed does not count
         self.tick_ms.append((time.perf_counter() - t0) * 1000)
-        self.last_tick_mono = time.monotonic()  # a round that failed does not count
         return out
 
     def _clock_set_back(self, before: datetime, now: datetime) -> None:
