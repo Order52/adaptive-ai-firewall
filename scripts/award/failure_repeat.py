@@ -1,5 +1,5 @@
-"""F4 (docs/engineering/FAILURE_TESTS.md): one address repeats the same dashboard attack in auto mode
-until its longer block waits for a person, at most ten times. What happens to it meanwhile?
+"""F4 (docs/engineering/FAILURE_TESTS.md): one address repeats the same dashboard attack in auto
+mode until its longer block waits for a person, at most ten times. What happens to it meanwhile?
 
 Uses the dashboard's own attack; only its choice of a fresh address is overridden. Restores monitor
 mode, the address counter, and ends what is left.

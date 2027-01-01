@@ -1,0 +1,47 @@
+{
+  "source": "10.77.10.193",
+  "runs": [
+    {
+      "contained": "1 of 1",
+      "legitimate_sources_restricted": [],
+      "decisions": [
+        {
+          "policy_id": "pol-c0baca2a957c",
+          "kind": "source_block",
+          "duration_s": 120,
+          "stands_in": false,
+          "state": "enforced",
+          "waited_for_approval": false,
+          "created": "2027-01-01T06:30:29.986994Z",
+          "applied": "2027-01-01T06:30:29.994616Z"
+        }
+      ]
+    },
+    {
+      "contained": "1 of 1",
+      "legitimate_sources_restricted": [],
+      "decisions": [
+        {
+          "policy_id": "pol-7368cedf969f",
+          "kind": "source_block",
+          "duration_s": 240,
+          "stands_in": false,
+          "state": "enforced",
+          "waited_for_approval": false,
+          "created": "2027-01-01T06:32:58.525887Z",
+          "applied": "2027-01-01T06:32:58.531747Z"
+        },
+        {
+          "policy_id": "pol-c0baca2a957c",
+          "kind": "source_block",
+          "duration_s": 120,
+          "stands_in": false,
+          "state": "expired",
+          "waited_for_approval": false,
+          "created": "2027-01-01T06:30:29.986994Z",
+          "applied": "2027-01-01T06:30:29.994616Z"
+        }
+      ]
+    }
+  ]
+}

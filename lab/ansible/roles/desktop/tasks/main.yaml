@@ -1,3 +1,5 @@
+- name: Boot without waiting for a card that does not exist
+  ansible.builtin.import_tasks: ../../common/tasks/network_online.yaml
 # Operator desktop (DESK01, MGMT): trust the lab CA so the dashboard and the MCP
 # client reach the controller API over verified HTTPS (ADR-023).
 - name: Lab CA in the system trust store

@@ -72,6 +72,10 @@ elif ! systemctl is-enabled -q afw-lab.service 2>/dev/null; then
   echo "  warn  auto-start and timers not installed (sudo bash lab/host/automation/install.sh)"
 else ok "auto-start and scheduled jobs healthy"; fi
 
+if [[ -d /etc/needrestart/conf.d && ! -e /etc/needrestart/conf.d/50-afw-lab.conf ]]; then
+  echo "  warn  an automatic update can restart GNS3 and cut the power to every VM (sudo bash lab/host/automation/install.sh)"
+fi
+
 verify="$(timeout 240 uv run afw lab verify 2>&1 | grep 'checks passed' | tail -1)"
 if [[ "$verify" =~ ^([0-9]+)/([0-9]+)\ checks\ passed && "${BASH_REMATCH[1]}" == "${BASH_REMATCH[2]}" ]]; then
   ok "isolation and reachability: $verify"

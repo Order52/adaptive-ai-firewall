@@ -1,0 +1,20 @@
+# netplan matches the card by driver and writes its boot-time name (eth0) into the "network is up"
+# check. The card is renamed to ens3 a moment later, so every boot waited two minutes for nothing.
+- name: Drop-in folder for the network wait
+  ansible.builtin.file:
+    path: /etc/systemd/system/systemd-networkd-wait-online.service.d
+    state: directory
+    mode: "0755"
+- name: Any card with an address means the network is up
+  ansible.builtin.copy:
+    dest: /etc/systemd/system/systemd-networkd-wait-online.service.d/20-afw.conf
+    mode: "0644"
+    content: |
+      # Managed by Ansible (AFW). Overrides 10-netplan.conf, which waits for a card named eth0.
+      [Service]
+      ExecStart=
+      ExecStart=/usr/lib/systemd/systemd-networkd-wait-online --any -o routable --timeout=60
+  register: afw_network_wait
+- name: Load it
+  ansible.builtin.systemd_service: {daemon_reload: true}
+  when: afw_network_wait.changed

@@ -29,3 +29,18 @@ an automatic block in earlier runs. Run 2 therefore uses it; the criterion is un
 inside the limit. Only the third block has to wait for approval (120, 240, 480 s), so "three times" in the table was my mistake.
 Run 3 repeats the attack until that happens, at most ten times, and waits for each restriction to end first. What has to hold
 then is unchanged. (A first start of run 3 with the old script was stopped after seconds and left no result.)
+
+**F4, run 3: cut off by a real failure.** The address had earned a 120 s and a 240 s block when the whole lab lost power (below).
+Run 4 repeats it from a new address, otherwise unchanged.
+
+## A power cut nobody planned (2027-01-01, 06:36 and 06:38)
+
+Ubuntu's automatic update on the lab host replaced libc and other libraries. `needrestart` then restarted every service that used
+them, GNS3 included, which cut the power to all VMs, twice within three minutes.
+
+- **Recovery.** The lab started itself, the database and the audit chain were intact, and no block outlived its time.
+- **Cause removed in the repository, to be installed on the host:** `lab/host/automation/install.sh` now tells `needrestart` to leave
+  GNS3 and the lab services alone; `scripts/preflight.sh` warns while that is missing.
+- **Found on the way:** every VM waited two minutes at every boot for a network card that does not exist (netplan writes the card's
+  boot-time name `eth0`; it is called `ens3` a moment later). Fixed in the `common` role. All seven VMs rebooted together: booted in
+  4 to 6 s each, the controller ready after 12 s, everything reachable after 15 s.
