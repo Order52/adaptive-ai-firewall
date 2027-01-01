@@ -1,2 +1,6 @@
 - name: restart probe
   ansible.builtin.systemd: {name: afw-probe, state: restarted, daemon_reload: true}
+
+- name: apply probe sysctl
+  ansible.builtin.command: sysctl -p /etc/sysctl.d/60-afw-probe-ping.conf
+  changed_when: true

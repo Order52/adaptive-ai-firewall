@@ -1,0 +1,27 @@
+{
+  "source": "10.77.10.194",
+  "runs": [
+    {
+      "contained": "0 of 0",
+      "legitimate_sources_restricted": [],
+      "decisions": []
+    },
+    {
+      "contained": "0 of 1",
+      "legitimate_sources_restricted": [],
+      "decisions": [
+        {
+          "policy_id": "pol-b3da8b2e4003",
+          "kind": "rate_limit",
+          "duration_s": 120,
+          "stands_in": false,
+          "state": "pending_approval",
+          "waited_for_approval": true,
+          "created": "2027-01-01T06:44:08.154879Z",
+          "applied": null
+        }
+      ]
+    }
+  ],
+  "pass": false
+}

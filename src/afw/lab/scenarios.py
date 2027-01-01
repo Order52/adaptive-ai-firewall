@@ -187,7 +187,10 @@ class RunJournal:
     ) -> RunRecord:
         """Kill switch: stop the attack host first, then record why."""
         r = self.get(run_id)
-        result = kill()
+        try:
+            result = kill()
+        except Exception as exc:  # record the abort even when the stop could not be confirmed
+            result = [f"KILL FAILED, attack host may still be running: {exc}"]
         if r.status is RunStatus.RUNNING:
             r.status, r.ended_at = RunStatus.ABORTED, now
         r.abort_reason, r.kill_result = reason, result

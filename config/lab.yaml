@@ -31,6 +31,12 @@ applications:
       - {route: /reviews, methods: [POST], content_types: [application/json], max_body_bytes: 2048}
 
 safety:
+  # ADR-047 (owner-approved 2026-12-07): behaviour alone is observe-only; two detectors reading the
+  # same features are not independent corroboration. Offline: 0 of 14 legit sources restricted, 7 of 7 attackers contained.
+  behavior_only_rate_limit: false
+  # ADR-056: let a session unlike any user's be slowed down on its own (never blocked). Passed its tests
+  # 2027-01-01; true relaxes ADR-047, so the owner decides. Put monitoring scripts under `protected` first.
+  session_rate_limit: false
   protected:
     - {network: 10.77.50.0/24, reason: management network and recovery path}
     - {network: 10.77.30.0/24, reason: WAF/DMZ infrastructure}
@@ -140,3 +146,24 @@ geo_enforcement:
   egress_targets:
     cloudflare-dns: {address: 1.1.1.1, port: 443}
     google-dns: {address: 8.8.8.8, port: 443}
+    alidns-cn: {address: 223.5.5.5, port: 443}   # a real CN address (DB-IP: CN) so a CN block is provable
+
+# Allow-listed read-only diagnostics from the device panel (admin-only; targets are NAMES).
+# The probe agents on USR01/ATK01 hold their own copy of this list (AFW_PROBE_DIAG, rendered by
+# the probe role from here), so a leaked controller token still cannot name a new target.
+diag:
+  enabled: true
+  targets:
+    waf01-https: {address: 10.77.30.10, port: 443}
+    app01-direct: {address: 10.77.40.10, port: 8000}   # clients must NOT reach this: isolation check
+    db01-postgres: {address: 10.77.60.10, port: 5432}  # clients must NOT reach this: isolation check
+    ctrl01-ssh: {address: 10.77.50.10, port: 22}       # clients must NOT reach this: isolation check
+    cloudflare-dns: {address: 1.1.1.1, port: 443}
+    alidns-cn: {address: 223.5.5.5, port: 443}
+
+# Live demo-attack trigger from the dashboard (ADR-046). Admin-only, disabled by
+# default elsewhere; enabled here because this lab's own forced-command SSH key
+# (scripts/demo_control.sh) is installed. All other fields use their documented
+# defaults (host/user/key/known_hosts paths, the fixed scenario allow-list).
+demo:
+  enabled: true

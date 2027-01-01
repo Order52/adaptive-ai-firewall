@@ -1,0 +1,64 @@
+{
+  "source": "10.77.10.191",
+  "runs": [
+    {
+      "contained": "1 of 1",
+      "legitimate_sources_restricted": [],
+      "decisions": [
+        {
+          "policy_id": "pol-31294f941522",
+          "kind": "rate_limit",
+          "duration_s": 120,
+          "stands_in": false,
+          "state": "enforced",
+          "waited_for_approval": false,
+          "created": "2027-01-01T06:26:35.118091Z",
+          "applied": "2027-01-01T06:26:35.124617Z"
+        }
+      ]
+    },
+    {
+      "contained": "0 of 1",
+      "legitimate_sources_restricted": [],
+      "decisions": [
+        {
+          "policy_id": "pol-31294f941522",
+          "kind": "rate_limit",
+          "duration_s": 120,
+          "stands_in": false,
+          "state": "enforced",
+          "waited_for_approval": false,
+          "created": "2027-01-01T06:26:35.118091Z",
+          "applied": "2027-01-01T06:26:35.124617Z"
+        }
+      ]
+    },
+    {
+      "contained": "1 of 1",
+      "legitimate_sources_restricted": [],
+      "decisions": [
+        {
+          "policy_id": "pol-31294f941522",
+          "kind": "rate_limit",
+          "duration_s": 120,
+          "stands_in": false,
+          "state": "expired",
+          "waited_for_approval": false,
+          "created": "2027-01-01T06:26:35.118091Z",
+          "applied": "2027-01-01T06:26:35.124617Z"
+        },
+        {
+          "policy_id": "pol-1fd7e9e19aba",
+          "kind": "source_block",
+          "duration_s": 120,
+          "stands_in": false,
+          "state": "enforced",
+          "waited_for_approval": false,
+          "created": "2027-01-01T06:28:27.159681Z",
+          "applied": "2027-01-01T06:28:27.164883Z"
+        }
+      ]
+    }
+  ],
+  "pass": false
+}

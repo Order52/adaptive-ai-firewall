@@ -1,0 +1,4 @@
+scripted        flagged 0/40  highest 0 
+back_to_list    flagged 40/40  highest 6.25 (('surprise', 4.3423548802918575),)
+refilter_list   flagged 40/40  highest 11.26 (('surprise', 9.399567845351829), ('repetition', 3.2743988684582743))
+only_cars       flagged 40/40  highest 4.03 (('repetition', 3.2743988684582743),)

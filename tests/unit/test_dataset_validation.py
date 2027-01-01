@@ -76,6 +76,11 @@ def test_clean_attack_run_passes():
     assert all(x.level is Level.PASS for x in f), [x for x in f if x.level is not Level.PASS]
 
 
+def test_demo_run_correctly_labelled_purpose_demo_passes():
+    f = validate(manifest(purpose=Purpose.DEMO, generator="demo-trigger"), OBS, [], ZONE)
+    assert levels(f)["not_demo_evidence"] is Level.PASS
+
+
 @pytest.mark.parametrize(
     ("change", "obs", "check"),
     [
@@ -85,6 +90,7 @@ def test_clean_attack_run_passes():
         ({}, [*OBS[:3], o(3, IPv4Address("10.77.20.99"))], "observations_labelled"),
         ({"purpose": Purpose.TRAIN}, OBS, "attack_purpose"),
         ({"generator": "synthetic fixture"}, OBS, "not_synthetic"),
+        ({"generator": "demo-trigger"}, OBS, "not_demo_evidence"),
         (
             {"sources": (SourceLabel(ip=ATK, role=Role.ATTACK),)},
             [*OBS[:2], o(2), o(3)],

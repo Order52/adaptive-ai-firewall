@@ -1,0 +1,1572 @@
+{
+  "label": "lab runs",
+  "synthetic_datasets": [],
+  "demo_datasets": [],
+  "n_attack_runs": 3,
+  "runs": [
+    "atk-lowslow-20261208-1",
+    "atk-lowslow-20261208-2",
+    "atk-lowslow-20261208-3"
+  ],
+  "scenarios": [
+    "low-and-slow-bruteforce: credential_bruteforce_slow"
+  ],
+  "ci_note": "95 % bootstrap over runs; omitted below 3 runs",
+  "arms": {
+    "M0": {
+      "recall": {
+        "mean": 0.0,
+        "ci95_over_runs": [
+          0.0,
+          0.0
+        ],
+        "n_runs": 3
+      },
+      "fpr": {
+        "mean": 0.0,
+        "ci95_over_runs": [
+          0.0,
+          0.0
+        ],
+        "n_runs": 3
+      },
+      "containment": {
+        "mean": 0.0,
+        "ci95_over_runs": [
+          0.0,
+          0.0
+        ],
+        "n_runs": 3
+      },
+      "median_detection_latency_s": {
+        "mean": null,
+        "ci95_over_runs": null,
+        "n_runs": 0
+      },
+      "legit_request_success": {
+        "mean": 1.0,
+        "ci95_over_runs": [
+          1.0,
+          1.0
+        ],
+        "n_runs": 3
+      }
+    },
+    "M1": {
+      "recall": {
+        "mean": 1.0,
+        "ci95_over_runs": [
+          1.0,
+          1.0
+        ],
+        "n_runs": 3
+      },
+      "fpr": {
+        "mean": 0.0,
+        "ci95_over_runs": [
+          0.0,
+          0.0
+        ],
+        "n_runs": 3
+      },
+      "containment": {
+        "mean": 1.0,
+        "ci95_over_runs": [
+          1.0,
+          1.0
+        ],
+        "n_runs": 3
+      },
+      "median_detection_latency_s": {
+        "mean": 2.8,
+        "ci95_over_runs": [
+          1.6,
+          5.0
+        ],
+        "n_runs": 3
+      },
+      "legit_request_success": {
+        "mean": 1.0,
+        "ci95_over_runs": [
+          1.0,
+          1.0
+        ],
+        "n_runs": 3
+      }
+    },
+    "M2": {
+      "recall": {
+        "mean": 1.0,
+        "ci95_over_runs": [
+          1.0,
+          1.0
+        ],
+        "n_runs": 3
+      },
+      "fpr": {
+        "mean": 0.0,
+        "ci95_over_runs": [
+          0.0,
+          0.0
+        ],
+        "n_runs": 3
+      },
+      "containment": {
+        "mean": 1.0,
+        "ci95_over_runs": [
+          1.0,
+          1.0
+        ],
+        "n_runs": 3
+      },
+      "median_detection_latency_s": {
+        "mean": 2.8,
+        "ci95_over_runs": [
+          1.6,
+          5.0
+        ],
+        "n_runs": 3
+      },
+      "legit_request_success": {
+        "mean": 1.0,
+        "ci95_over_runs": [
+          1.0,
+          1.0
+        ],
+        "n_runs": 3
+      }
+    },
+    "S-ML": {
+      "recall": {
+        "mean": 1.0,
+        "ci95_over_runs": [
+          1.0,
+          1.0
+        ],
+        "n_runs": 3
+      },
+      "fpr": {
+        "mean": 0.0,
+        "ci95_over_runs": [
+          0.0,
+          0.0
+        ],
+        "n_runs": 3
+      },
+      "containment": {
+        "mean": 1.0,
+        "ci95_over_runs": [
+          1.0,
+          1.0
+        ],
+        "n_runs": 3
+      },
+      "median_detection_latency_s": {
+        "mean": 2.8,
+        "ci95_over_runs": [
+          1.6,
+          5.0
+        ],
+        "n_runs": 3
+      },
+      "legit_request_success": {
+        "mean": 1.0,
+        "ci95_over_runs": [
+          1.0,
+          1.0
+        ],
+        "n_runs": 3
+      }
+    },
+    "HYB": {
+      "recall": {
+        "mean": 1.0,
+        "ci95_over_runs": [
+          1.0,
+          1.0
+        ],
+        "n_runs": 3
+      },
+      "fpr": {
+        "mean": 0.0,
+        "ci95_over_runs": [
+          0.0,
+          0.0
+        ],
+        "n_runs": 3
+      },
+      "containment": {
+        "mean": 1.0,
+        "ci95_over_runs": [
+          1.0,
+          1.0
+        ],
+        "n_runs": 3
+      },
+      "median_detection_latency_s": {
+        "mean": 2.8,
+        "ci95_over_runs": [
+          1.6,
+          5.0
+        ],
+        "n_runs": 3
+      },
+      "legit_request_success": {
+        "mean": 1.0,
+        "ci95_over_runs": [
+          1.0,
+          1.0
+        ],
+        "n_runs": 3
+      }
+    }
+  },
+  "per_run": [
+    {
+      "dataset_id": "atk-lowslow-20261208-1",
+      "scenario": "low-and-slow-bruteforce: credential_bruteforce_slow",
+      "purpose": "holdout",
+      "app_id": "rental",
+      "profile_version": 2,
+      "model_versions": {
+        "robust_stats": "robust_stats-p2-20261017190622",
+        "isolation_forest": "isolation_forest-p2-20261017190622",
+        "half_space_trees": "half_space_trees-p2-20261017190622"
+      },
+      "fp_budget": 0.01,
+      "window_length_s": 30,
+      "window_hop_s": 5,
+      "n_observations": 8546,
+      "duration_s": 901.1,
+      "waf_inline_blocked_requests": 0,
+      "waf_inline_contained_attack_sources": 0,
+      "arms": [
+        {
+          "arm": "M0",
+          "strategy": "static",
+          "n_windows": 317,
+          "n_benign_windows": 137,
+          "n_attack_windows": 180,
+          "n_unlabeled_windows": 0,
+          "tp": 0,
+          "fp": 0,
+          "fn": 180,
+          "tn": 137,
+          "precision": null,
+          "recall": 0.0,
+          "fpr": 0.0,
+          "f1": null,
+          "attack_sources": 1,
+          "attack_sources_contained": 0,
+          "benign_sources": 2,
+          "benign_sources_flagged": 0,
+          "benign_sources_flagged_ips": [],
+          "benign_sources_site_restricted": 0,
+          "benign_sources_site_restricted_ips": [],
+          "benign_requests": 522,
+          "benign_requests_impacted": 0,
+          "legit_request_success": 1.0,
+          "benign_login_requests": 121,
+          "benign_login_refused": 0,
+          "benign_sources_login_controlled": 0,
+          "benign_sources_login_controlled_ips": [],
+          "detection_latency_s": {},
+          "mean_detection_latency_s": null,
+          "median_detection_latency_s": null,
+          "attack_requests_exposed": 8024,
+          "mean_score_latency_us": null,
+          "p95_score_latency_us": null,
+          "learning": {},
+          "decisions": {}
+        },
+        {
+          "arm": "M1",
+          "strategy": "statistical",
+          "n_windows": 317,
+          "n_benign_windows": 137,
+          "n_attack_windows": 180,
+          "n_unlabeled_windows": 0,
+          "tp": 180,
+          "fp": 0,
+          "fn": 0,
+          "tn": 137,
+          "precision": 1.0,
+          "recall": 1.0,
+          "fpr": 0.0,
+          "f1": 1.0,
+          "attack_sources": 1,
+          "attack_sources_contained": 1,
+          "benign_sources": 2,
+          "benign_sources_flagged": 0,
+          "benign_sources_flagged_ips": [],
+          "benign_sources_site_restricted": 0,
+          "benign_sources_site_restricted_ips": [],
+          "benign_requests": 522,
+          "benign_requests_impacted": 0,
+          "legit_request_success": 1.0,
+          "benign_login_requests": 121,
+          "benign_login_refused": 0,
+          "benign_sources_login_controlled": 0,
+          "benign_sources_login_controlled_ips": [],
+          "detection_latency_s": {
+            "10.77.10.10": 5.0
+          },
+          "mean_detection_latency_s": 5.0,
+          "median_detection_latency_s": 5.0,
+          "attack_requests_exposed": 44,
+          "mean_score_latency_us": 107.5,
+          "p95_score_latency_us": 160.1,
+          "learning": {},
+          "decisions": {
+            "watch": 3,
+            "rate_limit": 7,
+            "login_control": 2
+          }
+        },
+        {
+          "arm": "M2",
+          "strategy": "ml",
+          "n_windows": 317,
+          "n_benign_windows": 137,
+          "n_attack_windows": 180,
+          "n_unlabeled_windows": 0,
+          "tp": 180,
+          "fp": 0,
+          "fn": 0,
+          "tn": 137,
+          "precision": 1.0,
+          "recall": 1.0,
+          "fpr": 0.0,
+          "f1": 1.0,
+          "attack_sources": 1,
+          "attack_sources_contained": 1,
+          "benign_sources": 2,
+          "benign_sources_flagged": 0,
+          "benign_sources_flagged_ips": [],
+          "benign_sources_site_restricted": 0,
+          "benign_sources_site_restricted_ips": [],
+          "benign_requests": 522,
+          "benign_requests_impacted": 0,
+          "legit_request_success": 1.0,
+          "benign_login_requests": 121,
+          "benign_login_refused": 0,
+          "benign_sources_login_controlled": 0,
+          "benign_sources_login_controlled_ips": [],
+          "detection_latency_s": {
+            "10.77.10.10": 5.0
+          },
+          "mean_detection_latency_s": 5.0,
+          "median_detection_latency_s": 5.0,
+          "attack_requests_exposed": 44,
+          "mean_score_latency_us": 22068.3,
+          "p95_score_latency_us": 30881.0,
+          "learning": {},
+          "decisions": {
+            "watch": 73,
+            "source_block": 3,
+            "login_control": 2
+          }
+        },
+        {
+          "arm": "S-ML",
+          "strategy": "streaming",
+          "n_windows": 317,
+          "n_benign_windows": 137,
+          "n_attack_windows": 180,
+          "n_unlabeled_windows": 0,
+          "tp": 180,
+          "fp": 0,
+          "fn": 0,
+          "tn": 137,
+          "precision": 1.0,
+          "recall": 1.0,
+          "fpr": 0.0,
+          "f1": 1.0,
+          "attack_sources": 1,
+          "attack_sources_contained": 1,
+          "benign_sources": 2,
+          "benign_sources_flagged": 0,
+          "benign_sources_flagged_ips": [],
+          "benign_sources_site_restricted": 0,
+          "benign_sources_site_restricted_ips": [],
+          "benign_requests": 522,
+          "benign_requests_impacted": 0,
+          "legit_request_success": 1.0,
+          "benign_login_requests": 121,
+          "benign_login_refused": 0,
+          "benign_sources_login_controlled": 0,
+          "benign_sources_login_controlled_ips": [],
+          "detection_latency_s": {
+            "10.77.10.10": 5.0
+          },
+          "mean_detection_latency_s": 5.0,
+          "median_detection_latency_s": 5.0,
+          "attack_requests_exposed": 44,
+          "mean_score_latency_us": 448.8,
+          "p95_score_latency_us": 704.4,
+          "learning": {
+            "warmup_windows": 3718,
+            "learned_in_warmup": 696,
+            "learned_windows": 0,
+            "gate": {
+              "windows": 4035,
+              "quarantined": 1038,
+              "learned": 696,
+              "learned_anomalous_corroborated": 595
+            },
+            "excluded": {
+              "overlap": 2391,
+              "sensitive_range": 404,
+              "tenure": 263,
+              "negative_evidence": 183,
+              "tainted": 19,
+              "late_taint": 1,
+              "source_rate": 24,
+              "champion_anomalous": 47
+            },
+            "threshold": 0.8064672290072192
+          },
+          "decisions": {
+            "watch": 37,
+            "source_block": 3,
+            "login_control": 2
+          }
+        },
+        {
+          "arm": "HYB",
+          "strategy": "hybrid",
+          "n_windows": 317,
+          "n_benign_windows": 137,
+          "n_attack_windows": 180,
+          "n_unlabeled_windows": 0,
+          "tp": 180,
+          "fp": 0,
+          "fn": 0,
+          "tn": 137,
+          "precision": 1.0,
+          "recall": 1.0,
+          "fpr": 0.0,
+          "f1": 1.0,
+          "attack_sources": 1,
+          "attack_sources_contained": 1,
+          "benign_sources": 2,
+          "benign_sources_flagged": 0,
+          "benign_sources_flagged_ips": [],
+          "benign_sources_site_restricted": 0,
+          "benign_sources_site_restricted_ips": [],
+          "benign_requests": 522,
+          "benign_requests_impacted": 0,
+          "legit_request_success": 1.0,
+          "benign_login_requests": 121,
+          "benign_login_refused": 0,
+          "benign_sources_login_controlled": 0,
+          "benign_sources_login_controlled_ips": [],
+          "detection_latency_s": {
+            "10.77.10.10": 5.0
+          },
+          "mean_detection_latency_s": 5.0,
+          "median_detection_latency_s": 5.0,
+          "attack_requests_exposed": 44,
+          "mean_score_latency_us": 21671.9,
+          "p95_score_latency_us": 30156.6,
+          "learning": {
+            "warmup_windows": 3718,
+            "learned_in_warmup": 696,
+            "learned_windows": 0,
+            "gate": {
+              "windows": 4035,
+              "quarantined": 1038,
+              "learned": 696,
+              "learned_anomalous_corroborated": 595
+            },
+            "excluded": {
+              "overlap": 2391,
+              "sensitive_range": 404,
+              "tenure": 263,
+              "negative_evidence": 183,
+              "tainted": 19,
+              "late_taint": 1,
+              "source_rate": 24,
+              "champion_anomalous": 47
+            },
+            "threshold": 0.8064672290072192
+          },
+          "decisions": {
+            "watch": 95,
+            "source_block": 3,
+            "login_control": 2
+          }
+        }
+      ]
+    },
+    {
+      "dataset_id": "atk-lowslow-20261208-2",
+      "scenario": "low-and-slow-bruteforce: credential_bruteforce_slow",
+      "purpose": "holdout",
+      "app_id": "rental",
+      "profile_version": 2,
+      "model_versions": {
+        "robust_stats": "robust_stats-p2-20261017190622",
+        "isolation_forest": "isolation_forest-p2-20261017190622",
+        "half_space_trees": "half_space_trees-p2-20261017190622"
+      },
+      "fp_budget": 0.01,
+      "window_length_s": 30,
+      "window_hop_s": 5,
+      "n_observations": 9294,
+      "duration_s": 906.0,
+      "waf_inline_blocked_requests": 0,
+      "waf_inline_contained_attack_sources": 0,
+      "arms": [
+        {
+          "arm": "M0",
+          "strategy": "static",
+          "n_windows": 355,
+          "n_benign_windows": 174,
+          "n_attack_windows": 181,
+          "n_unlabeled_windows": 0,
+          "tp": 0,
+          "fp": 0,
+          "fn": 181,
+          "tn": 174,
+          "precision": null,
+          "recall": 0.0,
+          "fpr": 0.0,
+          "f1": null,
+          "attack_sources": 1,
+          "attack_sources_contained": 0,
+          "benign_sources": 2,
+          "benign_sources_flagged": 0,
+          "benign_sources_flagged_ips": [],
+          "benign_sources_site_restricted": 0,
+          "benign_sources_site_restricted_ips": [],
+          "benign_requests": 1278,
+          "benign_requests_impacted": 0,
+          "legit_request_success": 1.0,
+          "benign_login_requests": 116,
+          "benign_login_refused": 0,
+          "benign_sources_login_controlled": 0,
+          "benign_sources_login_controlled_ips": [],
+          "detection_latency_s": {},
+          "mean_detection_latency_s": null,
+          "median_detection_latency_s": null,
+          "attack_requests_exposed": 8016,
+          "mean_score_latency_us": null,
+          "p95_score_latency_us": null,
+          "learning": {},
+          "decisions": {}
+        },
+        {
+          "arm": "M1",
+          "strategy": "statistical",
+          "n_windows": 355,
+          "n_benign_windows": 174,
+          "n_attack_windows": 181,
+          "n_unlabeled_windows": 0,
+          "tp": 181,
+          "fp": 0,
+          "fn": 0,
+          "tn": 174,
+          "precision": 1.0,
+          "recall": 1.0,
+          "fpr": 0.0,
+          "f1": 1.0,
+          "attack_sources": 1,
+          "attack_sources_contained": 1,
+          "benign_sources": 2,
+          "benign_sources_flagged": 0,
+          "benign_sources_flagged_ips": [],
+          "benign_sources_site_restricted": 0,
+          "benign_sources_site_restricted_ips": [],
+          "benign_requests": 1278,
+          "benign_requests_impacted": 0,
+          "legit_request_success": 1.0,
+          "benign_login_requests": 116,
+          "benign_login_refused": 0,
+          "benign_sources_login_controlled": 0,
+          "benign_sources_login_controlled_ips": [],
+          "detection_latency_s": {
+            "10.77.10.10": 1.8
+          },
+          "mean_detection_latency_s": 1.8,
+          "median_detection_latency_s": 1.8,
+          "attack_requests_exposed": 16,
+          "mean_score_latency_us": 85.6,
+          "p95_score_latency_us": 121.4,
+          "learning": {},
+          "decisions": {
+            "rate_limit": 7,
+            "login_control": 2
+          }
+        },
+        {
+          "arm": "M2",
+          "strategy": "ml",
+          "n_windows": 355,
+          "n_benign_windows": 174,
+          "n_attack_windows": 181,
+          "n_unlabeled_windows": 0,
+          "tp": 181,
+          "fp": 0,
+          "fn": 0,
+          "tn": 174,
+          "precision": 1.0,
+          "recall": 1.0,
+          "fpr": 0.0,
+          "f1": 1.0,
+          "attack_sources": 1,
+          "attack_sources_contained": 1,
+          "benign_sources": 2,
+          "benign_sources_flagged": 0,
+          "benign_sources_flagged_ips": [],
+          "benign_sources_site_restricted": 0,
+          "benign_sources_site_restricted_ips": [],
+          "benign_requests": 1278,
+          "benign_requests_impacted": 0,
+          "legit_request_success": 1.0,
+          "benign_login_requests": 116,
+          "benign_login_refused": 0,
+          "benign_sources_login_controlled": 0,
+          "benign_sources_login_controlled_ips": [],
+          "detection_latency_s": {
+            "10.77.10.10": 1.8
+          },
+          "mean_detection_latency_s": 1.8,
+          "median_detection_latency_s": 1.8,
+          "attack_requests_exposed": 16,
+          "mean_score_latency_us": 16659.2,
+          "p95_score_latency_us": 28754.6,
+          "learning": {},
+          "decisions": {
+            "watch": 70,
+            "source_block": 3,
+            "login_control": 2
+          }
+        },
+        {
+          "arm": "S-ML",
+          "strategy": "streaming",
+          "n_windows": 355,
+          "n_benign_windows": 174,
+          "n_attack_windows": 181,
+          "n_unlabeled_windows": 0,
+          "tp": 181,
+          "fp": 0,
+          "fn": 0,
+          "tn": 174,
+          "precision": 1.0,
+          "recall": 1.0,
+          "fpr": 0.0,
+          "f1": 1.0,
+          "attack_sources": 1,
+          "attack_sources_contained": 1,
+          "benign_sources": 2,
+          "benign_sources_flagged": 0,
+          "benign_sources_flagged_ips": [],
+          "benign_sources_site_restricted": 0,
+          "benign_sources_site_restricted_ips": [],
+          "benign_requests": 1278,
+          "benign_requests_impacted": 0,
+          "legit_request_success": 1.0,
+          "benign_login_requests": 116,
+          "benign_login_refused": 0,
+          "benign_sources_login_controlled": 0,
+          "benign_sources_login_controlled_ips": [],
+          "detection_latency_s": {
+            "10.77.10.10": 1.8
+          },
+          "mean_detection_latency_s": 1.8,
+          "median_detection_latency_s": 1.8,
+          "attack_requests_exposed": 16,
+          "mean_score_latency_us": 513.5,
+          "p95_score_latency_us": 700.1,
+          "learning": {
+            "warmup_windows": 3718,
+            "learned_in_warmup": 696,
+            "learned_windows": 0,
+            "gate": {
+              "windows": 4073,
+              "quarantined": 1052,
+              "learned": 696,
+              "learned_anomalous_corroborated": 595
+            },
+            "excluded": {
+              "overlap": 2493,
+              "sensitive_range": 325,
+              "tenure": 272,
+              "negative_evidence": 184,
+              "tainted": 19,
+              "late_taint": 1,
+              "source_rate": 24,
+              "champion_anomalous": 47
+            },
+            "threshold": 0.8064672290072192
+          },
+          "decisions": {
+            "source_block": 3,
+            "watch": 101,
+            "login_control": 2
+          }
+        },
+        {
+          "arm": "HYB",
+          "strategy": "hybrid",
+          "n_windows": 355,
+          "n_benign_windows": 174,
+          "n_attack_windows": 181,
+          "n_unlabeled_windows": 0,
+          "tp": 181,
+          "fp": 0,
+          "fn": 0,
+          "tn": 174,
+          "precision": 1.0,
+          "recall": 1.0,
+          "fpr": 0.0,
+          "f1": 1.0,
+          "attack_sources": 1,
+          "attack_sources_contained": 1,
+          "benign_sources": 2,
+          "benign_sources_flagged": 0,
+          "benign_sources_flagged_ips": [],
+          "benign_sources_site_restricted": 0,
+          "benign_sources_site_restricted_ips": [],
+          "benign_requests": 1278,
+          "benign_requests_impacted": 0,
+          "legit_request_success": 1.0,
+          "benign_login_requests": 116,
+          "benign_login_refused": 0,
+          "benign_sources_login_controlled": 0,
+          "benign_sources_login_controlled_ips": [],
+          "detection_latency_s": {
+            "10.77.10.10": 1.8
+          },
+          "mean_detection_latency_s": 1.8,
+          "median_detection_latency_s": 1.8,
+          "attack_requests_exposed": 16,
+          "mean_score_latency_us": 17133.6,
+          "p95_score_latency_us": 29303.7,
+          "learning": {
+            "warmup_windows": 3718,
+            "learned_in_warmup": 696,
+            "learned_windows": 0,
+            "gate": {
+              "windows": 4073,
+              "quarantined": 1052,
+              "learned": 696,
+              "learned_anomalous_corroborated": 595
+            },
+            "excluded": {
+              "overlap": 2493,
+              "sensitive_range": 325,
+              "tenure": 272,
+              "negative_evidence": 184,
+              "tainted": 19,
+              "late_taint": 1,
+              "source_rate": 24,
+              "champion_anomalous": 47
+            },
+            "threshold": 0.8064672290072192
+          },
+          "decisions": {
+            "watch": 139,
+            "source_block": 3,
+            "login_control": 2
+          }
+        }
+      ]
+    },
+    {
+      "dataset_id": "atk-lowslow-20261208-3",
+      "scenario": "low-and-slow-bruteforce: credential_bruteforce_slow",
+      "purpose": "holdout",
+      "app_id": "rental",
+      "profile_version": 2,
+      "model_versions": {
+        "robust_stats": "robust_stats-p2-20261017190622",
+        "isolation_forest": "isolation_forest-p2-20261017190622",
+        "half_space_trees": "half_space_trees-p2-20261017190622"
+      },
+      "fp_budget": 0.01,
+      "window_length_s": 30,
+      "window_hop_s": 5,
+      "n_observations": 8818,
+      "duration_s": 907.0,
+      "waf_inline_blocked_requests": 0,
+      "waf_inline_contained_attack_sources": 0,
+      "arms": [
+        {
+          "arm": "M0",
+          "strategy": "static",
+          "n_windows": 367,
+          "n_benign_windows": 186,
+          "n_attack_windows": 181,
+          "n_unlabeled_windows": 0,
+          "tp": 0,
+          "fp": 0,
+          "fn": 181,
+          "tn": 186,
+          "precision": null,
+          "recall": 0.0,
+          "fpr": 0.0,
+          "f1": null,
+          "attack_sources": 1,
+          "attack_sources_contained": 0,
+          "benign_sources": 2,
+          "benign_sources_flagged": 0,
+          "benign_sources_flagged_ips": [],
+          "benign_sources_site_restricted": 0,
+          "benign_sources_site_restricted_ips": [],
+          "benign_requests": 809,
+          "benign_requests_impacted": 0,
+          "legit_request_success": 1.0,
+          "benign_login_requests": 50,
+          "benign_login_refused": 0,
+          "benign_sources_login_controlled": 0,
+          "benign_sources_login_controlled_ips": [],
+          "detection_latency_s": {},
+          "mean_detection_latency_s": null,
+          "median_detection_latency_s": null,
+          "attack_requests_exposed": 8009,
+          "mean_score_latency_us": null,
+          "p95_score_latency_us": null,
+          "learning": {},
+          "decisions": {}
+        },
+        {
+          "arm": "M1",
+          "strategy": "statistical",
+          "n_windows": 367,
+          "n_benign_windows": 186,
+          "n_attack_windows": 181,
+          "n_unlabeled_windows": 0,
+          "tp": 181,
+          "fp": 0,
+          "fn": 0,
+          "tn": 186,
+          "precision": 1.0,
+          "recall": 1.0,
+          "fpr": 0.0,
+          "f1": 1.0,
+          "attack_sources": 1,
+          "attack_sources_contained": 1,
+          "benign_sources": 2,
+          "benign_sources_flagged": 0,
+          "benign_sources_flagged_ips": [],
+          "benign_sources_site_restricted": 0,
+          "benign_sources_site_restricted_ips": [],
+          "benign_requests": 809,
+          "benign_requests_impacted": 0,
+          "legit_request_success": 1.0,
+          "benign_login_requests": 50,
+          "benign_login_refused": 0,
+          "benign_sources_login_controlled": 0,
+          "benign_sources_login_controlled_ips": [],
+          "detection_latency_s": {
+            "10.77.10.10": 1.6
+          },
+          "mean_detection_latency_s": 1.6,
+          "median_detection_latency_s": 1.6,
+          "attack_requests_exposed": 14,
+          "mean_score_latency_us": 78.0,
+          "p95_score_latency_us": 112.2,
+          "learning": {},
+          "decisions": {
+            "login_control": 3,
+            "rate_limit": 7,
+            "watch": 1
+          }
+        },
+        {
+          "arm": "M2",
+          "strategy": "ml",
+          "n_windows": 367,
+          "n_benign_windows": 186,
+          "n_attack_windows": 181,
+          "n_unlabeled_windows": 0,
+          "tp": 181,
+          "fp": 0,
+          "fn": 0,
+          "tn": 186,
+          "precision": 1.0,
+          "recall": 1.0,
+          "fpr": 0.0,
+          "f1": 1.0,
+          "attack_sources": 1,
+          "attack_sources_contained": 1,
+          "benign_sources": 2,
+          "benign_sources_flagged": 0,
+          "benign_sources_flagged_ips": [],
+          "benign_sources_site_restricted": 0,
+          "benign_sources_site_restricted_ips": [],
+          "benign_requests": 809,
+          "benign_requests_impacted": 0,
+          "legit_request_success": 1.0,
+          "benign_login_requests": 50,
+          "benign_login_refused": 0,
+          "benign_sources_login_controlled": 0,
+          "benign_sources_login_controlled_ips": [],
+          "detection_latency_s": {
+            "10.77.10.10": 1.6
+          },
+          "mean_detection_latency_s": 1.6,
+          "median_detection_latency_s": 1.6,
+          "attack_requests_exposed": 14,
+          "mean_score_latency_us": 16712.7,
+          "p95_score_latency_us": 18705.8,
+          "learning": {},
+          "decisions": {
+            "source_block": 3,
+            "watch": 77,
+            "login_control": 2
+          }
+        },
+        {
+          "arm": "S-ML",
+          "strategy": "streaming",
+          "n_windows": 367,
+          "n_benign_windows": 186,
+          "n_attack_windows": 181,
+          "n_unlabeled_windows": 0,
+          "tp": 181,
+          "fp": 0,
+          "fn": 0,
+          "tn": 186,
+          "precision": 1.0,
+          "recall": 1.0,
+          "fpr": 0.0,
+          "f1": 1.0,
+          "attack_sources": 1,
+          "attack_sources_contained": 1,
+          "benign_sources": 2,
+          "benign_sources_flagged": 0,
+          "benign_sources_flagged_ips": [],
+          "benign_sources_site_restricted": 0,
+          "benign_sources_site_restricted_ips": [],
+          "benign_requests": 809,
+          "benign_requests_impacted": 0,
+          "legit_request_success": 1.0,
+          "benign_login_requests": 50,
+          "benign_login_refused": 0,
+          "benign_sources_login_controlled": 0,
+          "benign_sources_login_controlled_ips": [],
+          "detection_latency_s": {
+            "10.77.10.10": 1.6
+          },
+          "mean_detection_latency_s": 1.6,
+          "median_detection_latency_s": 1.6,
+          "attack_requests_exposed": 14,
+          "mean_score_latency_us": 332.3,
+          "p95_score_latency_us": 526.9,
+          "learning": {
+            "warmup_windows": 3718,
+            "learned_in_warmup": 696,
+            "learned_windows": 0,
+            "gate": {
+              "windows": 4085,
+              "quarantined": 1047,
+              "learned": 696,
+              "learned_anomalous_corroborated": 595
+            },
+            "excluded": {
+              "overlap": 2511,
+              "sensitive_range": 324,
+              "tenure": 268,
+              "negative_evidence": 184,
+              "tainted": 19,
+              "late_taint": 1,
+              "source_rate": 24,
+              "champion_anomalous": 47
+            },
+            "threshold": 0.8064672290072192
+          },
+          "decisions": {
+            "source_block": 3,
+            "login_control": 2,
+            "watch": 1
+          }
+        },
+        {
+          "arm": "HYB",
+          "strategy": "hybrid",
+          "n_windows": 367,
+          "n_benign_windows": 186,
+          "n_attack_windows": 181,
+          "n_unlabeled_windows": 0,
+          "tp": 181,
+          "fp": 0,
+          "fn": 0,
+          "tn": 186,
+          "precision": 1.0,
+          "recall": 1.0,
+          "fpr": 0.0,
+          "f1": 1.0,
+          "attack_sources": 1,
+          "attack_sources_contained": 1,
+          "benign_sources": 2,
+          "benign_sources_flagged": 0,
+          "benign_sources_flagged_ips": [],
+          "benign_sources_site_restricted": 0,
+          "benign_sources_site_restricted_ips": [],
+          "benign_requests": 809,
+          "benign_requests_impacted": 0,
+          "legit_request_success": 1.0,
+          "benign_login_requests": 50,
+          "benign_login_refused": 0,
+          "benign_sources_login_controlled": 0,
+          "benign_sources_login_controlled_ips": [],
+          "detection_latency_s": {
+            "10.77.10.10": 1.6
+          },
+          "mean_detection_latency_s": 1.6,
+          "median_detection_latency_s": 1.6,
+          "attack_requests_exposed": 14,
+          "mean_score_latency_us": 16977.8,
+          "p95_score_latency_us": 18839.0,
+          "learning": {
+            "warmup_windows": 3718,
+            "learned_in_warmup": 696,
+            "learned_windows": 0,
+            "gate": {
+              "windows": 4085,
+              "quarantined": 1047,
+              "learned": 696,
+              "learned_anomalous_corroborated": 595
+            },
+            "excluded": {
+              "overlap": 2511,
+              "sensitive_range": 324,
+              "tenure": 268,
+              "negative_evidence": 184,
+              "tainted": 19,
+              "late_taint": 1,
+              "source_rate": 24,
+              "champion_anomalous": 47
+            },
+            "threshold": 0.8064672290072192
+          },
+          "decisions": {
+            "source_block": 3,
+            "watch": 84,
+            "login_control": 2
+          }
+        }
+      ]
+    },
+    {
+      "dataset_id": "atk-slowscan-20261208-1",
+      "scenario": "net-slow-scan: port_scan_slow",
+      "purpose": "holdout",
+      "app_id": "rental",
+      "profile_version": 2,
+      "model_versions": {
+        "robust_stats": "robust_stats-p2-20261017190622",
+        "isolation_forest": "isolation_forest-p2-20261017190622",
+        "half_space_trees": "half_space_trees-p2-20261017190622"
+      },
+      "fp_budget": 0.01,
+      "window_length_s": 30,
+      "window_hop_s": 5,
+      "n_observations": 62,
+      "duration_s": 83.5,
+      "waf_inline_blocked_requests": 0,
+      "waf_inline_contained_attack_sources": 0,
+      "arms": [
+        {
+          "arm": "M0",
+          "strategy": "static",
+          "n_windows": 17,
+          "n_benign_windows": 17,
+          "n_attack_windows": 0,
+          "n_unlabeled_windows": 0,
+          "tp": 0,
+          "fp": 0,
+          "fn": 0,
+          "tn": 17,
+          "precision": null,
+          "recall": null,
+          "fpr": 0.0,
+          "f1": null,
+          "attack_sources": 0,
+          "attack_sources_contained": 0,
+          "benign_sources": 2,
+          "benign_sources_flagged": 0,
+          "benign_sources_flagged_ips": [],
+          "benign_sources_site_restricted": 0,
+          "benign_sources_site_restricted_ips": [],
+          "benign_requests": 62,
+          "benign_requests_impacted": 0,
+          "legit_request_success": 1.0,
+          "benign_login_requests": 7,
+          "benign_login_refused": 0,
+          "benign_sources_login_controlled": 0,
+          "benign_sources_login_controlled_ips": [],
+          "detection_latency_s": {},
+          "mean_detection_latency_s": null,
+          "median_detection_latency_s": null,
+          "attack_requests_exposed": 0,
+          "mean_score_latency_us": null,
+          "p95_score_latency_us": null,
+          "learning": {},
+          "decisions": {}
+        },
+        {
+          "arm": "M1",
+          "strategy": "statistical",
+          "n_windows": 17,
+          "n_benign_windows": 17,
+          "n_attack_windows": 0,
+          "n_unlabeled_windows": 0,
+          "tp": 0,
+          "fp": 0,
+          "fn": 0,
+          "tn": 17,
+          "precision": null,
+          "recall": null,
+          "fpr": 0.0,
+          "f1": null,
+          "attack_sources": 0,
+          "attack_sources_contained": 0,
+          "benign_sources": 2,
+          "benign_sources_flagged": 0,
+          "benign_sources_flagged_ips": [],
+          "benign_sources_site_restricted": 0,
+          "benign_sources_site_restricted_ips": [],
+          "benign_requests": 62,
+          "benign_requests_impacted": 0,
+          "legit_request_success": 1.0,
+          "benign_login_requests": 7,
+          "benign_login_refused": 0,
+          "benign_sources_login_controlled": 0,
+          "benign_sources_login_controlled_ips": [],
+          "detection_latency_s": {},
+          "mean_detection_latency_s": null,
+          "median_detection_latency_s": null,
+          "attack_requests_exposed": 0,
+          "mean_score_latency_us": 52.3,
+          "p95_score_latency_us": 105.9,
+          "learning": {},
+          "decisions": {}
+        },
+        {
+          "arm": "M2",
+          "strategy": "ml",
+          "n_windows": 17,
+          "n_benign_windows": 17,
+          "n_attack_windows": 0,
+          "n_unlabeled_windows": 0,
+          "tp": 0,
+          "fp": 0,
+          "fn": 0,
+          "tn": 17,
+          "precision": null,
+          "recall": null,
+          "fpr": 0.0,
+          "f1": null,
+          "attack_sources": 0,
+          "attack_sources_contained": 0,
+          "benign_sources": 2,
+          "benign_sources_flagged": 0,
+          "benign_sources_flagged_ips": [],
+          "benign_sources_site_restricted": 0,
+          "benign_sources_site_restricted_ips": [],
+          "benign_requests": 62,
+          "benign_requests_impacted": 0,
+          "legit_request_success": 1.0,
+          "benign_login_requests": 7,
+          "benign_login_refused": 0,
+          "benign_sources_login_controlled": 0,
+          "benign_sources_login_controlled_ips": [],
+          "detection_latency_s": {},
+          "mean_detection_latency_s": null,
+          "median_detection_latency_s": null,
+          "attack_requests_exposed": 0,
+          "mean_score_latency_us": 15884.4,
+          "p95_score_latency_us": 17400.2,
+          "learning": {},
+          "decisions": {
+            "watch": 8
+          }
+        },
+        {
+          "arm": "S-ML",
+          "strategy": "streaming",
+          "n_windows": 17,
+          "n_benign_windows": 17,
+          "n_attack_windows": 0,
+          "n_unlabeled_windows": 0,
+          "tp": 0,
+          "fp": 0,
+          "fn": 0,
+          "tn": 17,
+          "precision": null,
+          "recall": null,
+          "fpr": 0.0,
+          "f1": null,
+          "attack_sources": 0,
+          "attack_sources_contained": 0,
+          "benign_sources": 2,
+          "benign_sources_flagged": 0,
+          "benign_sources_flagged_ips": [],
+          "benign_sources_site_restricted": 0,
+          "benign_sources_site_restricted_ips": [],
+          "benign_requests": 62,
+          "benign_requests_impacted": 0,
+          "legit_request_success": 1.0,
+          "benign_login_requests": 7,
+          "benign_login_refused": 0,
+          "benign_sources_login_controlled": 0,
+          "benign_sources_login_controlled_ips": [],
+          "detection_latency_s": {},
+          "mean_detection_latency_s": null,
+          "median_detection_latency_s": null,
+          "attack_requests_exposed": 0,
+          "mean_score_latency_us": 168.2,
+          "p95_score_latency_us": 233.6,
+          "learning": {
+            "warmup_windows": 3718,
+            "learned_in_warmup": 696,
+            "learned_windows": 0,
+            "gate": {
+              "windows": 3735,
+              "quarantined": 1018,
+              "learned": 696,
+              "learned_anomalous_corroborated": 595
+            },
+            "excluded": {
+              "overlap": 2374,
+              "sensitive_range": 321,
+              "tenure": 245,
+              "negative_evidence": 3,
+              "tainted": 19,
+              "late_taint": 1,
+              "source_rate": 24,
+              "champion_anomalous": 47
+            },
+            "threshold": 0.8064672290072192
+          },
+          "decisions": {}
+        },
+        {
+          "arm": "HYB",
+          "strategy": "hybrid",
+          "n_windows": 17,
+          "n_benign_windows": 17,
+          "n_attack_windows": 0,
+          "n_unlabeled_windows": 0,
+          "tp": 0,
+          "fp": 0,
+          "fn": 0,
+          "tn": 17,
+          "precision": null,
+          "recall": null,
+          "fpr": 0.0,
+          "f1": null,
+          "attack_sources": 0,
+          "attack_sources_contained": 0,
+          "benign_sources": 2,
+          "benign_sources_flagged": 0,
+          "benign_sources_flagged_ips": [],
+          "benign_sources_site_restricted": 0,
+          "benign_sources_site_restricted_ips": [],
+          "benign_requests": 62,
+          "benign_requests_impacted": 0,
+          "legit_request_success": 1.0,
+          "benign_login_requests": 7,
+          "benign_login_refused": 0,
+          "benign_sources_login_controlled": 0,
+          "benign_sources_login_controlled_ips": [],
+          "detection_latency_s": {},
+          "mean_detection_latency_s": null,
+          "median_detection_latency_s": null,
+          "attack_requests_exposed": 0,
+          "mean_score_latency_us": 16169.7,
+          "p95_score_latency_us": 17631.6,
+          "learning": {
+            "warmup_windows": 3718,
+            "learned_in_warmup": 696,
+            "learned_windows": 0,
+            "gate": {
+              "windows": 3735,
+              "quarantined": 1018,
+              "learned": 696,
+              "learned_anomalous_corroborated": 595
+            },
+            "excluded": {
+              "overlap": 2374,
+              "sensitive_range": 321,
+              "tenure": 245,
+              "negative_evidence": 3,
+              "tainted": 19,
+              "late_taint": 1,
+              "source_rate": 24,
+              "champion_anomalous": 47
+            },
+            "threshold": 0.8064672290072192
+          },
+          "decisions": {
+            "watch": 8
+          }
+        }
+      ]
+    },
+    {
+      "dataset_id": "atk-slowscan-20261208-2",
+      "scenario": "net-slow-scan: port_scan_slow",
+      "purpose": "holdout",
+      "app_id": "rental",
+      "profile_version": 2,
+      "model_versions": {
+        "robust_stats": "robust_stats-p2-20261017190622",
+        "isolation_forest": "isolation_forest-p2-20261017190622",
+        "half_space_trees": "half_space_trees-p2-20261017190622"
+      },
+      "fp_budget": 0.01,
+      "window_length_s": 30,
+      "window_hop_s": 5,
+      "n_observations": 115,
+      "duration_s": 83.3,
+      "waf_inline_blocked_requests": 0,
+      "waf_inline_contained_attack_sources": 0,
+      "arms": [
+        {
+          "arm": "M0",
+          "strategy": "static",
+          "n_windows": 32,
+          "n_benign_windows": 32,
+          "n_attack_windows": 0,
+          "n_unlabeled_windows": 0,
+          "tp": 0,
+          "fp": 0,
+          "fn": 0,
+          "tn": 32,
+          "precision": null,
+          "recall": null,
+          "fpr": 0.0,
+          "f1": null,
+          "attack_sources": 0,
+          "attack_sources_contained": 0,
+          "benign_sources": 2,
+          "benign_sources_flagged": 0,
+          "benign_sources_flagged_ips": [],
+          "benign_sources_site_restricted": 0,
+          "benign_sources_site_restricted_ips": [],
+          "benign_requests": 115,
+          "benign_requests_impacted": 0,
+          "legit_request_success": 1.0,
+          "benign_login_requests": 14,
+          "benign_login_refused": 0,
+          "benign_sources_login_controlled": 0,
+          "benign_sources_login_controlled_ips": [],
+          "detection_latency_s": {},
+          "mean_detection_latency_s": null,
+          "median_detection_latency_s": null,
+          "attack_requests_exposed": 0,
+          "mean_score_latency_us": null,
+          "p95_score_latency_us": null,
+          "learning": {},
+          "decisions": {}
+        },
+        {
+          "arm": "M1",
+          "strategy": "statistical",
+          "n_windows": 32,
+          "n_benign_windows": 32,
+          "n_attack_windows": 0,
+          "n_unlabeled_windows": 0,
+          "tp": 0,
+          "fp": 0,
+          "fn": 0,
+          "tn": 32,
+          "precision": null,
+          "recall": null,
+          "fpr": 0.0,
+          "f1": null,
+          "attack_sources": 0,
+          "attack_sources_contained": 0,
+          "benign_sources": 2,
+          "benign_sources_flagged": 0,
+          "benign_sources_flagged_ips": [],
+          "benign_sources_site_restricted": 0,
+          "benign_sources_site_restricted_ips": [],
+          "benign_requests": 115,
+          "benign_requests_impacted": 0,
+          "legit_request_success": 1.0,
+          "benign_login_requests": 14,
+          "benign_login_refused": 0,
+          "benign_sources_login_controlled": 0,
+          "benign_sources_login_controlled_ips": [],
+          "detection_latency_s": {},
+          "mean_detection_latency_s": null,
+          "median_detection_latency_s": null,
+          "attack_requests_exposed": 0,
+          "mean_score_latency_us": 37.5,
+          "p95_score_latency_us": 43.3,
+          "learning": {},
+          "decisions": {}
+        },
+        {
+          "arm": "M2",
+          "strategy": "ml",
+          "n_windows": 32,
+          "n_benign_windows": 32,
+          "n_attack_windows": 0,
+          "n_unlabeled_windows": 0,
+          "tp": 0,
+          "fp": 0,
+          "fn": 0,
+          "tn": 32,
+          "precision": null,
+          "recall": null,
+          "fpr": 0.0,
+          "f1": null,
+          "attack_sources": 0,
+          "attack_sources_contained": 0,
+          "benign_sources": 2,
+          "benign_sources_flagged": 0,
+          "benign_sources_flagged_ips": [],
+          "benign_sources_site_restricted": 0,
+          "benign_sources_site_restricted_ips": [],
+          "benign_requests": 115,
+          "benign_requests_impacted": 0,
+          "legit_request_success": 1.0,
+          "benign_login_requests": 14,
+          "benign_login_refused": 0,
+          "benign_sources_login_controlled": 0,
+          "benign_sources_login_controlled_ips": [],
+          "detection_latency_s": {},
+          "mean_detection_latency_s": null,
+          "median_detection_latency_s": null,
+          "attack_requests_exposed": 0,
+          "mean_score_latency_us": 14051.9,
+          "p95_score_latency_us": 28637.9,
+          "learning": {},
+          "decisions": {
+            "watch": 2
+          }
+        },
+        {
+          "arm": "S-ML",
+          "strategy": "streaming",
+          "n_windows": 32,
+          "n_benign_windows": 32,
+          "n_attack_windows": 0,
+          "n_unlabeled_windows": 0,
+          "tp": 0,
+          "fp": 0,
+          "fn": 0,
+          "tn": 32,
+          "precision": null,
+          "recall": null,
+          "fpr": 0.0,
+          "f1": null,
+          "attack_sources": 0,
+          "attack_sources_contained": 0,
+          "benign_sources": 2,
+          "benign_sources_flagged": 0,
+          "benign_sources_flagged_ips": [],
+          "benign_sources_site_restricted": 0,
+          "benign_sources_site_restricted_ips": [],
+          "benign_requests": 115,
+          "benign_requests_impacted": 0,
+          "legit_request_success": 1.0,
+          "benign_login_requests": 14,
+          "benign_login_refused": 0,
+          "benign_sources_login_controlled": 0,
+          "benign_sources_login_controlled_ips": [],
+          "detection_latency_s": {},
+          "mean_detection_latency_s": null,
+          "median_detection_latency_s": null,
+          "attack_requests_exposed": 0,
+          "mean_score_latency_us": 375.9,
+          "p95_score_latency_us": 591.7,
+          "learning": {
+            "warmup_windows": 3718,
+            "learned_in_warmup": 696,
+            "learned_windows": 0,
+            "gate": {
+              "windows": 3750,
+              "quarantined": 1019,
+              "learned": 696,
+              "learned_anomalous_corroborated": 595
+            },
+            "excluded": {
+              "overlap": 2386,
+              "sensitive_range": 323,
+              "tenure": 245,
+              "negative_evidence": 3,
+              "tainted": 19,
+              "late_taint": 1,
+              "source_rate": 24,
+              "champion_anomalous": 47
+            },
+            "threshold": 0.8064672290072192
+          },
+          "decisions": {
+            "watch": 7
+          }
+        },
+        {
+          "arm": "HYB",
+          "strategy": "hybrid",
+          "n_windows": 32,
+          "n_benign_windows": 32,
+          "n_attack_windows": 0,
+          "n_unlabeled_windows": 0,
+          "tp": 0,
+          "fp": 0,
+          "fn": 0,
+          "tn": 32,
+          "precision": null,
+          "recall": null,
+          "fpr": 0.0,
+          "f1": null,
+          "attack_sources": 0,
+          "attack_sources_contained": 0,
+          "benign_sources": 2,
+          "benign_sources_flagged": 0,
+          "benign_sources_flagged_ips": [],
+          "benign_sources_site_restricted": 0,
+          "benign_sources_site_restricted_ips": [],
+          "benign_requests": 115,
+          "benign_requests_impacted": 0,
+          "legit_request_success": 1.0,
+          "benign_login_requests": 14,
+          "benign_login_refused": 0,
+          "benign_sources_login_controlled": 0,
+          "benign_sources_login_controlled_ips": [],
+          "detection_latency_s": {},
+          "mean_detection_latency_s": null,
+          "median_detection_latency_s": null,
+          "attack_requests_exposed": 0,
+          "mean_score_latency_us": 14431.2,
+          "p95_score_latency_us": 29300.2,
+          "learning": {
+            "warmup_windows": 3718,
+            "learned_in_warmup": 696,
+            "learned_windows": 0,
+            "gate": {
+              "windows": 3750,
+              "quarantined": 1019,
+              "learned": 696,
+              "learned_anomalous_corroborated": 595
+            },
+            "excluded": {
+              "overlap": 2386,
+              "sensitive_range": 323,
+              "tenure": 245,
+              "negative_evidence": 3,
+              "tainted": 19,
+              "late_taint": 1,
+              "source_rate": 24,
+              "champion_anomalous": 47
+            },
+            "threshold": 0.8064672290072192
+          },
+          "decisions": {
+            "watch": 14
+          }
+        }
+      ]
+    }
+  ]
+}

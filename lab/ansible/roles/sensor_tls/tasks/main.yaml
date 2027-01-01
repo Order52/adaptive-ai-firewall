@@ -26,6 +26,24 @@
   when: afw_apparmor.changed
   changed_when: true
   notify: restart rsyslog
+- name: Check of the log sender (a power cut can damage or lose what it had waiting)
+  ansible.builtin.copy: {src: afw-log-sender-check, dest: /usr/local/sbin/afw-log-sender-check, mode: "0755"}
+- name: Drop-in folder for rsyslog
+  ansible.builtin.file: {path: /etc/systemd/system/rsyslog.service.d, state: directory, mode: "0755"}
+- name: Run the check around every start and stop of rsyslog
+  ansible.builtin.copy:
+    dest: /etc/systemd/system/rsyslog.service.d/20-afw-queue.conf
+    mode: "0644"
+    content: |
+      # Managed by Ansible (AFW). "-": rsyslog starts whatever the check says.
+      [Service]
+      ExecStartPre=-/usr/local/sbin/afw-log-sender-check start
+      ExecStopPost=-/usr/local/sbin/afw-log-sender-check stop
+  register: afw_queue_check
+  notify: restart rsyslog
+- name: Load the drop-in
+  ansible.builtin.systemd_service: {daemon_reload: true}
+  when: afw_queue_check.changed
 - name: rsyslog TLS defaults
   ansible.builtin.template: {src: 10-afw-tls.conf.j2, dest: /etc/rsyslog.d/10-afw-tls.conf, mode: "0644"}
   notify: restart rsyslog
@@ -105,5 +123,5 @@
     mode: "0644"
     content: |
       # Managed by Ansible (AFW): imfile is loaded by 30-afw-*.conf; afw_fwd is the mTLS action.
-      input(type="imfile" File="/var/log/afw-hb/heartbeat.log" Tag="afw-heartbeat:" Ruleset="afw_fwd" reopenOnTruncate="on")
+      input(type="imfile" File="/var/log/afw-hb/heartbeat.log" Tag="afw-heartbeat:" Ruleset="afw_fwd" reopenOnTruncate="on" PersistStateInterval="10")
   notify: restart rsyslog

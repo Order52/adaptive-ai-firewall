@@ -1,0 +1,241 @@
+[
+ {
+  "scenario": "net-portscan",
+  "dataset_id": "atk-portscan-20261126-1",
+  "purpose": "test",
+  "first_attack_flow_s": 0.0,
+  "attack_verdicts": [
+   {
+    "t_s": 30.0,
+    "verdict": "unfamiliar"
+   },
+   {
+    "t_s": 60.0,
+    "verdict": "unfamiliar"
+   },
+   {
+    "t_s": 90.0,
+    "verdict": "unfamiliar"
+   },
+   {
+    "t_s": 120.0,
+    "verdict": "unfamiliar"
+   },
+   {
+    "t_s": 150.0,
+    "verdict": "unfamiliar"
+   }
+  ],
+  "attack_ids_alert_s": [
+   58.8,
+   59.9
+  ],
+  "benign_max_verdict": "normal",
+  "n_attack_vectors": 5,
+  "n_benign_vectors": 0
+ },
+ {
+  "scenario": "net-portscan",
+  "dataset_id": "atk-portscan-20261206-2",
+  "purpose": "test",
+  "first_attack_flow_s": 0.0,
+  "attack_verdicts": [
+   {
+    "t_s": 30.0,
+    "verdict": "unfamiliar"
+   }
+  ],
+  "attack_ids_alert_s": [
+   18.1,
+   19.2,
+   23.3,
+   24.4
+  ],
+  "benign_max_verdict": "normal",
+  "n_attack_vectors": 1,
+  "n_benign_vectors": 0
+ },
+ {
+  "scenario": "net-portscan",
+  "dataset_id": "atk-portscan-20261207-3",
+  "purpose": "test",
+  "first_attack_flow_s": 0.0,
+  "attack_verdicts": [
+   {
+    "t_s": 30.0,
+    "verdict": "unfamiliar"
+   }
+  ],
+  "attack_ids_alert_s": [
+   5.6,
+   6.6,
+   6.7,
+   28.2,
+   29.3
+  ],
+  "benign_max_verdict": "normal",
+  "n_attack_vectors": 1,
+  "n_benign_vectors": 0
+ },
+ {
+  "scenario": "net-ssh-guessing",
+  "dataset_id": "atk-sshguess-20261126-1",
+  "purpose": "test",
+  "first_attack_flow_s": 0.0,
+  "attack_verdicts": [
+   {
+    "t_s": 30.0,
+    "verdict": "unfamiliar"
+   },
+   {
+    "t_s": 60.0,
+    "verdict": "unfamiliar"
+   },
+   {
+    "t_s": 90.0,
+    "verdict": "unfamiliar"
+   },
+   {
+    "t_s": 120.0,
+    "verdict": "strong"
+   },
+   {
+    "t_s": 150.0,
+    "verdict": "strong"
+   },
+   {
+    "t_s": 180.0,
+    "verdict": "strong"
+   },
+   {
+    "t_s": 210.0,
+    "verdict": "strong"
+   },
+   {
+    "t_s": 240.0,
+    "verdict": "strong"
+   },
+   {
+    "t_s": 270.0,
+    "verdict": "strong"
+   },
+   {
+    "t_s": 300.0,
+    "verdict": "strong"
+   },
+   {
+    "t_s": 330.0,
+    "verdict": "strong"
+   },
+   {
+    "t_s": 360.0,
+    "verdict": "strong"
+   },
+   {
+    "t_s": 390.0,
+    "verdict": "strong"
+   },
+   {
+    "t_s": 420.0,
+    "verdict": "strong"
+   },
+   {
+    "t_s": 450.0,
+    "verdict": "strong"
+   },
+   {
+    "t_s": 480.0,
+    "verdict": "strong"
+   },
+   {
+    "t_s": 510.0,
+    "verdict": "strong"
+   },
+   {
+    "t_s": 540.0,
+    "verdict": "strong"
+   },
+   {
+    "t_s": 570.0,
+    "verdict": "strong"
+   },
+   {
+    "t_s": 600.0,
+    "verdict": "strong"
+   },
+   {
+    "t_s": 630.0,
+    "verdict": "strong"
+   }
+  ],
+  "attack_ids_alert_s": [
+   75.7,
+   196.0,
+   316.2,
+   436.5
+  ],
+  "benign_max_verdict": "normal",
+  "n_attack_vectors": 21,
+  "n_benign_vectors": 0
+ },
+ {
+  "scenario": "net-ssh-guessing",
+  "dataset_id": "atk-sshguess-20261206-2",
+  "purpose": "test",
+  "first_attack_flow_s": 0.0,
+  "attack_verdicts": [
+   {
+    "t_s": 30.0,
+    "verdict": "unfamiliar"
+   },
+   {
+    "t_s": 60.0,
+    "verdict": "strong"
+   },
+   {
+    "t_s": 90.0,
+    "verdict": "strong"
+   }
+  ],
+  "attack_ids_alert_s": [
+   -29.5,
+   -28.4,
+   -24.3,
+   -23.2,
+   22.8
+  ],
+  "benign_max_verdict": "normal",
+  "n_attack_vectors": 3,
+  "n_benign_vectors": 0
+ },
+ {
+  "scenario": "net-ssh-guessing",
+  "dataset_id": "atk-sshguess-20261207-3",
+  "purpose": "test",
+  "first_attack_flow_s": 0.0,
+  "attack_verdicts": [
+   {
+    "t_s": 30.0,
+    "verdict": "unfamiliar"
+   },
+   {
+    "t_s": 60.0,
+    "verdict": "unfamiliar"
+   },
+   {
+    "t_s": 90.0,
+    "verdict": "unfamiliar"
+   },
+   {
+    "t_s": 120.0,
+    "verdict": "unfamiliar"
+   }
+  ],
+  "attack_ids_alert_s": [
+   29.2
+  ],
+  "benign_max_verdict": "normal",
+  "n_attack_vectors": 4,
+  "n_benign_vectors": 0
+ }
+]

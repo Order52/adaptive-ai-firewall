@@ -42,21 +42,31 @@ def _independent_of(
     which can only withhold corroboration, never add it."""
     if fv is None or fv.residuals is None:
         return ()
-    out = []
+    nothing_to_remove: set[str] = set()
+    pending_keys = []
+    pending_rows = []
     for cats in _DEPENDENT_SETS:
         key = independence_key(cats)
         # only the categories this window has requests for can be removed
         present = sorted(c.value for c in cats if c.value in fv.residuals)
         if not present:
-            out.append(key)  # nothing to remove: the anomaly stands as scored
+            nothing_to_remove.add(key)  # nothing to remove: the anomaly stands as scored
             continue
         rest = fv.residuals["+".join(present)]
         if rest is None:
             continue
-        rrow = np.array([rest[n] for n in FEATURE_NAMES], dtype=float)
-        if float(det.score(rrow[None, :])[0]) >= threshold:
-            out.append(key)
-    return tuple(out)
+        pending_keys.append(key)
+        pending_rows.append([rest[n] for n in FEATURE_NAMES])
+    # One batched call instead of one per combo: a sklearn-backed detector's per-call
+    # overhead dominates at these row counts (<=3), so this saves real time without
+    # changing any individual row's score.
+    scores = det.score(np.array(pending_rows, dtype=float)) if pending_rows else ()
+    passed = {key for key, s in zip(pending_keys, scores, strict=True) if float(s) >= threshold}
+    return tuple(
+        independence_key(cats)
+        for cats in _DEPENDENT_SETS
+        if independence_key(cats) in nothing_to_remove or independence_key(cats) in passed
+    )
 
 
 class Strategy(StrEnum):
@@ -114,7 +124,7 @@ class InferenceEngine:
                 latency = (time.perf_counter() - t0) * 1000
                 rec = loaded.record
                 anomalous = score >= rec.threshold
-                contributions = loaded.detector.explain(row) if anomalous else ()
+                contributions = loaded.detector.explain(row, base=score) if anomalous else ()
                 det = loaded.detector
                 codes = (
                     det.reason_codes(row)

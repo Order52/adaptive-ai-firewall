@@ -1,0 +1,21 @@
+[Unit]
+Description=Start the AI-Adaptive-Firewall lab nodes after boot
+Requires=gns3server.service
+After=gns3server.service
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+User=@USER@
+WorkingDirectory=@REPO@
+Environment=PATH=@UVDIR@:/usr/local/bin:/usr/bin:/bin
+# Any HTTP answer (401 included) means the GNS3 server is listening.
+ExecStartPre=/usr/bin/curl -s -o /dev/null --retry 60 --retry-delay 2 --retry-connrefused http://127.0.0.1:3080/v2/version
+ExecStart=@UVDIR@/uv run --offline afw lab start
+# A node that was still busy is picked up by the next try.
+Restart=on-failure
+RestartSec=30
+TimeoutStartSec=15min
+
+[Install]
+WantedBy=multi-user.target

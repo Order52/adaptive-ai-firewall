@@ -1,0 +1,505 @@
+{
+ "generated": "2027-01-01T05:12:06Z",
+ "results": [
+  {
+   "req": "R1",
+   "cid": "R1.1",
+   "desc": "dashboard served over verified HTTPS with CSP script-src 'self' (no inline scripts)",
+   "status": "PASS",
+   "evidence": "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; frame",
+   "at": "2027-01-01T04:59:13Z"
+  },
+  {
+   "req": "R1",
+   "cid": "R1.2",
+   "desc": "static test: no CDN, no inline script, only documented endpoints, vendored hashes match",
+   "status": "PASS",
+   "evidence": "...........                                                              [100%]",
+   "at": "2027-01-01T04:59:14Z"
+  },
+  {
+   "req": "R1",
+   "cid": "R1.3",
+   "desc": "every demo step has a control in the SERVED dashboard code (mode, attack, device checks, China block/revoke, diagnostics)",
+   "status": "PASS",
+   "evidence": "11 controls present",
+   "at": "2027-01-01T04:59:14Z"
+  },
+  {
+   "req": "R2",
+   "cid": "R2.1",
+   "desc": "topology defines all seven devices of the lab",
+   "status": "PASS",
+   "evidence": "ATK01, FW01, WAF01, APP01, DB01, USR01, CTRL01",
+   "at": "2027-01-01T04:59:14Z"
+  },
+  {
+   "req": "R2",
+   "cid": "R2.2",
+   "desc": "attack launcher offers exactly the sanctioned scenarios",
+   "status": "PASS",
+   "evidence": "web-sqli-probe,net-portscan,net-ssh-guessing,web-content-discovery,web-bruteforce-login,web-xss-probe,web-path-traversal,web-command-injection,web-credential-spraying,web-distributed-guessing,web-catalog-scraping",
+   "at": "2027-01-01T04:59:14Z"
+  },
+  {
+   "req": "R3",
+   "cid": "R3.1",
+   "desc": "policy explanation has what happened / why suspicious / drivers / model / response / enforcement / legitimate traffic",
+   "status": "PASS",
+   "evidence": "pol-70bada977691",
+   "at": "2027-01-01T04:59:14Z"
+  },
+  {
+   "req": "R3",
+   "cid": "R3.2",
+   "desc": "every reason carries category, code, points and plain detail",
+   "status": "PASS",
+   "evidence": "1 reasons",
+   "at": "2027-01-01T04:59:14Z"
+  },
+  {
+   "req": "R3",
+   "cid": "R3.3",
+   "desc": "assessments expose evidence, corroborating and discounted categories",
+   "status": "PASS",
+   "evidence": "50 assessments",
+   "at": "2027-01-01T04:59:14Z"
+  },
+  {
+   "req": "R3",
+   "cid": "R3.4",
+   "desc": "what was learned: shadow-learning and adaptation monitor are exposed",
+   "status": "PASS",
+   "evidence": "shadow keys ['status', 'agreement', 'recent_shadow', 'recent_learned']",
+   "at": "2027-01-01T04:59:14Z"
+  },
+  {
+   "req": "R5",
+   "cid": "R5.1",
+   "desc": "device access checks available from USR01 and ATK01",
+   "status": "PASS",
+   "evidence": "{'USR01': '10.77.20.10', 'ATK01': '10.77.10.10'}",
+   "at": "2027-01-01T04:59:14Z"
+  },
+  {
+   "req": "R5",
+   "cid": "R5.2",
+   "desc": "real GeoIP data loaded, fresh, enforcement enabled on FW01",
+   "status": "PASS",
+   "evidence": "release 2026-12 age 31 d, 366769 ranges",
+   "at": "2027-01-01T04:59:14Z"
+  },
+  {
+   "req": "R5",
+   "cid": "R5.3",
+   "desc": "China preview lists real networks to enforce",
+   "status": "PASS",
+   "evidence": "{'country_code': 'CN', 'direction': 'outbound', 'direction_meaning': 'connections initiated from lab networks toward CN', 'networks': 8010}",
+   "at": "2027-01-01T04:59:14Z"
+  },
+  {
+   "req": "R5",
+   "cid": "R5.4",
+   "desc": "MCP server exposes country_policy, unblock, geo_preview over stdio",
+   "status": "PASS",
+   "evidence": "32 tools",
+   "at": "2027-01-01T04:59:15Z"
+  },
+  {
+   "req": "R6",
+   "cid": "R6.1",
+   "desc": "vendored library has version, sha256 and its licence file",
+   "status": "PASS",
+   "evidence": "uPlot (MIT)",
+   "at": "2027-01-01T04:59:15Z"
+  },
+  {
+   "req": "R6",
+   "cid": "R6.2",
+   "desc": "reuse decision table is documented",
+   "status": "PASS",
+   "evidence": "docs/FINAL_DEMO.md",
+   "at": "2027-01-01T04:59:15Z"
+  },
+  {
+   "req": "R6",
+   "cid": "R6.3",
+   "desc": "no external URL in the dashboard sources (only the user's own localhost SSH-tunnel links and the lab's 10.77.x API address; ADR-015)",
+   "status": "PASS",
+   "evidence": "none",
+   "at": "2027-01-01T04:59:15Z"
+  },
+  {
+   "req": "R7",
+   "cid": "R7.1",
+   "desc": "ruff check src tests traffic and this script is clean",
+   "status": "PASS",
+   "evidence": "All checks passed!",
+   "at": "2027-01-01T04:59:15Z"
+  },
+  {
+   "req": "R7",
+   "cid": "R7.2",
+   "desc": "ruff format --check is clean",
+   "status": "PASS",
+   "evidence": "191 files already formatted",
+   "at": "2027-01-01T04:59:15Z"
+  },
+  {
+   "req": "R7",
+   "cid": "R7.3",
+   "desc": "mypy src is clean",
+   "status": "PASS",
+   "evidence": "Success: no issues found in 119 source files",
+   "at": "2027-01-01T04:59:15Z"
+  },
+  {
+   "req": "R7",
+   "cid": "R7.4",
+   "desc": "full pytest suite passes",
+   "status": "PASS",
+   "evidence": "...........                                                              [100%]",
+   "at": "2027-01-01T05:06:25Z"
+  },
+  {
+   "req": "R7",
+   "cid": "R7.5",
+   "desc": "live-lab tests (TLS, enforcement, geo, MCP) pass",
+   "status": "PASS",
+   "evidence": "-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html",
+   "at": "2027-01-01T05:08:44Z"
+  },
+  {
+   "req": "R7",
+   "cid": "R7.6",
+   "desc": "p95 latency of every polled dashboard endpoint is at most 100 ms",
+   "status": "PASS",
+   "evidence": "worst /api/assessments?limit=300 27 ms",
+   "at": "2027-01-01T05:08:46Z"
+  },
+  {
+   "req": "R7",
+   "cid": "R7.7",
+   "desc": "API responses are gzip-compressed",
+   "status": "PASS",
+   "evidence": "content-encoding=gzip",
+   "at": "2027-01-01T05:08:46Z"
+  },
+  {
+   "req": "R8",
+   "cid": "R8.1",
+   "desc": "AWARD_READINESS.md lists every gate with a PASS/FAIL/NOT_RUN/OPEN status",
+   "status": "PASS",
+   "evidence": "18 gate rows, {'PASS': 13, 'FAIL': 2, 'OPEN': 2}",
+   "at": "2027-01-01T05:08:46Z"
+  },
+  {
+   "req": "R8",
+   "cid": "R8.2",
+   "desc": "every evidence file cited in the gate table exists in the repository",
+   "status": "PASS",
+   "evidence": "25 cited; missing []",
+   "at": "2027-01-01T05:08:46Z"
+  },
+  {
+   "req": "R8",
+   "cid": "R8.3",
+   "desc": "thresholds were pre-declared (AWARD_EXPERIMENTS.md) and the requirements are written down",
+   "status": "PASS",
+   "evidence": "docs/engineering/AWARD_EXPERIMENTS.md, docs/REQUIREMENTS.md",
+   "at": "2027-01-01T05:08:46Z"
+  },
+  {
+   "req": "R9",
+   "cid": "R9.1",
+   "desc": "the 5-minute demo sequence is written down",
+   "status": "PASS",
+   "evidence": "docs/FINAL_DEMO.md",
+   "at": "2027-01-01T05:08:46Z"
+  },
+  {
+   "req": "R1",
+   "cid": "R1.4",
+   "desc": "in the real page: presenter view toggles; mode control (3) and a launcher with every attack",
+   "status": "PASS",
+   "evidence": "mode buttons 3, attack buttons 11",
+   "at": "2027-01-01T05:08:49Z"
+  },
+  {
+   "req": "R2",
+   "cid": "R2.3",
+   "desc": "the topology renders in the browser (all devices are SVG nodes)",
+   "status": "PASS",
+   "evidence": "8 nodes",
+   "at": "2027-01-01T05:08:49Z"
+  },
+  {
+   "req": "R5",
+   "cid": "R5.5",
+   "desc": "clicking USR01 opens its device panel with access checks",
+   "status": "PASS",
+   "evidence": "USR01 legitimate users \u00b7 10.77.20.10 \u00b7 USERS zone Back to case file  Legitimate users, and the origi",
+   "at": "2027-01-01T05:08:49Z"
+  },
+  {
+   "req": "R7",
+   "cid": "R7.8",
+   "desc": "dashboard is usable within 3 s of navigation",
+   "status": "PASS",
+   "evidence": "1.88 s to a rendered mode bar",
+   "at": "2027-01-01T05:08:49Z"
+  },
+  {
+   "req": "R4",
+   "cid": "R4.1",
+   "desc": "mode switched to auto (through the validator-guarded /api/mode, admin only)",
+   "status": "PASS",
+   "evidence": "dashboard control",
+   "at": "2027-01-01T05:08:50Z"
+  },
+  {
+   "req": "R2",
+   "cid": "R2.4",
+   "desc": "attack started from the dashboard launcher (allow-listed demo trigger)",
+   "status": "PASS",
+   "evidence": "web-sqli-probe",
+   "at": "2027-01-01T05:08:51Z"
+  },
+  {
+   "req": "R2",
+   "cid": "R2.5",
+   "desc": "packets/links animate in the topology while the attack runs",
+   "status": "PASS",
+   "evidence": "in flight 48, hot links 7",
+   "at": "2027-01-01T05:08:57Z"
+  },
+  {
+   "req": "R4",
+   "cid": "R4.2",
+   "desc": "the AI applied the action itself (origin ai) and it was verified by device read-back and a traffic probe",
+   "status": "PASS",
+   "evidence": "pol-141dff56d857 rate_limit readback=True traffic=blocked",
+   "at": "2027-01-01T05:08:59Z"
+  },
+  {
+   "req": "R4",
+   "cid": "R4.3",
+   "desc": "every AI action is an auto kind and within the 300 s bound",
+   "status": "PASS",
+   "evidence": "[('rate_limit', 120)]",
+   "at": "2027-01-01T05:08:59Z"
+  },
+  {
+   "req": "R4",
+   "cid": "R4.4",
+   "desc": "only the attacker is restricted; legitimate USR01 still reaches the WAF while the AI action is in force",
+   "status": "PASS",
+   "evidence": "USR01 probe=connected, user policies=[]",
+   "at": "2027-01-01T05:08:59Z"
+  },
+  {
+   "req": "R3",
+   "cid": "R3.5",
+   "desc": "the live AI action is explained: reasons with points, the response/validator outcome and legitimate-traffic impact",
+   "status": "PASS",
+   "evidence": "2 reasons; features 1",
+   "at": "2027-01-01T05:08:59Z"
+  },
+  {
+   "req": "R3",
+   "cid": "R3.6",
+   "desc": "the case file on the dashboard shows the attacker, the evidence and why",
+   "status": "PASS",
+   "evidence": "10.77.10.152 ATTACK zone \u00b7 via ATK01 55 ELEVATED RISK watch 25 rate limit 45 block 65 +35 Web firewall rules tripped: 16",
+   "at": "2027-01-01T05:09:01Z"
+  },
+  {
+   "req": "R1",
+   "cid": "R1.7",
+   "desc": "the dashboard Abort (kill switch) stops the run and the state stays 'aborted' (the orphaned runner cannot overwrite it)",
+   "status": "PASS",
+   "evidence": "via dashboard",
+   "at": "2027-01-01T05:09:03Z"
+  },
+  {
+   "req": "R4",
+   "cid": "R4.5",
+   "desc": "the AI action expired on schedule with no human step (enforced -> expiring -> expired)",
+   "status": "PASS",
+   "evidence": "[('rate_limit', ['enforced', 'expiring', 'expired'])]",
+   "at": "2027-01-01T05:11:01Z"
+  },
+  {
+   "req": "R1",
+   "cid": "R1.8",
+   "desc": "two minutes after the abort the demo state is still 'aborted' (no orphaned runner)",
+   "status": "PASS",
+   "evidence": "aborted",
+   "at": "2027-01-01T05:11:01Z"
+  },
+  {
+   "req": "R4",
+   "cid": "R4.6",
+   "desc": "legitimate user still unaffected after the action ended",
+   "status": "PASS",
+   "evidence": "connected",
+   "at": "2027-01-01T05:11:01Z"
+  },
+  {
+   "req": "R5",
+   "cid": "R5.6",
+   "desc": "precondition: USR01 reaches the China target and the control target",
+   "status": "PASS",
+   "evidence": "cn=connected control=connected",
+   "at": "2027-01-01T05:11:02Z"
+  },
+  {
+   "req": "R5",
+   "cid": "R5.7",
+   "desc": "the block was requested through the MCP tool (origin mcp, validator still decided)",
+   "status": "PASS",
+   "evidence": "pol-e0cdb6550d18 state applied_unverified",
+   "at": "2027-01-01T05:11:03Z"
+  },
+  {
+   "req": "R5",
+   "cid": "R5.8",
+   "desc": "FW01 table read-back confirms the China networks are in force",
+   "status": "PASS",
+   "evidence": "state enforced verification {'readback': True, 'traffic_outbound': 'blocked: alidns-cn; control cloudflare-dns connected', 'traffic': 'blocked (outbound egress probe)'}",
+   "at": "2027-01-01T05:11:36Z"
+  },
+  {
+   "req": "R5",
+   "cid": "R5.9",
+   "desc": "the probe from USR01 to the China target now FAILS (really blocked)",
+   "status": "PASS",
+   "evidence": "blocked",
+   "at": "2027-01-01T05:11:36Z"
+  },
+  {
+   "req": "R5",
+   "cid": "R5.10",
+   "desc": "the control target still works from USR01 (only China is blocked)",
+   "status": "PASS",
+   "evidence": "connected",
+   "at": "2027-01-01T05:11:36Z"
+  },
+  {
+   "req": "R5",
+   "cid": "R5.11",
+   "desc": "after revoke the China target works again from USR01",
+   "status": "PASS",
+   "evidence": "policy closed=True probe connected=True",
+   "at": "2027-01-01T05:12:04Z"
+  },
+  {
+   "req": "R4",
+   "cid": "R4.7",
+   "desc": "mode restored to monitor after the demo (the page asks, and the finally block guarantees it)",
+   "status": "PASS",
+   "evidence": "dashboard prompt",
+   "at": "2027-01-01T05:12:06Z"
+  },
+  {
+   "req": "R9",
+   "cid": "R9.2",
+   "desc": "the whole live sequence (auto -> attack -> AI acts -> expiry -> China block/revoke -> monitor) fits in 5 minutes",
+   "status": "PASS",
+   "evidence": "196 s",
+   "at": "2027-01-01T05:12:06Z"
+  },
+  {
+   "req": "R9",
+   "cid": "R9.3",
+   "desc": "the sequence completed with every criterion passing (repeatability is shown by running it twice)",
+   "status": "PASS",
+   "evidence": "all passed",
+   "at": "2027-01-01T05:12:06Z"
+  },
+  {
+   "req": "R1",
+   "cid": "R1.6",
+   "desc": "nothing in the whole browser session left the controller origin (no CDN, no other site)",
+   "status": "PASS",
+   "evidence": "981 requests; off-origin []",
+   "at": "2027-01-01T05:12:06Z"
+  },
+  {
+   "req": "R7",
+   "cid": "R7.9",
+   "desc": "no console or page errors during the whole browser session",
+   "status": "PASS",
+   "evidence": "[]",
+   "at": "2027-01-01T05:12:06Z"
+  }
+ ],
+ "steps": [
+  {
+   "t": "2027-01-01T05:08:49Z",
+   "elapsed_s": 0.0,
+   "step": "preflight ok",
+   "detail": "lab idle, monitor mode"
+  },
+  {
+   "t": "2027-01-01T05:08:50Z",
+   "elapsed_s": 0.2,
+   "step": "mode auto",
+   "detail": ""
+  },
+  {
+   "t": "2027-01-01T05:08:51Z",
+   "elapsed_s": 1.3,
+   "step": "attack launched",
+   "detail": "web-sqli-probe"
+  },
+  {
+   "t": "2027-01-01T05:08:59Z",
+   "elapsed_s": 9.5,
+   "step": "AI enforced",
+   "detail": "rate_limit 10.77.10.152"
+  },
+  {
+   "t": "2027-01-01T05:09:03Z",
+   "elapsed_s": 13.5,
+   "step": "attack aborted",
+   "detail": "kill switch: ATK01 powered off, rebooting in the background"
+  },
+  {
+   "t": "2027-01-01T05:11:01Z",
+   "elapsed_s": 131.7,
+   "step": "AI action expired",
+   "detail": ""
+  },
+  {
+   "t": "2027-01-01T05:11:03Z",
+   "elapsed_s": 133.4,
+   "step": "MCP country_policy CN outbound",
+   "detail": "pol-e0cdb6550d18"
+  },
+  {
+   "t": "2027-01-01T05:11:36Z",
+   "elapsed_s": 166.6,
+   "step": "China blocked and proven",
+   "detail": "cn=blocked control=connected"
+  },
+  {
+   "t": "2027-01-01T05:11:40Z",
+   "elapsed_s": 170.4,
+   "step": "MCP unblock",
+   "detail": ""
+  },
+  {
+   "t": "2027-01-01T05:12:04Z",
+   "elapsed_s": 194.6,
+   "step": "China revoked and proven",
+   "detail": ""
+  },
+  {
+   "t": "2027-01-01T05:12:06Z",
+   "elapsed_s": 196.2,
+   "step": "restored",
+   "detail": "monitor mode, no China policy, no demo running"
+  }
+ ]
+}

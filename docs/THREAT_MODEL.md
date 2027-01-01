@@ -21,7 +21,7 @@ For *why* this threat model looks the way it does — in plain language — see
 | Poisoner | One or more client sources over time | Sends benign-looking traffic to shift what the learner considers normal |
 | Compromised sensor or spoofer | DMZ/APP host or any lab host | Sends forged syslog lines to the controller |
 | Malicious or mistaken operator / AI agent | MGMT, API or MCP | Holds a token; may issue harmful policy requests (prompt injection into an AI operator included) |
-| Out of scope | Hypervisor/host compromise, FW01 OS compromise, physical access, supply chain of OPNsense/CRS/River | — |
+| Out of scope | Hypervisor/host compromise, FW01 OS compromise, physical access, supply chain of OPNsense/CRS/River | One narrow, deliberate exception (ADR-046): CTRL01 can reach the GNS3 host over SSH, but only to run the fixed, forced `scripts/demo_control.sh` dispatcher (3 words: `start <scenario_id>`/`status`/`abort`); a leaked key still cannot run anything else on the host. This also required opening the host's own `ufw` for inbound SSH from CTRL01's single address (`10.77.50.10`) — previously only the LAN and Tailscale could reach the host's SSH at all |
 
 ## 3. Threats and mitigations
 
@@ -31,7 +31,7 @@ For *why* this threat model looks the way it does — in plain language — see
 |---|---|---|
 | Bypass the WAF to reach APP/DB | FW01 pf: clients reach only WAF01:443; APP accepts WAF01 only; DB accepts APP01 only (37/37 isolation checks) | Lab clients have Internet egress (real-test mode) |
 | Spoof client identity to frame a victim | Identity is the WAF's TCP peer; forged XFF / X-Request-ID overwritten (ADR-007) | — |
-| Low-and-slow or distributed abuse | Per-window features plus WAF/auth evidence | Falls below per-window minimums by design: expected miss |
+| Low-and-slow or distributed abuse | Per-window features plus WAF/auth evidence | Distributed guessing of one account is caught (ADR-052). One guess per address, and slow misuse outside login, stay an expected miss |
 | Encrypted traffic hides payloads from IDS | IDS is supporting evidence only | IDS mostly sees scans and non-HTTPS traffic |
 
 ### 3.2 Enforcement
@@ -48,7 +48,7 @@ For *why* this threat model looks the way it does — in plain language — see
 
 | Threat | Mitigation | Residual |
 |---|---|---|
-| Poisoning the online learner | Authenticated provenance only, taint, tenure, rate and share caps, quarantine with late evidence, sensitive-feature caps, similarity-based corroboration (ADR-028; M4 fix) | 4+ colluding similar tenured sources (documented) |
+| Poisoning the online learner | Authenticated provenance only, taint, tenure, rate and share caps, quarantine with late evidence, sensitive-feature caps, similarity-based corroboration (ADR-028; M4 fix) | 2 or more colluding similar tenured sources can poison the shadow challenger (`artifacts/evidence/award-2026-12-08-hardtests/README.md`) |
 | Promoting a degraded model | Gate with real-attack recall and sensitive invariance; human promotion; probation with automatic rollback (ADR-030) | Gate cannot pass without real attack runs |
 | Evasion by mimicking the profile | Multiple evidence categories; WAF/CRS inline independent of ML | Mimicry of benign behaviour is not detectable by anomaly detection alone |
 | Tampered model artifact | sha256 recorded and verified on load and promotion | Host compromise is out of scope |
@@ -61,6 +61,7 @@ For *why* this threat model looks the way it does — in plain language — see
 | Train/test leakage | Splits by whole run (`assert_disjoint`); thresholds from validation only; holdout disjointness checked by the gate | Single-run CIs describe source variation, not run variation |
 | Mislabelled attack runs | M6 journal: named operator, exact run windows, attacker addresses validated against the ATTACK zone, manifests generated from the journal | Depends on the team following the procedure |
 | Synthetic data cited as results | Synthetic generators labelled; `aggregate` and the gate refuse synthetic data | — |
+| Demo-attack data cited as results | `Purpose.DEMO` and the `demo-trigger` operator marker are both checked by `is_demo()`; `aggregate`/`afw experiment evaluate`, `scorecard`, and `dataset_validation`'s `not_demo_evidence` all refuse it (ADR-046) | A bug in `is_demo()` itself is not independently checked by a second mechanism |
 | Wrong geography | DB-IP database hash-verified, freshness reported, private space never mapped; real-country policies human-only, size-bounded, read back and (outbound) probe-verified; FW01 pulls hash-checked lists only while the controller is alive (ADR-036) | Database accuracy is DB-IP's |
 
 ### 3.5 Telemetry
@@ -77,5 +78,6 @@ For *why* this threat model looks the way it does — in plain language — see
 |---|---|---|
 | AI agent / prompt injection issues harmful actions | MCP tokens are channel `mcp`, operator role at most; every mutation goes through the same validator and audit; no shell tool; no promotion tool; `restart_node CTRL01` refused | An operator-role agent can still request (validated) blocks |
 | Token theft | Tokens stored hashed server-side; role-scoped; API reachable from MGMT only | HTTPS with a lab-CA certificate (ADR-023); a stolen token is still usable from MGMT until revoked |
-| Repudiation | Audit log for every policy, promotion, rollback, mode change and feedback item | Audit log lives on the controller host |
+| Repudiation | Audit log for every policy, promotion, rollback, mode change and feedback item | Hash-chained (ADR-053), but stored on the controller host: a full rewrite shows only against a backup |
 | Secret leakage via Git | Secrets only in `~/.config/afw/`; evidence scanned before commit | — |
+| Demo-trigger key leaked or misused | `authorized_keys` forced `command=` to `scripts/demo_control.sh` only (`restrict,no-pty,no-X11-forwarding,no-agent-forwarding,no-port-forwarding`); scenario allow-list checked independently in `DemoConfig.scenarios`, `demo_control.sh`, and `demo_attack.sh`; `demo.enabled` defaults to `false` in code (`src/afw/config.py`), and is **set `true` in this lab's own deployed `config/lab.yaml`** since its forced-command key is installed; admin role required to start/abort (ADR-046) | A leaked key can still start/abort demo runs (real, if noisy, traffic against ATK01/WAF01) until revoked from the host's `authorized_keys` |

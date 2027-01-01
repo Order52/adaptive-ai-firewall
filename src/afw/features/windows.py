@@ -51,8 +51,11 @@ class SlidingWindows:
         out: list[FeatureVector] = []
         for key in list(self._buf):
             dq = self._buf[key]
-            while dq and dq[0].observed_at < start:
-                dq.popleft()
+            # Not only from the front: after an outage old requests can arrive behind newer ones.
+            if any(o.observed_at < start for o in dq):
+                dq = self._buf[key] = deque(
+                    (o for o in dq if o.observed_at >= start), maxlen=dq.maxlen
+                )
             if not dq:
                 del self._buf[key]
                 self._dirty.discard(key)
@@ -61,6 +64,10 @@ class SlidingWindows:
                 out.append(compute_features(list(dq), self.window, self.catalog, start, now))
             self._dirty.discard(key)
         return out
+
+    def clear(self) -> None:
+        self._buf.clear()
+        self._dirty.clear()
 
     def set_catalog(self, catalog: EndpointCatalog) -> None:
         self.catalog = catalog

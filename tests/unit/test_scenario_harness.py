@@ -157,11 +157,11 @@ def _report(ds: str, recall: float, contained: int) -> ExperimentReport:
     )
 
 
-def _manifest(ds: str, generator: str = "team-run by x") -> DatasetManifest:
+def _manifest(ds: str, generator: str = "team-run by x", purpose: str = "test") -> DatasetManifest:
     return DatasetManifest(
         dataset_id=ds,
         app_id="rental",
-        purpose="test",
+        purpose=purpose,
         scenario="s",
         seed=0,
         start=T0,
@@ -186,3 +186,29 @@ def test_evaluation_refuses_synthetic_and_reports_cis_over_runs():
     assert two["arms"]["M2"]["recall"]["ci95_over_runs"] is None  # too few runs for a CI
     demo = aggregate(reps, [_manifest("r0", "synthetic")], allow_synthetic=True)
     assert demo["label"].startswith("SYNTHETIC")
+
+
+def test_evaluation_refuses_demo_triggered_datasets():
+    reps = [_report(f"r{i}", r, c) for i, (r, c) in enumerate([(0.8, 1), (0.6, 1), (1.0, 0)])]
+    manifests = [_manifest(r.dataset_id) for r in reps]
+    # by purpose=demo
+    with pytest.raises(ValueError, match="demo"):
+        aggregate(reps, [_manifest("r0", purpose="demo"), *manifests[1:]])
+    # by generator marker, independent of purpose
+    with pytest.raises(ValueError, match="demo"):
+        aggregate(reps, [_manifest("r0", generator="demo-trigger"), *manifests[1:]])
+    allowed = aggregate(reps, [_manifest("r0", purpose="demo"), *manifests[1:]], allow_demo=True)
+    assert allowed["label"] == "DEMO - NOT A RESULT"
+    assert allowed["demo_datasets"] == ["r0"]
+
+
+def test_failed_stop_is_recorded_and_frees_the_journal(tmp_path, reg):
+    j = RunJournal(tmp_path)
+    run = j.begin(reg.get("net-portscan"), "team", T0)
+
+    def kill() -> list[str]:
+        raise TimeoutError("gns3 stop timed out")
+
+    out = j.abort(run.run_id, "test", T0, kill)
+    assert out.status is RunStatus.ABORTED and out.kill_result[0].startswith("KILL FAILED")
+    assert j.active() is None

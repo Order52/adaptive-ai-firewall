@@ -156,6 +156,10 @@ class NetworkWindows:
     def tracked_sources(self) -> int:
         return len(self._buf)
 
+    def clear(self) -> None:
+        self._buf.clear()
+        self._last_emit = None
+
     def emit(self, now: datetime) -> list[NetworkVector]:
         if self._last_emit is not None and now - self._last_emit < self.every:
             return []

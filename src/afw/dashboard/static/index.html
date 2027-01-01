@@ -3,15 +3,21 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>AFW Control Plane</title>
+<title>AFW Console</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="/static/vendor/uplot/uPlot.min.css">
 <link rel="stylesheet" href="/static/app.css">
 </head>
 <body>
 <header class="top">
-  <div class="brand">AI-Adaptive-Firewall <span class="muted">control plane</span></div>
+  <div class="brand"><span class="mark" aria-hidden="true"></span>AI-Adaptive-Firewall <span class="muted">operator console</span></div>
   <div class="chips" id="chips"></div>
-  <button id="mcp-btn" class="ghost" type="button">Connect AI agent</button>
-  <button id="token-btn" class="ghost" type="button">API token</button>
+  <div class="push-right">
+    <button id="presenter-btn" class="ghost" type="button" aria-pressed="false" title="Presenter view (P)">Presenter view</button>
+    <button id="theme-btn" class="ghost" type="button" title="Switch light/dark theme">Theme</button>
+    <button id="mcp-btn" class="ghost" type="button">Connect AI agent</button>
+    <button id="token-btn" class="ghost" type="button">API token</button>
+  </div>
 </header>
 <form id="token-form" class="tokenbar" hidden>
   <label for="token-input">API token (viewer role is enough to watch)</label>
@@ -22,6 +28,23 @@
 
 <main>
   <section class="status" id="status" aria-live="polite"><div class="status-main"><span class="status-dot"></span><div><div class="status-title">Connecting…</div><div class="status-sub"></div></div></div><ul class="status-reasons" id="status-reasons"></ul></section>
+  <div class="tab" data-tab="live" hidden>
+  <div class="modebar" id="modebar" aria-label="Operating mode"></div>
+  <div class="dock" id="dock" aria-label="Attack launcher and data source"></div>
+  <section class="story" id="story" aria-label="What is happening, in plain words"></section>
+  <div class="livegrid">
+    <div class="live-left">
+      <div class="stage">
+        <div class="stage-badge" id="stage-badge"></div>
+        <svg id="topo" viewBox="0 0 1080 680" role="img" aria-labelledby="topo-title"><title id="topo-title">Live network topology</title></svg>
+        <div class="legend" id="legend"></div>
+      </div>
+      <div class="feed" aria-label="What just happened"><h3>What just happened</h3><ol id="feed"><li><time></time><span class="empty">Waiting for data…</span></li></ol></div>
+    </div>
+    <div class="live-right"><div class="case" id="case"><div class="empty">Waiting for the controller…</div></div></div>
+  </div>
+  <div class="sr-only" id="announce" aria-live="polite"></div>
+  </div>
   <div class="tab" data-tab="overview" hidden>
   <section class="tiles" id="tiles" aria-label="Key figures"></section>
 
@@ -149,6 +172,11 @@
     </article>
   </section>
   <section class="card">
+    <h2>Sessions unlike any user's</h2>
+    <p class="sub">A model that learned only from legitimate users. It judges a source's last minute: order of pages, pace, repetition, refusals. Kept since the controller last started.</p>
+    <div id="sessions"></div>
+  </section>
+  <section class="card">
     <h2>Static vs statistical vs ML-assisted experiments</h2>
     <p class="sub">Results recorded by <code>afw experiment</code> from captured lab runs. Empty until experiments are run. Predeclared model-selection results (P6/P7/A3, NV1/NV2) are offline and live in <code>RESULTS.md</code>, not here.</p>
     <div id="experiments"></div>
@@ -166,8 +194,19 @@
     </article>
   </section>
   </div>
+  <div class="tab" data-tab="demo" hidden>
+  <section class="card">
+    <h2>Live demo attack <span class="badge"><i style="background:var(--warning)"></i>demo-only</span></h2>
+    <p class="sub">Runs a real, fixed attack tool against this lab's own WAF-protected app, exactly as in <code>docs/TEAM_ATTACK_QUICKSTART.md</code>, so the dashboard's detections and policies above can be watched reacting live. Captured as dataset purpose <code>demo</code>: never counted as scorecard evidence, never used to tune anything (ADR-046). Needs an admin token.</p>
+    <div id="demo"></div>
+  </section>
+  </div>
 </main>
 <div id="tooltip" role="tooltip" hidden></div>
 <script src="/static/app.js"></script>
+<script src="/static/vendor/uplot/uPlot.iife.min.js"></script>
+<script src="/static/live.js"></script>
+<script src="/static/devices.js"></script>
+<script src="/static/mode.js"></script>
 </body>
 </html>

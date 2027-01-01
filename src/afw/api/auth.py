@@ -10,6 +10,7 @@ changes on disk, so ``afw token revoke`` takes effect immediately without a rest
 
 from __future__ import annotations
 
+import contextlib
 import hashlib
 import hmac
 import logging
@@ -91,6 +92,12 @@ class TokenStore:
                 found = principal_
         return found
 
+    def days_left(self, now: datetime) -> dict[str, int]:
+        """Whole days until each token that has an expiry date is refused, by its name."""
+        self._refresh()
+        today = now.date()
+        return {p.name: (exp - today).days for _, p, exp in self._entries if exp is not None}
+
     @staticmethod
     def issue(
         name: str,
@@ -125,6 +132,11 @@ def write_entries(path: Path, entries: list[dict[str, Any]]) -> None:
     fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
     with os.fdopen(fd, "w") as fh:
         fh.write(yaml.safe_dump(entries))
+    if path.exists():  # keep what the service was given (e.g. root:afw 0640), never world-readable
+        st = path.stat()
+        tmp.chmod(st.st_mode & 0o640)
+        with contextlib.suppress(PermissionError):
+            os.chown(tmp, st.st_uid, st.st_gid)
     tmp.replace(path)
 
 

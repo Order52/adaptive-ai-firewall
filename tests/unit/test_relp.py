@@ -136,6 +136,21 @@ def test_acknowledgement_waits_for_queue_space():
     assert "queue_drop" not in r.stats.snapshot()["counts"]
 
 
+def test_another_sensors_backlog_does_not_cost_the_firewall_its_lines():
+    r, w = rx(queue_size=1), Writer()
+    r.lines.put_nowait((WAF, "backlog", "waf"))  # queue full
+
+    async def main():
+        task = asyncio.create_task(r._pump(reader_of(b"alert\n"), w, WAF, "ids"))
+        await asyncio.sleep(0.2)
+        assert r.lines.get_nowait()[1] == "backlog"
+        await task
+
+    asyncio.run(main())
+    assert r.lines.get_nowait()[1] == "alert"
+    assert "queue_drop" not in r.stats.snapshot()["counts"]
+
+
 def test_line_is_dropped_and_counted_after_the_backpressure_limit(monkeypatch):
     monkeypatch.setattr(rcv, "RELP_BACKPRESSURE_S", 0.2)
     r, w = rx(queue_size=1), Writer()

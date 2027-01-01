@@ -28,7 +28,7 @@ from afw.domain.common import utcnow
 from afw.domain.detection import DetectionResult, DetectorKind
 from afw.domain.events import HttpObservation
 from afw.domain.features import FeatureVector
-from afw.domain.network import BlockedConnection, NetworkEvent
+from afw.domain.network import BlockedConnection, NetKind, NetworkEvent
 from afw.domain.policy import Policy, PolicyKind, SourceTarget
 from afw.domain.risk import EvidenceCategory, RiskAssessment, RiskBand
 from afw.features.extract import EndpointCatalog
@@ -36,13 +36,13 @@ from afw.features.network import NetworkWindows
 from afw.features.windows import SlidingWindows
 from afw.ml.inference import InferenceEngine, Strategy
 from afw.ml.network_detector import NetworkNovelty, NetworkVerdict
+from afw.ml.session import SessionFinding, SessionModel, SessionSighting, SessionTracker
 from afw.persistence.repositories import (
     SqlAdaptationRepository,
     SqlAnalysisRepository,
     SqlEventRepository,
 )
 from afw.policy.decision import DecisionEngine, LoginContext
-from afw.policy.response import accounts_behind
 from afw.policy.service import PolicyService
 from afw.profiling.adaptation import DriftMonitor, PersistentReputation, SourceReputation
 from afw.services.challenger import ChallengerLifecycle
@@ -70,6 +70,13 @@ _NON_BEHAVIOUR = frozenset(
     {EvidenceCategory.WAF, EvidenceCategory.AUTH, EvidenceCategory.IDS, EvidenceCategory.HISTORY}
 )
 NET_PENDING_MAX = 50_000  # network events buffered between ticks (~1 s of a busy feed x 100)
+CLOCK_STEP = timedelta(seconds=2)
+LATE_AFTER = timedelta(seconds=60)  # older web records come from a replay or a backlog
+CATCHING_UP_S = 10.0  # a sensor that sent an old record this recently is still behind
+REFILL_S = 0.25  # a sender that had to wait needs 0.1 to 0.2 s before its next lines arrive
+DRAIN_S = 0.8  # longest time one round spends on waiting lines before it assesses
+MAX_SIGHTINGS = 200
+SIGHTING_GAP = timedelta(minutes=5)  # quiet for longer: a new sighting
 IDS_ONLY_EVERY = timedelta(seconds=60)
 HEARTBEAT_STALE_S = (
     150  # sensors send one every 30 s  # re-assess an IDS-only source at most this often
@@ -144,10 +151,14 @@ class Controller:
         self.live: dict[IPv4Address, LiveSource] = {}
         self.timeline: deque[dict[str, object]] = deque(maxlen=720)
         self.lines: queue.Queue[Line] | None = None
+        self._behind_at: float | None = None
         self._stop = threading.Event()
+        self._next_round = threading.Event()  # set: more lines are waiting, do not pause
+        self._backlog = False
         self._threads: list[threading.Thread] = []
         self.policies.on_enforced = self._on_enforced
         self.last_tick: datetime | None = None
+        self.last_tick_mono: float | None = None
         self.tick_ms: deque[float] = deque(maxlen=120)
         # N1: network events are buffered and stored once per tick (one transaction)
         self._net_pending: list[NetworkEvent] = []
@@ -163,6 +174,9 @@ class Controller:
         self._started_at: float | None = None  # set by start(): heartbeats expected
         self.model_error: str | None = None  # trusted models could not be loaded
         self.net_calibration_error: str | None = None
+        self.sessions: SessionTracker | None = None  # ADR-056; None: no model installed
+        self.session_error: str | None = None
+        self.session_sightings: dict[IPv4Address, SessionSighting] = {}  # newest last; in memory
 
     # ------------------------------------------------------------ model state
     def load_net_calibration(self, path: Path) -> None:
@@ -176,6 +190,33 @@ class Controller:
         except (OSError, ValueError, KeyError, TypeError) as exc:
             self.net_calibration_error = str(exc)
             log.error("net_calibration_load_failed", path=str(path), error=str(exc))
+
+    @property
+    def session_state(self) -> str:
+        if self.session_error is not None:
+            return self.session_error
+        if self.sessions is None:
+            return "off"
+        return "acting" if self.cfg.safety.session_rate_limit else "observing"
+
+    def load_session_model(self, path: Path) -> None:
+        """Missing: the detector is off. Unusable: off too, and the reason is shown in health."""
+        if not path.exists():
+            return
+        try:
+            self.sessions = SessionTracker(SessionModel.from_json(json.loads(path.read_text())))
+            self.session_error = None
+        except (
+            OSError,
+            ArithmeticError,
+            LookupError,
+            ValueError,
+            TypeError,
+            AttributeError,
+        ) as exc:
+            self.sessions = None
+            self.session_error = str(exc)
+            log.error("session_model_load_failed", path=str(path), error=str(exc))
 
     def reload(self) -> bool:
         try:
@@ -238,18 +279,24 @@ class Controller:
                     rec = parse_waf_access(payload, sender).model_copy(
                         update={**authed, "received_at": self.clock()}
                     )
-                    self.correlator.add_access(rec)
+                    self.correlator.add_access(rec, late=self._late(rec.observed_at, role))
                     self.stats.seen("waf")
                 case "afw-waf-audit":
-                    self.correlator.add_audit(parse_waf_audit(payload).model_copy(update=authed))
+                    audit = parse_waf_audit(payload).model_copy(update=authed)
+                    # The WAF stamps this one when the request begins. A client that sends its
+                    # request slowly must not make the sensor look behind.
+                    self.correlator.add_audit(audit, late=self._is_old(audit.observed_at))
                     self.stats.seen("waf_audit")
                 case "afw-app":
-                    self.correlator.add_app(parse_app(payload).model_copy(update=authed))
+                    app = parse_app(payload).model_copy(update=authed)
+                    self.correlator.add_app(app, late=self._late(app.observed_at, role))
                     self.stats.seen("app")
                 case "suricata" if is_network_event(payload):
                     ev = parse_suricata_net(payload, sensor_id=str(sender)).model_copy(
                         update={"received_at": self.clock()}
                     )
+                    if ev.kind is not NetKind.FLOW:  # a flow is reported long after it ended
+                        self._late(ev.observed_at, role)
                     self.stats.seen("ids_net")
                     self.stats.inc(f"net_{ev.kind.value}")
                     if len(self._net_pending) < NET_PENDING_MAX:
@@ -260,6 +307,7 @@ class Controller:
                     alert = to_ids_alert(
                         parse_suricata(payload, sensor_id=str(sender)), self.clock()
                     )
+                    self._late(alert.observed_at, role)
                     self.stats.seen("ids")
                     self.stats.inc("ids_authenticated" if role else "ids_unauthenticated")
                     if not self.events.add_ids_alerts([alert]):
@@ -316,11 +364,26 @@ class Controller:
         """Every stored observation reaches the windows and the login tracker."""
         self.windows.add(o)
         self.auth.add(o)
+        if self.sessions is not None:
+            self.sessions.add(o)
+
+    def _is_old(self, observed_at: datetime) -> bool:
+        return self.clock() - observed_at > LATE_AFTER
+
+    def _late(self, observed_at: datetime, role: str | None) -> bool:
+        """Is the record old, and so its sensor behind? Only for records stamped when they are
+        written, never when a request begins."""
+        late = self._is_old(observed_at)
+        if late and role is not None:  # only a real sensor can say that it is behind
+            self.stats.inc(f"late:{role}")
+            self._behind_at = time.monotonic()
+        return late
 
     def degraded(self) -> bool:
         """Evidence is degraded if lines were dropped in the last 60 s, the WAF sensor
-        has gone silent while sources are still being tracked, a sensor is stale, or the
-        trusted models failed to load."""
+        has gone silent while sources are still being tracked, a sensor is stale or still
+        sending old records (its current ones are missing), or the trusted models failed to
+        load."""
         counts = self.stats.snapshot()["counts"]
         assert isinstance(counts, dict)
         drops = int(counts.get("queue_drop", 0)) + int(counts.get("join_overflow", 0))
@@ -334,6 +397,7 @@ class Controller:
         return (
             recent_drop
             or silent
+            or (self._behind_at is not None and now - self._behind_at < CATCHING_UP_S)
             or self.model_error is not None
             or any(h["stale"] for h in self.sensor_health().values())
         )
@@ -362,6 +426,8 @@ class Controller:
         t0 = time.perf_counter()
         now = now or self.clock()
         obs = self.correlator.flush()
+        if self.last_tick is not None and now < self.last_tick - CLOCK_STEP:
+            self._clock_set_back(self.last_tick, now)
         protected = [p.network for p in self.cfg.safety.protected]
         for e in self._flush_net():
             if any(e.client_ip in n for n in protected):
@@ -389,6 +455,9 @@ class Controller:
                 self.stats.inc("duplicate_request_id", len(obs) - len(accepted))
             for o in accepted:
                 self._accept(o)
+        for o in self.correlator.completed():
+            self.stats.inc("completed_late")
+            self.auth.add_late(o, now)
         out: list[RiskAssessment] = []
         if (
             self.last_tick is None
@@ -397,8 +466,10 @@ class Controller:
             self.last_tick = now
             vectors = self.windows.emit(now)
             degraded = self.degraded()
+            findings = self._judge_sessions(now)
             for fv in vectors:
-                out.append(self._process_window(fv, now, degraded))
+                finding = findings.get(fv.source_ip)
+                out.append(self._process_window(fv, now, degraded, finding))
             self._record_timeline(now, vectors, out)
             http_sources = {fv.source_ip for fv in vectors}
             out += self._ids_only(now, http_sources, degraded)
@@ -406,12 +477,58 @@ class Controller:
             self.auth.prune(now)
             if self.lifecycle is not None and self.lifecycle.check(self.app_id, now):
                 self.reload()  # probation breached: the parent champion is active again
+            self.last_tick_mono = time.monotonic()  # only here: a round that failed does not count
         self.tick_ms.append((time.perf_counter() - t0) * 1000)
         return out
 
-    def _process_window(self, fv: FeatureVector, now: datetime, degraded: bool) -> RiskAssessment:
+    def _clock_set_back(self, before: datetime, now: datetime) -> None:
+        """Time sync after boot, or a restored snapshot: start the windows again rather than wait,
+        blind, until the old time is reached."""
+        log.warning("clock_set_back", seconds=(before - now).total_seconds())
+        self.stats.inc("clock_set_back")
+        self.last_tick = None
+        self.windows.clear()
+        self.net_windows.clear()
+        self._ids_only_at.clear()
+        self.correlation.clock_set_back(now)
+        if self.sessions is not None:
+            self.sessions = SessionTracker(self.sessions.model)
+
+    def _judge_sessions(self, now: datetime) -> dict[IPv4Address, SessionFinding]:
+        """A fault in this optional detector must never cost the other detectors a tick."""
+        if self.sessions is None:
+            return {}
+        try:
+            found = self.sessions.judge(now)
+            for ip, f in found.items():
+                self._remember_session(ip, f, now)
+            # switched off: shown to the operator, and no decision or stored record changes
+            return found if self.cfg.safety.session_rate_limit else {}
+        except Exception as exc:
+            self.sessions = None
+            self.session_error = f"switched off after a fault: {exc}"
+            log.exception("session_detector_failed")
+            return {}
+
+    def _remember_session(self, ip: IPv4Address, f: SessionFinding, now: datetime) -> None:
+        seen = self.session_sightings.pop(ip, None)
+        if seen is None or now - seen.last_seen > SIGHTING_GAP:
+            seen = SessionSighting(ip, now, now, f)
+            log.info("session_unlike_users", source=str(ip), score=f.score, drivers=f.drivers)
+        strongest = f if f.score > seen.strongest.score else seen.strongest
+        self.session_sightings[ip] = SessionSighting(ip, seen.first_seen, now, strongest)
+        while len(self.session_sightings) > MAX_SIGHTINGS:
+            del self.session_sightings[next(iter(self.session_sightings))]  # least recently seen
+
+    def _process_window(
+        self,
+        fv: FeatureVector,
+        now: datetime,
+        degraded: bool,
+        finding: SessionFinding | None = None,
+    ) -> RiskAssessment:
         detections = self.inference.score(fv)
-        ra = self.correlation.assess(fv, detections, now, degraded=degraded)
+        ra = self.correlation.assess(fv, detections, now, degraded=degraded, session=finding)
         if self.lifecycle is not None:
             self.lifecycle.observe(fv.app_id, detections)  # probation counts only
         watched = self.policies.has_active(fv.source_ip, {PolicyKind.WATCH})
@@ -501,24 +618,21 @@ class Controller:
             return  # already maximally contained for this service
         prior = self.correlation.prior_enforcements(ra.source_ip, timedelta(hours=6), now)
         accounts = 0
-        if ra.score >= self.cfg.risk.block:  # only a block can be downgraded
-            accounts = accounts_behind(
-                self.events.recent_observations(limit=5000, source_ip=ra.source_ip),
-                now,
-                timedelta(seconds=self.cfg.safety.shared_address_window_s),
-            )
+        # Only these can be held back because the address is shared: a block, a login deny, and a
+        # limit that rests on the session alone.
+        if (
+            ra.score >= self.cfg.risk.block
+            or EvidenceCategory.AUTH in ra.corroborating_categories
+            or any(e.category is EvidenceCategory.SESSION and e.points > 0 for e in ra.evidence)
+        ):
+            window = timedelta(seconds=self.cfg.safety.shared_address_window_s)
+            accounts = self.events.accounts_behind(ra.source_ip, now - window, now)
         active, since, repeats = self.policies.login_controls_of(ra.source_ip, now)
         login = LoginContext(
             active=active,
             failures_since=self.auth.failures_since(ra.source_ip, since, now) if since else 0,
             recent_repeats=repeats,
         )
-        if EvidenceCategory.AUTH in ra.corroborating_categories and not accounts:
-            accounts = accounts_behind(  # shared addresses never get an automatic login deny
-                self.events.recent_observations(limit=5000, source_ip=ra.source_ip),
-                now,
-                timedelta(seconds=self.cfg.safety.shared_address_window_s),
-            )
         intent = self.decisions.decide(ra, prior, now, accounts, login)
         if intent is None:
             return
@@ -535,7 +649,7 @@ class Controller:
             ra.corroborating_categories
         ):
             self.reputation.taint(ra.source_ip, now, f"policy:{intent.kind.value}")
-        self.policies.submit(intent, degraded=degraded or not self.policies.reconciled_since_start)
+        self.policies.submit(intent, degraded=degraded or not self.policies.ready_for(intent.kind))
 
     def _on_enforced(self, p: Policy) -> None:
         if p.kind is PolicyKind.SOURCE_BLOCK and isinstance(p.intent.target, SourceTarget):
@@ -573,35 +687,52 @@ class Controller:
         self.lines = lines
         if lines is not None:  # a live receiver: mTLS sensors must heartbeat
             self._started_at = time.monotonic()
-        self._spawn("processor", self._process_loop, 1.0)
-        self._spawn("reconciler", self.policies.reconcile, 5.0)
+        self._spawn("processor", self._process_loop, 1.0, self._next_round)
+        self.policies.background = True
+        self._spawn("reconciler", self.policies.reconcile, 5.0, self.policies.wake)
         self._spawn("drift", self.check_drift, 30.0)
         self._spawn("retention", self._retention, 3600.0)
         if self.shadow is not None:
             self.shadow.start()
 
-    def _spawn(self, name: str, fn: Callable[[], object], every: float) -> None:
+    def _spawn(
+        self, name: str, fn: Callable[[], object], every: float, wake: threading.Event | None = None
+    ) -> None:
+        """Run ``fn`` every so many seconds, or as soon as ``wake`` is set."""
+        pause = wake or self._stop
+
         def loop() -> None:
             while not self._stop.is_set():
+                if wake is not None:
+                    wake.clear()  # before the work: a request made during it starts another round
                 try:
                     fn()
                 except Exception:
                     log.exception("loop_error", loop=name)
-                self._stop.wait(every)
+                pause.wait(every)
 
         th = threading.Thread(target=loop, name=name, daemon=True)
         th.start()
         self._threads.append(th)
 
     def _process_loop(self) -> None:
+        """Take the waiting lines, then assess. While a backlog comes in, wait for the sender, which
+        sends in bursts, and start the next round at once instead of after the usual pause."""
         if self.lines is not None:
-            for _ in range(5000):
+            until = time.monotonic() + DRAIN_S
+            taken, many = 0, max(1, self.cfg.telemetry.queue_size // 2)
+            while (left := until - time.monotonic()) > 0:
+                wait = min(left, REFILL_S) if self._backlog or taken >= many else 0.0
                 try:
-                    sender, line, role = self.lines.get_nowait()
+                    sender, line, role = self.lines.get(block=wait > 0, timeout=wait or None)
                 except queue.Empty:
                     break
+                taken += 1
                 self.ingest_line(sender, line, role)
+            self._backlog = taken >= many
         self.tick()
+        if self._backlog:
+            self._next_round.set()
 
     def _retention(self) -> None:
         now = self.clock()
@@ -609,9 +740,12 @@ class Controller:
         n = self.analysis.purge_assessments_before(now - self.assessment_retention)
         if n:
             log.info("assessments_purged", count=n)
+        self.policies.repo.purge_rejected_before(now - self.assessment_retention)
         self.analysis.reclaim_space()
 
     def stop(self) -> None:
         self._stop.set()
+        self._next_round.set()
+        self.policies.wake.set()
         if self.shadow is not None:
             self.shadow.stop()

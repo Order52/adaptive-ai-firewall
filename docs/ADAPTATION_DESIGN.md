@@ -91,7 +91,7 @@ rate and share caps. The latest label for a source wins. Switch off with
 | One or two sources pushing malicious "normal" | Tenure, per-source rate and share caps, taint from any negative evidence, corroboration across 3 or more similar sources | M4 §3: before the fix, 140/180 poison windows learned; after it, 0/180 |
 | Gradual evasion of sensitive features | Sensitive features capped at profile q99; gate invariance check | M4: gate correctly fails the adapted challenger on invariance |
 | Regressed or poisoned challenger promoted | Gate, human promotion, probation with automatic rollback | M4 scenario C: rollback after 100 windows |
-| **Not covered** | Four or more colluding, tenured, behaviourally similar sources can corroborate each other | Documented residual risk (M4, ADR-028) |
+| **Not covered** | Two or more colluding, tenured, behaviourally similar sources can corroborate each other (corrected 2026-12-08, `engineering/HARD_TESTS_2026-12-08.md`) | Documented residual risk (M4, ADR-028) |
 
 ## 6. Measured status
 
@@ -106,6 +106,7 @@ rate and share caps. The latest label for a source wins. Switch off with
   fast settings reach a pivot on the recorded drift run (190 windows) where the old defaults did
   not (45). Evidence: `artifacts/evidence/fast-learning-2026-11-18/README.md`.
 * **The gate currently refuses promotion,** for two reasons:
-  * no real labelled attack runs exist (BLOCKED-EXT);
+  * no real labelled attack runs existed at that time (they do now);
   * the adapted challenger lost sensitivity to auth-abuse-like variants (a real
-    finding).
+    finding), and the gate still refuses on it
+    (`artifacts/evidence/award-2026-12-08/challenger-evaluate-20261208.log`).

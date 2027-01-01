@@ -13,7 +13,7 @@ from pathlib import Path
 from typing import Literal
 
 import yaml
-from pydantic import BaseModel, ConfigDict, Field, model_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 from afw.domain.features import WindowSpec
@@ -93,6 +93,13 @@ class SafetyConfig(_Cfg):
         "same features, so their agreement is not independent corroboration; False makes "
         "behaviour-only evidence observe-only (P6 amendment A2). Changing it on a live "
         "deployment needs human authorization",
+    )
+    session_rate_limit: bool = Field(
+        default=False,
+        description="rate limit a source whose session is unlike any legitimate user's, with no "
+        "other evidence (ADR-056). Never a block, never on a shared address. False makes the "
+        "session detector observe-only. Changing it on a live deployment needs human "
+        "authorization",
     )
     shared_address_min_accounts: int = Field(
         default=3,
@@ -208,6 +215,20 @@ class ProbeAgentConfig(_Cfg):
     owns: IPv4Network
     token_file: Path
 
+    @field_validator("url")
+    @classmethod
+    def _literal_ipv4_http_url(cls, v: str) -> str:
+        from urllib.parse import urlsplit
+
+        u = urlsplit(v)
+        try:
+            IPv4Address(u.hostname or "")
+        except ValueError as exc:
+            raise ValueError("probe agent url must use a literal IPv4 address, not a name") from exc
+        if u.scheme not in ("http", "https"):
+            raise ValueError("probe agent url must be http or https")
+        return v
+
 
 class ProbeConfig(_Cfg):
     agents: tuple[ProbeAgentConfig, ...]
@@ -235,6 +256,58 @@ class GeoEnforcementConfig(_Cfg):
     egress_source: IPv4Address | None = None  # agent-owned address in a zone the rule covers
 
 
+class DiagConfig(_Cfg):
+    """Allow-listed read-only diagnostics per device (dashboard "Diagnostics", admin-only).
+
+    Disabled by default. There is no shell and no free-form input anywhere on this path:
+    the command is one of a fixed set, the target is a NAME from ``targets`` below, and the
+    controller reaches a host only through its existing token-authenticated probe agent,
+    which holds its own, independent copy of the target list. Every run is audited and
+    rate-limited, runs with a timeout, and its output is capped."""
+
+    enabled: bool = False
+    timeout_s: float = Field(default=15.0, ge=1, le=60)
+    min_interval_s: float = Field(default=2.0, ge=0)
+    max_output_chars: int = Field(default=6000, ge=200, le=20000)
+    targets: dict[str, EgressTarget] = {}
+
+
+class DemoConfig(_Cfg):
+    """Admin-triggered live demo attacks, run from the host (ADR-046).
+
+    Disabled by default. When enabled, the controller reaches the host over SSH with a
+    key that is forced, on the host side, to run only ``scripts/demo_control.sh`` —
+    the controller never gains any other ability on the host, and the key cannot run
+    an arbitrary command even if it leaked. ``scenarios`` is a second, independent
+    allow-list (on top of the host-side one in the script) checked before any SSH call
+    is made. Demo runs are captured with ``purpose=demo`` and are refused as evidence
+    by ``experiment evaluate``/``scorecard`` (``ml/run_evaluation.is_demo``)."""
+
+    enabled: bool = False
+    host: IPv4Address = IPv4Address("10.77.50.254")
+    ssh_user: str = "gns3"
+    ssh_key_file: Path = Path("/etc/afw/secrets/demo-trigger.key")
+    ssh_known_hosts_file: Path = Path("/etc/afw/secrets/demo-trigger.known_hosts")
+    ssh_timeout_s: float = Field(default=10.0, ge=1)
+    # Only scenarios scripts/demo_attack.sh actually implements a tool command for
+    # (verified working, 2026-12-06; web-bruteforce-login verified 2026-12-07 with a curl
+    # loop against the JSON /login, which answers 401 to wrong credentials).
+    scenarios: tuple[str, ...] = (
+        "web-sqli-probe",
+        "net-portscan",
+        "net-ssh-guessing",
+        "web-content-discovery",
+        "web-bruteforce-login",
+        # ADR-054: verified live before release, results in docs/engineering/DEMO_ATTACKS.md
+        "web-xss-probe",
+        "web-path-traversal",
+        "web-command-injection",
+        "web-credential-spraying",
+        "web-distributed-guessing",
+        "web-catalog-scraping",
+    )
+
+
 class LabConfig(_Cfg):
     name: str
     zones: tuple[ZoneConfig, ...]
@@ -258,6 +331,8 @@ class LabConfig(_Cfg):
     # must carry simulated=True and are labelled as such everywhere.
     geo_simulation: dict[str, tuple[IPv4Address, ...]] = {}
     geo_enforcement: GeoEnforcementConfig = GeoEnforcementConfig()
+    demo: DemoConfig = DemoConfig()
+    diag: DiagConfig = DiagConfig()
 
     @model_validator(mode="after")
     def _references(self) -> LabConfig:

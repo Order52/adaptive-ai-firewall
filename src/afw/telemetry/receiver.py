@@ -222,16 +222,22 @@ class SyslogReceiver:
         if digest in recent:
             self.stats.inc("relp_duplicate")
             return
+        if not await self._offer_waiting(addr, line, role):
+            return  # not remembered: a resend may still get through
+        recent[digest] = None
+        if len(recent) > RELP_DEDUP_LINES:
+            recent.popitem(last=False)
+
+    async def _offer_waiting(self, addr: IPv4Address, line: str, role: str | None) -> bool:
+        """Wait for room in the queue; meanwhile the sender's own buffer takes the load."""
         loop = asyncio.get_running_loop()
         deadline = loop.time() + RELP_BACKPRESSURE_S
         while not self.offer(addr, line, role, count_drop=False):
             if loop.time() >= deadline:
                 self.stats.inc("queue_drop")
-                return  # not remembered: a resend may still get through
+                return False
             await asyncio.sleep(0.05)
-        recent[digest] = None
-        if len(recent) > RELP_DEDUP_LINES:
-            recent.popitem(last=False)
+        return True
 
     async def _pump(
         self,
@@ -250,7 +256,11 @@ class SyslogReceiver:
                     continue
                 except (asyncio.IncompleteReadError, ConnectionError, ssl.SSLError):
                     break
-                self.offer(addr, raw.decode("utf-8", errors="replace").rstrip("\r\n"), role)
+                line = raw.decode("utf-8", errors="replace").rstrip("\r\n")
+                if role is None:
+                    self.offer(addr, line, role)
+                else:  # one sensor's backlog must not cost another sensor its lines
+                    await self._offer_waiting(addr, line, role)
         finally:
             writer.close()
 

@@ -38,7 +38,7 @@ scp -q -F "$SSH_CFG" "$work/db.csv.gz" "$HOST:/tmp/dbip.csv.gz"
 # run from the data dir: the afw settings loader reads ./.env and the ssh user's home is not readable by afwctl
 ssh_ctrl "sudo -u afwctl sh -c 'cd /var/lib/afw && AFW_CONFIG=/etc/afw/lab.yaml AFW_DATA_DIR=/var/lib/afw \
   /opt/afw/venv/bin/afw geoip install /tmp/dbip.csv.gz --release $release \
-  --source https://download.db-ip.com/free/dbip-country-lite-$release.csv.gz'; sudo rm -f /tmp/dbip.csv.gz"
+  --source https://download.db-ip.com/free/dbip-country-lite-$release.csv.gz'; rc=\$?; sudo rm -f /tmp/dbip.csv.gz; exit \$rc"
 ssh_ctrl 'sudo systemctl restart afw-controller'
 sleep 12
 ssh_ctrl 'systemctl is-active afw-controller'

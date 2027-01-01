@@ -42,8 +42,15 @@ def engine(lab_cfg, on: bool) -> DecisionEngine:
 AGREE = [(STAT, 20.0), (ML, 30.0)]  # 50: above rate_limit (45), both detectors anomalous
 
 
-def test_default_keeps_the_existing_behaviour(lab_cfg):
-    assert lab_cfg.safety.behavior_only_rate_limit is True
+def test_lab_config_is_observe_only_and_code_default_is_unchanged(lab_cfg):
+    """ADR-047: the lab config turns the agreement rule off; the code default stays on."""
+    from afw.config import SafetyConfig
+
+    assert lab_cfg.safety.behavior_only_rate_limit is False
+    assert SafetyConfig.model_fields["behavior_only_rate_limit"].default is True
+
+
+def test_switch_on_keeps_the_existing_behaviour(lab_cfg):
     it = engine(lab_cfg, True).decide(ra(AGREE, [ML]), 0, T0)
     assert it is not None and it.kind is PolicyKind.RATE_LIMIT
     assert it.rate_profile is RateProfile.MODERATE

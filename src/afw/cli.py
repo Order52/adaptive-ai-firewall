@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import gc
 import json
 import logging
 import sys
@@ -165,20 +166,30 @@ def serve(
         rx = SyslogReceiver(c.cfg.telemetry, c.stats)
         rx.start()
         lines = rx.lines
-    c.policy_service.reconcile()
-    c.controller.start(lines)
     log = logging.getLogger("afw")
+    try:
+        c.policy_service.reconcile()
+    except Exception:  # the reconciler thread tries again; readiness shows it until then
+        log.exception("first reconciliation failed")
+    c.controller.start(lines)
     cert = key = None
     if c.settings.tls_enabled():
         cert, key = str(c.settings.tls_cert), str(c.settings.tls_key)
         log.info("serving HTTPS on %s:%s (cert %s)", host, port, cert)
     else:
         log.warning("serving plain HTTP on %s:%s (no TLS cert configured)", host, port)
+    api = create_app(c)
+    # What is loaded by now stays for good. Without this, every full garbage collection scans all of
+    # it again and a request waits about 90 ms on CTRL01.
+    gc.collect()
+    gc.freeze()
     uvicorn.run(
-        create_app(c),
+        api,
         host=host,
         port=port,
         log_level="warning",
+        # An open dashboard must not keep a stopping controller alive (30 s were measured).
+        timeout_graceful_shutdown=3,
         ssl_certfile=cert,
         ssl_keyfile=key,
     )
@@ -199,7 +210,7 @@ def ds_list() -> None:
 def ds_capture(
     dataset_id: str,
     manifest: Annotated[Path, typer.Option(help="run manifest from the traffic generator")],
-    purpose: Annotated[str, typer.Option(help="train|validation|test|holdout|drift")],
+    purpose: Annotated[str, typer.Option(help="train|validation|test|holdout|drift|demo")],
 ) -> None:
     """Freeze observations of one recorded run (time range + labels from its manifest)."""
     from afw.correlation.engine import CorrelationEngine
@@ -403,6 +414,8 @@ def scenario_abort(run_id: str, reason: str) -> None:
     _, journal = _harness()
     r = journal.abort(run_id, reason, utcnow(), _kill_atk01)
     typer.echo(f"{r.run_id} {r.status.value}: {r.kill_result}")
+    if any("NOT stopped" in x or x.startswith("KILL FAILED") for x in r.kill_result):
+        raise typer.Exit(1)  # callers must not report the attack as stopped
 
 
 @sc_app.command("watchdog")
@@ -427,14 +440,25 @@ def scenario_manifest(
     run_id: str,
     out: Path,
     benign: Annotated[str, typer.Option(help="comma-separated benign background IPs")] = "",
+    attacker: Annotated[
+        str, typer.Option(help="comma-separated addresses the attack really used")
+    ] = "",
 ) -> None:
     """Write the capture manifest (ground truth from the journal) for `afw dataset capture`."""
+    from ipaddress import IPv4Network
+
     from afw.lab.scenarios import manifest_for
 
     reg, journal = _harness()
     r = journal.get(run_id)
     ips = [IPv4Address(x) for x in benign.split(",") if x]
-    out.write_text(json.dumps(manifest_for(r, reg.get(r.scenario_id), ips), indent=2))
+    spec = reg.get(r.scenario_id)
+    if attacker:
+        used = tuple(IPv4Address(x) for x in attacker.split(",") if x)
+        if any(a not in IPv4Network("10.77.10.0/24") for a in used):
+            raise typer.BadParameter("every attacker address must be in the ATTACK zone")
+        spec = spec.model_copy(update={"attackers": used})
+    out.write_text(json.dumps(manifest_for(r, spec, ips), indent=2))
     typer.echo(f"wrote {out}")
 
 
@@ -749,6 +773,10 @@ def experiment_evaluate(
     allow_synthetic: Annotated[
         bool, typer.Option(help="permit synthetic data (output labelled NOT A RESULT)")
     ] = False,
+    allow_demo: Annotated[
+        bool,
+        typer.Option(help="permit admin-triggered demo datasets (output labelled NOT A RESULT)"),
+    ] = False,
     out: Annotated[Path | None, typer.Option(help="write the JSON report here")] = None,
     version: Annotated[
         int | None, typer.Option(help="evaluate this stored profile version (default: trusted)")
@@ -763,7 +791,7 @@ def experiment_evaluate(
 ) -> None:
     """M6: M0/M1/M2 across labelled attack runs with run-level confidence intervals."""
     from afw.ml.experiments import run_experiment
-    from afw.ml.run_evaluation import aggregate, is_synthetic
+    from afw.ml.run_evaluation import aggregate, is_demo, is_synthetic
     from afw.ml.streaming_arms import streaming_arms
 
     c = _container()
@@ -781,6 +809,12 @@ def experiment_evaluate(
     bad = [m.dataset_id for m in manifests if is_synthetic(m)]
     if bad and not allow_synthetic:
         typer.echo(f"refusing synthetic datasets {bad} (use --allow-synthetic for a labelled demo)")
+        raise typer.Exit(2)
+    bad_demo = [m.dataset_id for m in manifests if is_demo(m)]
+    if bad_demo and not allow_demo:
+        typer.echo(
+            f"refusing demo-triggered datasets {bad_demo} (use --allow-demo for a labelled demo)"
+        )
         raise typer.Exit(2)
     warm_ids = [d for d in warmup.split(",") if d]
     warm_m = [c.datasets.manifest(d) for d in warm_ids]
@@ -803,7 +837,7 @@ def experiment_evaluate(
         )
         for m in manifests
     ]
-    result = aggregate(reports, manifests, allow_synthetic=allow_synthetic)
+    result = aggregate(reports, manifests, allow_synthetic=allow_synthetic, allow_demo=allow_demo)
     text = json.dumps({**result, "per_run": [r.to_dict() for r in reports]}, indent=2, default=str)
     if out:
         out.write_text(text)
@@ -938,17 +972,41 @@ def lab_start(
     nodes: Annotated[list[str] | None, typer.Argument()] = None,
     project: str = "AI-Adaptive-Firewall",
 ) -> None:
-    """Start the given nodes (default: all)."""
+    """Start the given nodes (default: all), firewall first, and wait until they report started."""
+    import httpx
+
     from afw.lab.gns3 import Gns3Client, Gns3Error
 
     c = Gns3Client.from_env()
     p = c.find_project(project)
     if p is None:
         raise Gns3Error(f"project {project} not found; run `afw lab build`")
-    for name, n in c.node_by_name(p["project_id"]).items():
-        if (not nodes or name in nodes) and n["status"] != "started":
+    found = c.node_by_name(p["project_id"])
+    pending, failed = {}, []
+    # FW01 first: every other VM reaches the network through it
+    for name, n in sorted(found.items(), key=lambda kv: kv[0] != "FW01"):
+        if (nodes and name not in nodes) or n["status"] == "started":
+            continue
+        try:
             c.node_action(p["project_id"], n["node_id"], "start")
+        except httpx.TimeoutException:
+            typer.echo(f"{name}: start still in progress")  # continues server-side
+        except (httpx.HTTPError, Gns3Error) as exc:
+            typer.echo(f"{name}: {exc}")  # one bad node must not abort the others
+            failed.append(name)
+            continue
+        pending[name] = n["node_id"]
+    for name, nid in pending.items():
+        try:
+            c.wait_status(p["project_id"], nid, "started", timeout=180)
             typer.echo(f"started {name}")
+        except (httpx.HTTPError, Gns3Error) as exc:
+            typer.echo(f"{name}: {exc}")
+            failed.append(name)
+    failed += [name for name in nodes or [] if name not in found]
+    if failed:
+        typer.echo(f"not started: {', '.join(failed)}")
+        raise typer.Exit(1)
 
 
 @lab_app.command("stop")

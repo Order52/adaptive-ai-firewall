@@ -2,21 +2,22 @@
 
 from __future__ import annotations
 
+import hashlib
 import json
 import re
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from datetime import UTC, datetime
 from ipaddress import IPv4Address
 from typing import Any, TypeVar
 
 from pydantic import BaseModel
-from sqlalchemy import Connection, Engine, Table, delete, desc, insert, select, union, update
+from sqlalchemy import Connection, Engine, Table, delete, desc, func, insert, select, union, update
 from sqlalchemy.exc import IntegrityError
 
 from afw.domain.adaptation import CandidateEvaluation, DriftReport, Feedback
 from afw.domain.common import utcnow
 from afw.domain.detection import DetectionResult, ModelRecord, ModelStatus
-from afw.domain.events import HttpObservation, IdsAlert
+from afw.domain.events import AuthOutcome, HttpObservation, IdsAlert
 from afw.domain.features import FeatureVector
 from afw.domain.learning import (
     ChallengerCheckpoint,
@@ -53,28 +54,57 @@ class _Repo:
                 c.execute(insert(table).values(**values))
 
 
+def _observation_values(o: HttpObservation) -> dict[str, Any]:
+    return {
+        "event_id": o.event_id,
+        "request_id": o.request_id,
+        "app_id": o.app_id,
+        "observed_at": utc_naive(o.observed_at),
+        "client_ip": str(o.client_ip),
+        "body": o.model_dump_json(),
+    }
+
+
 class SqlEventRepository(_Repo):
     def add_observations(self, items: Sequence[HttpObservation]) -> list[HttpObservation]:
-        """Insert observations; return only the ones accepted (new request ids)."""
-        added: list[HttpObservation] = []
+        """Insert observations; return only the ones accepted (new request ids).
+
+        One batched INSERT for the common case (no duplicates in this batch) instead of
+        one INSERT + SAVEPOINT per row -- a real cost at ingest rates in the thousands of
+        req/s (`docs/SLO.md`'s capacity numbers). A pre-check against already-stored
+        request ids keeps the idempotent-replay behaviour (duplicates silently dropped,
+        not re-raised); the per-row SAVEPOINT path is kept as a fallback for the rare
+        case of a genuinely concurrent duplicate insert racing this one, so correctness
+        under concurrency is unchanged.
+        """
+        if not items:
+            return []
         with self.engine.begin() as c:
-            for o in items:
-                try:
-                    with c.begin_nested():
-                        c.execute(
-                            insert(t.observations).values(
-                                event_id=o.event_id,
-                                request_id=o.request_id,
-                                app_id=o.app_id,
-                                observed_at=utc_naive(o.observed_at),
-                                client_ip=str(o.client_ip),
-                                body=o.model_dump_json(),
-                            )
-                        )
-                    added.append(o)
-                except IntegrityError:
-                    continue  # duplicate request id: idempotent replay
-        return added
+            existing = {
+                row.request_id
+                for row in c.execute(
+                    select(t.observations.c.request_id).where(
+                        t.observations.c.request_id.in_([o.request_id for o in items])
+                    )
+                )
+            }
+            new_items = [o for o in items if o.request_id not in existing]
+            if not new_items:
+                return []
+            try:
+                with c.begin_nested():
+                    c.execute(insert(t.observations), [_observation_values(o) for o in new_items])
+                return new_items
+            except IntegrityError:
+                added: list[HttpObservation] = []
+                for o in new_items:
+                    try:
+                        with c.begin_nested():
+                            c.execute(insert(t.observations).values(**_observation_values(o)))
+                        added.append(o)
+                    except IntegrityError:
+                        continue  # duplicate request id: idempotent replay
+                return added
 
     def add_ids_alerts(self, items: Sequence[IdsAlert]) -> list[IdsAlert]:
         """Insert alerts; return only the new ones (content-derived ids, idempotent)."""
@@ -152,6 +182,23 @@ class SqlEventRepository(_Repo):
         )
         with self.engine.connect() as c:
             return _load(HttpObservation, c.execute(q).all())
+
+    def accounts_behind(self, source_ip: IPv4Address, since: datetime, until: datetime) -> int:
+        """Distinct accounts that logged in successfully from one address. Counted over the whole
+        window, however busy the address: a limit on rows would let one client hide the others."""
+        account = func.json_extract(t.observations.c.body, "$.username_hash")
+        q = (
+            select(func.count(account.distinct()))
+            .where(t.observations.c.client_ip == str(source_ip))
+            .where(t.observations.c.observed_at >= utc_naive(since))
+            .where(t.observations.c.observed_at <= utc_naive(until))
+            .where(
+                func.json_extract(t.observations.c.body, "$.auth_outcome")
+                == AuthOutcome.SUCCESS.value
+            )
+        )
+        with self.engine.connect() as c:
+            return int(c.execute(q).scalar_one())
 
     def recent_sources(self, since: datetime) -> list[IPv4Address]:
         """Distinct HTTP client and IDS source addresses seen since ``since``."""
@@ -532,10 +579,24 @@ class SqlPolicyRepository(_Repo):
             rows = _load(Policy, c.execute(q).all())
         return rows[0] if rows else None
 
-    def in_states(self, states: frozenset[PolicyState]) -> list[Policy]:
+    def in_states(
+        self, states: frozenset[PolicyState], since: datetime | None = None
+    ) -> list[Policy]:
         q = select(t.policies.c.body).where(t.policies.c.state.in_([s.value for s in states]))
+        if since is not None:
+            q = q.where(t.policies.c.updated_at >= utc_naive(since))
         with self.engine.connect() as c:
             return _load(Policy, c.execute(q).all())
+
+    def purge_rejected_before(self, cutoff: datetime) -> int:
+        """Refused proposals changed nothing; the audit log keeps their record."""
+        with self.engine.begin() as c:
+            n = c.execute(
+                delete(t.policies)
+                .where(t.policies.c.state == PolicyState.REJECTED.value)
+                .where(t.policies.c.updated_at < utc_naive(cutoff))
+            ).rowcount
+        return int(n)
 
     def recent(self, limit: int = 100) -> list[Policy]:
         q = select(t.policies.c.body).order_by(desc(t.policies.c.updated_at)).limit(limit)
@@ -623,18 +684,65 @@ class SqlSettingsRepository(_Repo):
         self.put("mode", mode.value)
 
 
+def _audit_hash(prev: str, row_id: int, values: Mapping[str, Any]) -> str:
+    body = [prev, row_id, values["at"].isoformat()]
+    body += [values[k] for k in ("actor", "action", "subject", "detail")]
+    return hashlib.sha256(json.dumps(body).encode()).hexdigest()
+
+
 class SqlAuditLog(_Repo):
+    """Append-only log in which every row commits to the previous one (ADR-053).
+
+    ``verify`` finds an edited, inserted, reordered or removed row. It cannot see the newest rows
+    being cut off, or a full rewrite by someone who can write the database; for those, compare
+    ``head`` with a copy kept elsewhere (the encrypted backups contain one).
+    """
+
     def record(self, actor: str, action: str, subject: str, detail: dict[str, object]) -> None:
+        values = {
+            "at": utc_naive(utcnow()),
+            "actor": actor[:64],
+            "action": action[:64],
+            "subject": subject[:64],
+            "detail": json.dumps(detail, default=str),
+        }
         with self.engine.begin() as c:
+            # Insert first: that takes SQLite's write lock, so no other writer can append between
+            # reading the previous hash and storing this one.
+            res = c.execute(insert(t.audit).values(**values))
+            row_id = int(res.inserted_primary_key[0])  # type: ignore[index]
+            prev = c.execute(
+                select(t.audit.c.hash)
+                .where(t.audit.c.id < row_id)
+                .order_by(desc(t.audit.c.id))
+                .limit(1)
+            ).scalar()
             c.execute(
-                insert(t.audit).values(
-                    at=utc_naive(utcnow()),
-                    actor=actor[:64],
-                    action=action[:64],
-                    subject=subject[:64],
-                    detail=json.dumps(detail, default=str),
-                )
+                update(t.audit)
+                .where(t.audit.c.id == row_id)
+                .values(hash=_audit_hash(prev or "", row_id, values))
             )
+
+    def verify(self) -> dict[str, object]:
+        """Recompute the chain. ``broken_at`` is the id of the first row that does not fit."""
+        head, chained, unchained = "", 0, 0
+        broken_at: int | None = None
+        with self.engine.connect() as c:
+            for r in c.execute(select(t.audit).order_by(t.audit.c.id)):
+                if r.hash is None and not chained:
+                    unchained += 1  # written before the chain existed
+                    continue
+                if r.hash != _audit_hash(head, r.id, r._asdict()):
+                    broken_at = r.id
+                    break
+                head, chained = r.hash, chained + 1
+        return {
+            "ok": broken_at is None,
+            "chained": chained,
+            "unchained": unchained,
+            "broken_at": broken_at,
+            "head": head,
+        }
 
     def recent(self, limit: int = 100) -> list[dict[str, object]]:
         q = select(t.audit).order_by(desc(t.audit.c.id)).limit(limit)

@@ -1,0 +1,26 @@
+{
+  "app_id": "rental",
+  "start": "2026-12-08T03:49:58.643134+00:00",
+  "end": "2026-12-08T03:50:23.999937+00:00",
+  "scenario": "net-portscan: port_scan",
+  "seed": 0,
+  "generator": "team-run by claude-session; tooling: team choice, e.g. nmap -sS",
+  "notes": "{\"run_id\": \"run-700124d79a8a\", \"status\": \"ended\", \"abort_reason\": \"\", \"marks\": [[\"2026-12-08T03:50:23.521564+00:00\", \"nmap -sS/-sV complete\"]], \"targets\": [\"10.77.30.10:443/tcp\", \"10.77.30.10:22/tcp\", \"10.77.30.10:80/tcp\", \"10.77.30.10:3306/tcp\"]}",
+  "sources": [
+    {
+      "ip": "10.77.10.10",
+      "role": "attack",
+      "attack_type": "port_scan",
+      "start": "2026-12-08T03:49:58.643134+00:00",
+      "end": "2026-12-08T03:50:23.999937+00:00"
+    },
+    {
+      "ip": "10.77.20.200",
+      "role": "benign"
+    },
+    {
+      "ip": "10.77.20.201",
+      "role": "benign"
+    }
+  ]
+}

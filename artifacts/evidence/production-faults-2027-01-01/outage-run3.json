@@ -1,0 +1,43 @@
+{
+  "answered_by_the_site": 3000,
+  "recorded": 2998,
+  "lost": 2,
+  "waf01_restarted": true,
+  "controller_ready_s": 4.0,
+  "evidence_healthy": true,
+  "controller_counts": {
+    "join_overflow": 0,
+    "queue_drop": 0,
+    "replay_overflow": 0,
+    "orphan_app": 123,
+    "received": 9401,
+    "late:app": 3122
+  },
+  "waiting_files_before_the_cut": [
+    "-rw------- 1 syslog syslog 1049078 Jan  1 13:21 afw_waf_fwd.00000010",
+    "-rw------- 1 syslog syslog 1049458 Jan  1 13:21 afw_waf_fwd.00000011",
+    "-rw------- 1 syslog syslog 1048651 Jan  1 13:21 afw_waf_fwd.00000012",
+    "-rw------- 1 syslog syslog 1048651 Jan  1 13:21 afw_waf_fwd.00000013",
+    "-rw------- 1 syslog syslog 1048687 Jan  1 13:21 afw_waf_fwd.00000014",
+    "-rw------- 1 syslog syslog 1048681 Jan  1 13:21 afw_waf_fwd.00000015",
+    "-rw------- 1 syslog syslog 1048671 Jan  1 13:21 afw_waf_fwd.00000016",
+    "-rw------- 1 syslog syslog 1048663 Jan  1 13:21 afw_waf_fwd.00000017",
+    "-rw------- 1 syslog syslog   41160 Jan  1 13:21 afw_waf_fwd.00000018",
+    "-rw------- 1 syslog syslog     592 Jan  1 13:21 afw_waf_fwd.qi",
+    "+iQueueSize:2:4:5993:"
+  ],
+  "waiting_files_after_the_cut": [
+    "-rw------- 1 syslog syslog 1049078 Jan  1 13:21 afw_waf_fwd.00000010",
+    "-rw------- 1 syslog syslog 1049458 Jan  1 13:21 afw_waf_fwd.00000011",
+    "-rw------- 1 syslog syslog 1048651 Jan  1 13:21 afw_waf_fwd.00000012",
+    "-rw------- 1 syslog syslog 1048651 Jan  1 13:21 afw_waf_fwd.00000013",
+    "-rw------- 1 syslog syslog 1048687 Jan  1 13:21 afw_waf_fwd.00000014",
+    "-rw------- 1 syslog syslog 1048681 Jan  1 13:21 afw_waf_fwd.00000015",
+    "-rw------- 1 syslog syslog 1048671 Jan  1 13:21 afw_waf_fwd.00000016",
+    "-rw------- 1 syslog syslog 1048663 Jan  1 13:21 afw_waf_fwd.00000017",
+    "-rw------- 1 syslog syslog   41160 Jan  1 13:21 afw_waf_fwd.00000018",
+    "-rw------- 1 syslog syslog     591 Jan  1 13:21 afw_waf_fwd.qi",
+    "+iQueueSize:2:4:5993:"
+  ],
+  "pass": true
+}

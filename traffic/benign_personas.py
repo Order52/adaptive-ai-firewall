@@ -30,6 +30,9 @@ Persona sets (AFW_PERSONA_SET, personas mode only):
         stale-link, slow reader, city searcher); AFW_ARCHETYPES=a,b restricts the
         draw. Still legitimate only: valid routes and credentials, at most 3
         mistyped passwords before the right one, an occasional outdated car link.
+    v3  people who follow no script: each has random habits for what to do next (back to
+        the list, filter, reload, several cars at once, log in, book ...);
+        AFW_STYLE=compare instead goes back and forth between a few favourite cars.
 
 Ordinary network activity besides the app (AFW_NET=1, NV1 protocol): each source
 also gets a separate thread with its own random stream (the web journeys draw
@@ -66,6 +69,7 @@ DURATION = float(os.environ.get("AFW_DURATION", "300"))
 SEED = int(os.environ.get("AFW_SEED", "1"))
 MODE = os.environ.get("AFW_MODE", "shared")
 PERSONA_SET = os.environ.get("AFW_PERSONA_SET", "v1")
+STYLE = os.environ.get("AFW_STYLE", "free")
 ARCHETYPES = [a for a in os.environ.get("AFW_ARCHETYPES", "").split(",") if a]
 NET_ONLY = [h for h in os.environ.get("AFW_NET_HABITS", "").split(",") if h]
 NET = os.environ.get("AFW_NET", "0") == "1"
@@ -79,7 +83,14 @@ REVIEWS_SETTING = os.environ.get("AFW_APP_REVIEWS", "auto")
 REVIEWS = REVIEWS_SETTING == "1"
 VALID_USERS = [(f"user{n}", f"pw-{n}") for n in range(1, 51)]
 
-_ctx = ssl.create_default_context(cafile=CA)
+
+def _tls_context(cafile: str | None = None) -> ssl.SSLContext:
+    ctx = ssl.create_default_context(cafile=cafile)
+    ctx.minimum_version = ssl.TLSVersion.TLSv1_2
+    return ctx
+
+
+_ctx = _tls_context(CA)
 
 
 def _request(
@@ -331,15 +342,99 @@ def journey_v2(rng: random.Random, source: str, p: dict) -> None:
     _request(source, "POST", "/logout", cookie=session)
 
 
+def persona_v3(rng: random.Random) -> dict:
+    """Habits of a person who follows no script; drawn once per user."""
+    actions = ("home", "list", "city", "car", "reviews", "reload", "login", "bookings", "book")
+    return {
+        "think": rng.uniform(1.5, 8.0),  # median seconds on a page
+        "spread": rng.uniform(0.5, 0.9),
+        "habits": {a: rng.gammavariate(0.7, 1.0) + 0.02 for a in actions},
+        "tabs": rng.choice([0.0, 0.0, 0.15, 0.3]),  # opens several cars from the list at once
+        "steps": rng.randint(8, 40),
+        "gap": rng.uniform(5.0, 60.0),
+        "typo": rng.uniform(0.0, 0.15),
+        "user": rng.choice(VALID_USERS),
+        "favourites": rng.sample(range(1, 41), rng.randint(2, 4)),
+    }
+
+
+def journey_v3(rng: random.Random, source: str, p: dict) -> None:
+    """One visit by a person who wanders; only valid pages and the person's own account."""
+
+    def read() -> None:
+        time.sleep(min(60.0, p["think"] * rng.lognormvariate(0.0, p["spread"])))
+
+    def get(path: str) -> None:
+        _request(source, "GET", path, cookie=session)
+
+    session: str | None = None
+    compare = STYLE == "compare"
+    car = rng.choice(p["favourites"]) if compare else rng.randint(1, 40)
+    here = rng.choice(["/", "/", "/cars", f"/cars/{car}"])  # some arrive on a shared link
+    get(here)
+    read()
+    for _ in range(rng.randint(p["steps"] // 2, p["steps"])):
+        if compare:
+            action = rng.choices(["car", "list", "reviews", "reload"], [5, 3, 1, 1])[0]
+        else:
+            action = rng.choices(list(p["habits"]), list(p["habits"].values()))[0]
+        if action in ("bookings", "book") and session is None:
+            action = "login"
+        if action == "login" and session is not None:
+            action = "bookings"
+        if action == "reviews" and not REVIEWS:
+            action = "car"
+        if action == "login":
+            name, password = p["user"]
+            if rng.random() < p["typo"]:
+                _request(source, "POST", "/login", body={"username": name, "password": "wrong"})
+                read()
+            _, session = _request(
+                source, "POST", "/login", body={"username": name, "password": password}
+            )
+        elif action == "book":
+            city = CITIES[(car - 1) % 3]
+            body = {"car_id": car, "days": rng.randint(1, 7), "city": city}
+            _request(source, "POST", "/booking", cookie=session, body=body)
+        elif action == "car":
+            many = rng.randint(2, 5) if rng.random() < p["tabs"] and not compare else 1
+            for _ in range(many):
+                car = rng.choice(p["favourites"]) if compare else rng.randint(1, 40)
+                here = f"/cars/{car}"
+                get(here)
+                if many > 1:
+                    time.sleep(rng.uniform(0.3, 1.0))
+        else:
+            if action != "reload":
+                here = {
+                    "home": "/",
+                    "list": "/cars",
+                    "city": f"/cars?city={rng.choice(CITIES)}",
+                    "reviews": f"/cars/{car}/reviews",
+                    "bookings": "/bookings",
+                }[action]
+            get(here)
+        read()
+    if session is not None and rng.random() < 0.5:
+        _request(source, "POST", "/logout", cookie=session)
+
+
+SETS = {
+    "v1": (persona, journey),
+    "v2": (persona_v2, journey_v2),
+    "v3": (persona_v3, journey_v3),
+}
+
+
 def _user(source: str, end: float, seed: int, counts: dict) -> None:
     rng = random.Random(seed)
-    v2 = PERSONA_SET == "v2"
-    p = persona_v2(rng) if v2 else persona(rng)
+    draw, visit = SETS[PERSONA_SET]
+    p = draw(rng)
     print(f"persona {source}: {p}", flush=True)
     time.sleep(rng.uniform(0, p["gap"]))  # users do not all start together
     while time.time() < end:
         try:
-            (journey_v2 if v2 else journey)(rng, source, p)
+            visit(rng, source, p)
             counts[source] = counts.get(source, 0) + 1
         except Exception as exc:
             print(f"journey error from {source}: {exc}", flush=True)
@@ -437,7 +532,7 @@ def _visit(source: str, ip: str, name: str, tls: bool) -> None:
     )
     try:
         if tls:
-            sock = ssl.create_default_context().wrap_socket(sock, server_hostname=name)
+            sock = _tls_context().wrap_socket(sock, server_hostname=name)
         sock.sendall(f"HEAD / HTTP/1.1\r\nHost: {name}\r\nConnection: close\r\n\r\n".encode())
         sock.recv(512)
     finally:

@@ -45,8 +45,19 @@ def ingest(sources: int, rates: list[int], seconds: int) -> None:
     root = Path(__file__).resolve().parent.parent
     uris = ["/", "/properties", "/properties/1", "/login", "/search?q=x", "/bookings"]
     sender = IPv4Address("10.77.30.10")
-    print(f"{'req/s':>6} {'offered':>8} {'joined':>8} {'dropped':>8} {'assessed':>9} "
-          f"{'tick p50':>9} {'tick p95':>9} {'tick max':>9} {'rss MB':>7} {'degraded':>9}")  # fmt: skip
+    columns = (
+        ("req/s", 6),
+        ("offered", 8),
+        ("joined", 8),
+        ("dropped", 8),
+        ("assessed", 9),
+        ("tick p50", 9),
+        ("tick p95", 9),
+        ("tick max", 9),
+        ("rss MB", 7),
+        ("degraded", 9),
+    )
+    print(" ".join(f"{name:>{width}}" for name, width in columns))
     for rate in rates:
         with tempfile.TemporaryDirectory() as tmp:
             settings = Settings(config=root / "config" / "lab.yaml", data_dir=Path(tmp))
@@ -63,7 +74,7 @@ def ingest(sources: int, rates: list[int], seconds: int) -> None:
                 while time.perf_counter() < due:
                     time.sleep(0.001)
                 now_ts = time.time()
-                for j in range(per_slice):
+                for _ in range(per_slice):
                     i = offered
                     offered += 1
                     rid = f"{i:032x}"
@@ -76,8 +87,9 @@ def ingest(sources: int, rates: list[int], seconds: int) -> None:
                     app = {"rid": rid, "app": "rental", "ver": "1.0.0", "route": uri.split("?")[0],
                            "method": "GET", "status": status, "auth": None, "user_h": "u",
                            "ts": now_ts}  # fmt: skip
-                    ctl.ingest_line(sender, "<134>Nov 16 08:00:00 waf01 afw-waf-access: " + json.dumps(acc))
-                    ctl.ingest_line(sender, "<134>Nov 16 08:00:00 app01 afw-app: " + json.dumps(app))
+                    for tag, rec in (("waf01 afw-waf-access", acc), ("app01 afw-app", app)):
+                        line = f"<134>Nov 16 08:00:00 {tag}: {json.dumps(rec)}"
+                        ctl.ingest_line(sender, line)
                 t1 = time.perf_counter()
                 ctl.tick()
                 tick_ms.append((time.perf_counter() - t1) * 1000)
@@ -91,14 +103,16 @@ def ingest(sources: int, rates: list[int], seconds: int) -> None:
             rss = psutil.Process(os.getpid()).memory_info().rss / 2**20
             print(f"{rate:>6} {offered:>8} {joined:>8} {dropped:>8} {n_assess:>9} "
                   f"{pct(tick_ms, .5):>8.0f}ms {pct(tick_ms, .95):>8.0f}ms {max(tick_ms):>8.0f}ms "
-                  f"{rss:>7.0f} {str(ctl.degraded()):>9}")  # fmt: skip
+                  f"{rss:>7.0f} {ctl.degraded()!s:>9}")  # fmt: skip
 
 
 def api(url: str, token: str, ca: str | None, clients: int, seconds: int) -> None:
     import httpx
 
-    paths = ["/api/overview", "/api/health", "/api/policies", "/api/detections", "/api/events",
-             "/api/network", "/api/learning/shadow", "/api/audit", "/api/resources", "/api/metrics"]  # fmt: skip
+    names = (
+        "overview health policies detections events network learning/shadow audit resources metrics"
+    )
+    paths = [f"/api/{name}" for name in names.split()]
     lat: dict[str, list[float]] = {p: [] for p in paths}
     codes: Counter[int] = Counter()
     lock = threading.Lock()
@@ -130,11 +144,20 @@ def api(url: str, token: str, ca: str | None, clients: int, seconds: int) -> Non
     wall = time.time() - t0
     total = sum(codes.values())
     allms = [x for v in lat.values() for x in v]
-    print(f"clients={clients} duration={wall:.0f}s requests={total} ({total / wall:.0f}/s) status={dict(codes)}")
-    print(f"all 200s: p50 {pct(allms, .5):.0f} ms  p95 {pct(allms, .95):.0f} ms  p99 {pct(allms, .99):.0f} ms  max {max(allms, default=0):.0f} ms")
+    print(
+        f"clients={clients} duration={wall:.0f}s requests={total} ({total / wall:.0f}/s) "
+        f"status={dict(codes)}"
+    )
+    print(
+        f"all 200s: p50 {pct(allms, 0.5):.0f} ms  p95 {pct(allms, 0.95):.0f} ms  "
+        f"p99 {pct(allms, 0.99):.0f} ms  max {max(allms, default=0):.0f} ms"
+    )
     for p, v in lat.items():
         if v:
-            print(f"  {p:<22} n={len(v):<5} p50 {statistics.median(v):6.0f}  p95 {pct(v, .95):6.0f}  max {max(v):6.0f} ms")
+            print(
+                f"  {p:<22} n={len(v):<5} p50 {statistics.median(v):6.0f}  "
+                f"p95 {pct(v, 0.95):6.0f}  max {max(v):6.0f} ms"
+            )
 
 
 if __name__ == "__main__":

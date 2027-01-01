@@ -1,0 +1,70 @@
+[
+  {
+    "scenario": "web-distributed-guessing",
+    "run_id": "run-871ed4637dba",
+    "end_state": "done",
+    "attack_sources": {
+      "10.77.10.202": {
+        "peak_score": 25.0,
+        "evidence": [
+          "robust_stats_anomaly"
+        ],
+        "requests": 4
+      },
+      "10.77.10.201": {
+        "peak_score": 25.0,
+        "evidence": [
+          "robust_stats_anomaly"
+        ],
+        "requests": 4
+      },
+      "10.77.10.200": {
+        "peak_score": 25.0,
+        "evidence": [
+          "robust_stats_anomaly"
+        ],
+        "requests": 4
+      },
+      "10.77.10.207": {
+        "peak_score": 25.0,
+        "evidence": [
+          "robust_stats_anomaly"
+        ],
+        "requests": 4
+      },
+      "10.77.10.206": {
+        "peak_score": 25.0,
+        "evidence": [
+          "robust_stats_anomaly"
+        ],
+        "requests": 4
+      },
+      "10.77.10.205": {
+        "peak_score": 25.0,
+        "evidence": [
+          "robust_stats_anomaly"
+        ],
+        "requests": 4
+      },
+      "10.77.10.204": {
+        "peak_score": 25.0,
+        "evidence": [
+          "robust_stats_anomaly"
+        ],
+        "requests": 4
+      },
+      "10.77.10.203": {
+        "peak_score": 25.0,
+        "evidence": [
+          "robust_stats_anomaly"
+        ],
+        "requests": 4
+      }
+    },
+    "contained": "0 of 8",
+    "legitimate_sources_restricted": [],
+    "user_logins_during_attack": {
+      "200": 9
+    }
+  }
+]

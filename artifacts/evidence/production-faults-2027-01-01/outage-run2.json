@@ -1,0 +1,17 @@
+{
+  "answered_by_the_site": 3000,
+  "recorded": 12,
+  "lost": 2988,
+  "waf01_restarted": true,
+  "controller_ready_s": 4.0,
+  "evidence_healthy": true,
+  "controller_counts": {
+    "join_overflow": 0,
+    "queue_drop": 0,
+    "replay_overflow": 0,
+    "orphan_app": 2988,
+    "received": 3023,
+    "late:app": 3000
+  },
+  "pass": false
+}

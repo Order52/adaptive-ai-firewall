@@ -1,0 +1,95 @@
+{
+ "format": 1,
+ "features": [
+  "surprise",
+  "pace",
+  "volume",
+  "breadth",
+  "repetition",
+  "failures",
+  "failed_logins",
+  "failed_accounts",
+  "regularity"
+ ],
+ "session_s": 60,
+ "threshold": 3.4398,
+ "median": [
+  0.74602248997179,
+  0.2002819911123715,
+  4.008723332870871,
+  3.0649090196947704,
+  0.208955223880597,
+  0.0,
+  0.0,
+  0.0,
+  -0.3561135311433101
+ ],
+ "scale": [
+  1.211494429052094,
+  1.2781277760332304,
+  1.2638969065765044,
+  0.9715447560522961,
+  0.21104477611940298,
+  0.13094304737783763,
+  2.3978952727983707,
+  0.6931471805599453,
+  1.1562127347879299
+ ],
+ "visits": {
+  "GET /": 29727,
+  "GET /booking/{booking_id}": 9092,
+  "GET /bookings": 21670,
+  "GET /cars": 29721,
+  "GET /cars/{car_id}": 77234,
+  "POST /booking": 14320,
+  "POST /login": 25206,
+  "POST /logout": 21670
+ },
+ "refusals": {
+  "GET /": 0,
+  "GET /booking/{booking_id}": 0,
+  "GET /bookings": 1,
+  "GET /cars": 0,
+  "GET /cars/{car_id}": 1017,
+  "POST /booking": 1,
+  "POST /login": 3536,
+  "POST /logout": 2
+ },
+ "steps": {
+  "GET /": {
+   "GET /": 6,
+   "GET /cars": 29721
+  },
+  "GET /booking/{booking_id}": {
+   "POST /logout": 9092
+  },
+  "GET /bookings": {
+   "POST /booking": 14320,
+   "POST /logout": 7350
+  },
+  "GET /cars": {
+   "GET /": 845,
+   "GET /cars/{car_id}": 27590,
+   "POST /login": 1282
+  },
+  "GET /cars/{car_id}": {
+   "GET /": 7152,
+   "GET /cars/{car_id}": 49644,
+   "POST /login": 20388
+  },
+  "POST /booking": {
+   "GET /booking/{booking_id}": 9092,
+   "POST /logout": 5228
+  },
+  "POST /login": {
+   "GET /bookings": 21670,
+   "POST /login": 3536
+  },
+  "POST /logout": {
+   "GET /": 21569
+  },
+  "start": {
+   "GET /": 155
+  }
+ }
+}

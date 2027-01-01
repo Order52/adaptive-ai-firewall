@@ -1,0 +1,62 @@
+{
+  "fitted_users": 108,
+  "fitted_sessions": 36916,
+  "users_behind_the_line": 247,
+  "highest_user": 2.752,
+  "threshold": 3.4398,
+  "lowest_attack": 5.39,
+  "attack_peaks": {
+    "command_injection": [
+      21.09,
+      21.84
+    ],
+    "content_discovery": [
+      21.77,
+      21.83,
+      21.83,
+      21.89,
+      21.94,
+      21.94,
+      21.94
+    ],
+    "credential_bruteforce": [
+      10.29,
+      10.3,
+      10.3,
+      10.3,
+      10.51,
+      10.51,
+      10.51
+    ],
+    "credential_bruteforce_slow": [
+      10.38,
+      10.39,
+      10.4
+    ],
+    "credential_spraying": [
+      10.02
+    ],
+    "path_traversal": [
+      21.84,
+      21.84
+    ],
+    "scraping": [
+      5.39,
+      10.5
+    ],
+    "sql_injection": [
+      10.26,
+      10.27,
+      10.28,
+      10.28,
+      10.29,
+      10.29,
+      22.12,
+      22.13
+    ],
+    "xss": [
+      21.83,
+      21.84
+    ]
+  }
+}

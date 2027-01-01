@@ -1,17 +1,22 @@
 # Managed by Ansible (AFW): application events -> CTRL01 telemetry receiver
 module(load="imfile")
-input(type="imfile" File="/var/log/afw/app-events.log" Tag="afw-app:" Ruleset="afw_fwd" reopenOnTruncate="on")
+# PersistStateInterval: save the reading position every 100 lines. By default it is saved only on a
+# clean stop, and after a power cut the whole log is sent again.
+input(type="imfile" File="/var/log/afw/app-events.log" Tag="afw-app:" Ruleset="afw_fwd" reopenOnTruncate="on" PersistStateInterval="100")
 ruleset(name="afw_fwd") {
   # RELP over mutually authenticated TLS to CTRL01 (server identity pinned by name,
   # ADR-038): CTRL01 acknowledges each line once queued; unacknowledged lines are
   # resent after a reconnect, so a dead session loses nothing.
-  # Disk-assisted queue: buffered lines survive a sender restart.
+  # Disk-assisted queue: buffered lines survive a sender restart. From 500 waiting lines on they go
+  # to disk.
+  # What waits here can be lost with the power; afw-log-sender-check then sends the log again (F9).
   action(type="omrelp" target="{{ ctrl_ip }}" port="{{ telemetry_relp_port }}"
          tls="on" tls.authMode="name" tls.permittedPeer=["ctrl01.lab.afw"]
          tls.caCert="/etc/afw/telemetry/ca.pem" tls.myCert="/etc/afw/telemetry/client.pem"
          tls.myPrivKey="/etc/afw/telemetry/client.key"
          template="RSYSLOG_TraditionalForwardFormat"
          queue.type="LinkedList" queue.size="20000" queue.filename="afw_app_fwd"
-         queue.saveOnShutdown="on" queue.maxDiskSpace="100m"
+         queue.saveOnShutdown="on" queue.checkpointInterval="100"
+         queue.highWatermark="500" queue.lowWatermark="100" queue.maxDiskSpace="100m"
          action.resumeRetryCount="-1" action.resumeInterval="10")
 }

@@ -1,0 +1,13 @@
+[Unit]
+Description=AI-Adaptive-Firewall maintenance: %i
+After=afw-lab.service network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+User=@USER@
+WorkingDirectory=@REPO@
+Environment=PATH=@UVDIR@:/usr/local/bin:/usr/bin:/bin
+ExecStart=@REPO@/scripts/scheduled.sh %i
+Nice=10
+TimeoutStartSec=20min

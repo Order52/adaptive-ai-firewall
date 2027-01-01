@@ -1,0 +1,11 @@
+[Unit]
+Description=AI-Adaptive-Firewall: Daily check of the country database age
+
+[Timer]
+Unit=afw-scheduled@geoip.service
+OnCalendar=*-*-* 04:30:00
+# If the host was off at that time, run after the next boot.
+Persistent=true
+
+[Install]
+WantedBy=timers.target

@@ -1,0 +1,37 @@
+{
+ "holdouts": [
+  "p7-sel",
+  "p7-sel-shift",
+  "a3-sel",
+  "real-drift-hold-20261027"
+ ],
+ "versions": {
+  "v2": {
+   "n_windows": 9548,
+   "unknown_route_frac_gt_0_rate": 0.1372,
+   "mean_unknown_route_frac": 0.0074,
+   "robust_stats_flag_rate": 0.1976,
+   "isolation_forest_flag_rate": 0.8354,
+   "half_space_trees_flag_rate": 0.8641,
+   "hst_flag_rate_on_unknown_route_windows_only": 1.0
+  },
+  "v3": {
+   "n_windows": 9548,
+   "unknown_route_frac_gt_0_rate": 0.1372,
+   "mean_unknown_route_frac": 0.0074,
+   "robust_stats_flag_rate": 0.0354,
+   "isolation_forest_flag_rate": 0.3688,
+   "half_space_trees_flag_rate": 0.401,
+   "hst_flag_rate_on_unknown_route_windows_only": 1.0
+  },
+  "v4": {
+   "n_windows": 9548,
+   "unknown_route_frac_gt_0_rate": 0.1372,
+   "mean_unknown_route_frac": 0.0074,
+   "robust_stats_flag_rate": 0.0618,
+   "isolation_forest_flag_rate": 0.3694,
+   "half_space_trees_flag_rate": 0.3792,
+   "hst_flag_rate_on_unknown_route_windows_only": 1.0
+  }
+ }
+}

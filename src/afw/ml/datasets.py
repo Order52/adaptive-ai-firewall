@@ -30,6 +30,7 @@ class Purpose(StrEnum):
     TEST = "test"
     HOLDOUT = "holdout"  # attack families never used for any tuning (Scenario E)
     DRIFT = "drift"  # legitimate application change (Scenario C)
+    DEMO = "demo"  # admin-triggered dashboard demo run: never evidence (see demo/trigger.py)
 
 
 class Role(StrEnum):

@@ -1,3 +1,13 @@
+# AI-Adaptive-Firewall — complete dossier (superseded)
+
+> **Superseded, 2026-12-07.** This snapshot predates the 2026-11-21/2026-12-06 live
+> in-lab attack runs (brute force + SQL injection, scored D1-D4) and ADR-045/ADR-046.
+> Its "Readiness ≈ 80%", gate matrix (§3) and "What remains blocked" (§7-8) describe the
+> project **before** that evidence existed and are no longer current. For the current
+> status, read `docs/FINAL_REPORT.md` and `docs/PROJECT_STATUS.md`. Kept here, like the
+> rest of `docs/archive/`, for its still-accurate offline-CIC-IDS2017 detail (§4-5),
+> which `FINAL_REPORT.md` summarizes rather than repeats.
+
 # AI-Adaptive-Firewall — complete dossier
 
 **Everything in one document: all work done, the audited results, all limitations, and a
@@ -261,7 +271,7 @@ measured honestly.
 
 | Topic | File |
 |---|---|
-| This dossier | `docs/COMPLETE_DOSSIER.md` |
+| This dossier (archived 2026-12-07; see banner above) | `docs/archive/COMPLETE_DOSSIER_2026-10-29.md` |
 | Offline audit (leakage + corrections) | `docs/engineering/OFFLINE_CIC_AUDIT.md` |
 | Revised capability assessment | `docs/engineering/REVISED_ASSESSMENT.md` |
 | Separated gate states | `docs/engineering/GATE_STATES.md` |

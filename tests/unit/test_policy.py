@@ -1,15 +1,18 @@
 from __future__ import annotations
 
+from datetime import timedelta
 from ipaddress import IPv4Address
 
 import pytest
 from sqlalchemy import create_engine
 
+from afw.domain.common import new_id
 from afw.domain.policy import (
     ContractTarget,
     CountryTarget,
     InvalidTransition,
     OperatingMode,
+    Policy,
     PolicyIntent,
     PolicyKind,
     PolicyOrigin,
@@ -293,6 +296,39 @@ def test_country_policy_rejections(svc, target, needle):
     assert not backend.state.blocked_sources
 
 
+def test_expired_applying_policy_is_not_resurrected_as_enforced(svc, clock):
+    # Regression: a policy that expired while still APPLYING (the apply/observe for that
+    # cycle hadn't resolved) is deferred by the sweep to UNKNOWN, not EXPIRING directly,
+    # "resolved next cycle, then expired". If the backend's read-back is stale (still
+    # reports the source blocked from an earlier cycle), _advance must not treat that as
+    # grounds to verify-and-enforce an already-expired policy.
+    service, backend, _ = svc
+    now = clock()
+    p = Policy(
+        policy_id=new_id("pol"),
+        idempotency_key="test-expired-applying",
+        intent=intent(duration=30),
+        state=PolicyState.APPLYING,
+        mode_at_creation=OperatingMode.AUTO,
+        created_at=now - timedelta(seconds=40),
+        updated_at=now - timedelta(seconds=40),
+        effective_at=now - timedelta(seconds=40),
+        expires_at=now - timedelta(seconds=10),  # already expired
+    )
+    service.repo.save(p)
+    # Stale read-back: the backend still reports this source blocked from an earlier
+    # cycle. `fail_next` makes this cycle's apply fail without updating backend.state,
+    # so observe() returns the stale (still-blocked) snapshot.
+    backend.state = backend.state.model_copy(
+        update={"blocked_sources": frozenset({IPv4Address(ATTACKER)})}
+    )
+    backend.fail_next = 1
+    service.reconcile()
+    after = service.repo.get(p.policy_id)
+    assert after.state is not S.ENFORCED
+    assert after.state in (S.EXPIRING, S.EXPIRED)
+
+
 def test_unapplied_proposals_do_not_affect_traffic_but_enforced_ones_do(svc):
     service, _, settings = svc
     kinds = {PolicyKind.SOURCE_BLOCK, PolicyKind.RATE_LIMIT}
@@ -303,7 +339,49 @@ def test_unapplied_proposals_do_not_affect_traffic_but_enforced_ones_do(svc):
     assert service.submit(intent(ip=pending)).state is S.PENDING_APPROVAL
     settings.set_mode(OperatingMode.AUTO, "test")
     assert service.submit(intent(ip=enforced)).state is S.ENFORCED
+    # in auto mode a proposal that waits for a person restricts nobody, so it does not count
+    assert not service.has_active(IPv4Address(pending), kinds)
+    # a monitor-mode record was never applied: after leaving monitor it must not stand in the way
+    assert not service.has_active(IPv4Address(monitored), kinds)
     for ip in (monitored, pending):
-        assert service.has_active(IPv4Address(ip), kinds)  # still de-duplicates proposals
         assert not service.is_affecting(IPv4Address(ip), kinds)  # nothing was applied
     assert service.is_affecting(IPv4Address(enforced), kinds)
+    settings.set_mode(OperatingMode.MONITOR, "test")
+    assert service.has_active(IPv4Address(monitored), kinds)  # deduplicated while monitoring
+    assert service.has_active(IPv4Address(pending), kinds)
+
+
+def test_operator_request_is_not_swallowed_by_a_recorded_ai_proposal(svc):
+    """Regression: in monitor mode the AI's block is only RECORDED. A person asking for the
+    same block must get a real, applied policy, not the AI's unapplied record back."""
+    service, backend, settings = svc
+    settings.set_mode(OperatingMode.MONITOR, "test")
+    ai = service.submit(intent(origin=PolicyOrigin.AI))
+    assert ai.state not in (S.ENFORCED, S.APPLIED_UNVERIFIED)
+    assert IPv4Address(ATTACKER) not in backend.state.blocked_sources
+
+    human = service.submit(intent(origin=PolicyOrigin.OPERATOR))
+    assert human.policy_id != ai.policy_id
+    assert human.state is S.ENFORCED
+    assert IPv4Address(ATTACKER) in backend.state.blocked_sources
+
+    # ...and a second identical operator request is still an idempotent no-op
+    again = service.submit(intent(origin=PolicyOrigin.OPERATOR))
+    assert again.policy_id == human.policy_id
+
+
+def test_operator_request_closes_the_ai_proposal_it_replaces(svc):
+    """A pending AI proposal is closed as superseded (with a pointer), not left pending."""
+    service, _, settings = svc
+    settings.set_mode(OperatingMode.MONITOR, "test")
+    ai = service.submit(intent(origin=PolicyOrigin.AI))
+    assert ai.state is S.VALIDATED
+    human = service.submit(intent(origin=PolicyOrigin.OPERATOR))
+    closed = service.repo.get(ai.policy_id)
+    assert closed.state is S.SUPERSEDED
+    assert closed.history[-1].note == f"superseded by {human.policy_id}"
+    # an operator request the validator REFUSES must not supersede anything
+    ai2 = service.submit(intent(ip="10.77.10.24", origin=PolicyOrigin.AI))
+    refused = service.submit(intent(ip="10.77.10.24", origin=PolicyOrigin.OPERATOR, duration=99999))
+    assert refused.state is not S.ENFORCED
+    assert service.repo.get(ai2.policy_id).state is S.VALIDATED

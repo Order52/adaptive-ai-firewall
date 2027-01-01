@@ -2,18 +2,23 @@
 
 from __future__ import annotations
 
+import contextlib
 import os
+import threading
 import time
-from datetime import datetime, timedelta
+from collections.abc import Iterator
+from datetime import UTC, datetime, timedelta
 from ipaddress import IPv4Address
 from pathlib import Path
 from typing import Annotated, Any, Literal
+from urllib.parse import urlparse
 
 import psutil
 from fastapi import Depends, FastAPI, HTTPException, Query, Request
 from fastapi.responses import FileResponse, JSONResponse, PlainTextResponse
 from fastapi.staticfiles import StaticFiles
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field
+from starlette.middleware.gzip import GZipMiddleware
 
 from afw import __version__
 from afw.api.auth import Principal, Role, TokenStore, require
@@ -29,6 +34,7 @@ from afw.domain.policy import (
     PolicyIntent,
     PolicyKind,
     PolicyOrigin,
+    PolicyState,
     PolicyTarget,
     RateProfile,
 )
@@ -47,6 +53,7 @@ Admin = Annotated[Principal, Depends(require(Role.ADMIN))]
 Firewall = Annotated[Principal, Depends(require(Role.FIREWALL))]
 _PROCESS = psutil.Process(os.getpid())
 _STARTED = time.time()
+DEMO_STATUS_TTL_S = 1.5
 
 
 APP_ID = Field(default="rental", pattern=r"^[a-z0-9_-]{1,32}$")
@@ -137,10 +144,23 @@ def resources(c: Container) -> dict[str, Any]:
     }
 
 
+class DiagRequest(BaseModel):
+    """Two enums and a configured target NAME: there is nowhere to put free-form text."""
+
+    model_config = ConfigDict(extra="forbid")
+    device: Literal["USR01", "ATK01", "FW01", "WAF01"]
+    command: Literal["ping", "tcp", "traceroute", "curl_head", "table_readback"]
+    target: str | None = Field(default=None, max_length=40, pattern=r"^[a-z0-9-]+$")
+
+
 def create_app(c: Container) -> FastAPI:
     app = FastAPI(title="AI-Adaptive-Firewall", version=__version__)
+    probe_slot = threading.Lock()  # one probe at a time; never waited for (busy -> 409)
+    rate_lock = threading.Lock()  # guards only the tiny rate dict below
     app.state.c = c
     app.state.tokens = TokenStore(c.settings.api_tokens_file)
+    # Responses are JSON and repetitive (the live page polls ~100-200 kB lists): compress them.
+    app.add_middleware(GZipMiddleware, minimum_size=1024, compresslevel=5)
     app.add_middleware(
         HardeningMiddleware,
         rate_per_min=c.settings.api_rate_per_min,
@@ -184,6 +204,7 @@ def create_app(c: Container) -> FastAPI:
             "reconciled_since_start": c.policy_service.reconciled_since_start,
             "telemetry_degraded": c.controller.degraded(),
             "model_error": c.controller.model_error,
+            "session_detector": c.controller.session_state,
             "backends": [o.model_dump(mode="json") for o in rep.observed] if rep else [],
             "last_reconcile": rep.at.isoformat() if rep else None,
         }
@@ -206,7 +227,8 @@ def create_app(c: Container) -> FastAPI:
     @app.get("/api/metrics", response_class=PlainTextResponse)
     def metrics(_: Viewer) -> PlainTextResponse:
         return PlainTextResponse(
-            render_metrics(c, _STARTED), media_type="text/plain; version=0.0.4; charset=utf-8"
+            render_metrics(c, _STARTED, app.state.tokens.days_left(datetime.now(UTC))),
+            media_type="text/plain; version=0.0.4; charset=utf-8",
         )
 
     @app.get("/api/whoami")
@@ -249,7 +271,7 @@ def create_app(c: Container) -> FastAPI:
         prof = ctl.inference.profile
         now = utcnow()
         live = sorted(
-            (s for s in ctl.live.values() if now - s.last_seen < timedelta(minutes=2)),
+            (s for s in list(ctl.live.values()) if now - s.last_seen < timedelta(minutes=2)),
             key=lambda s: -s.risk.score,
         )[:25]
         active = c.policy_service.active()
@@ -300,7 +322,7 @@ def create_app(c: Container) -> FastAPI:
             "timeline": list(ctl.timeline)[-180:],
             "active_policies": [p.model_dump(mode="json") for p in active],
             "pending_approval": len(
-                [p for p in c.policies_repo.recent(200) if p.state.value == "pending_approval"]
+                c.policies_repo.in_states(frozenset({PolicyState.PENDING_APPROVAL}))
             ),
             "telemetry": {**c.stats.snapshot(), "sensors": c.controller.sensor_health()},
             "telemetry_degraded": ctl.degraded(),
@@ -336,6 +358,225 @@ def create_app(c: Container) -> FastAPI:
         if c.geoip is None:
             raise HTTPException(503, c.geoip_error or "no GeoIP database")
         return c.geoip
+
+    # ------------------------------------------------------------ access checks
+    # Operator-triggered proof that a restriction is real: one TCP connect made by a lab host's
+    # probe agent to a target chosen BY NAME from the configured allow-list (ADR-036). The device is
+    # also chosen by name and must own a configured probe agent; no address, port or command is
+    # accepted from the caller.
+    zone_device = {"10.77.10.0/24": "ATK01", "10.77.20.0/24": "USR01"}
+
+    def _probe_devices() -> dict[str, IPv4Address]:
+        """Device name -> the address its probe agent runs from (the agent URL's host)."""
+        out: dict[str, IPv4Address] = {}
+        if c.cfg.probes is None or c.policy_service.probe is None:
+            return out
+        for a in c.cfg.probes.agents:
+            name = zone_device.get(str(a.owns))
+            host = urlparse(a.url).hostname
+            if name and host:
+                out[name] = IPv4Address(host)
+        return out
+
+    @contextlib.contextmanager
+    def _probe_slot() -> Iterator[None]:
+        """One probe at a time, never waited for: a second caller is told it is busy."""
+        if not probe_slot.acquire(blocking=False):
+            raise HTTPException(409, "another probe is running; try again in a moment")
+        try:
+            yield
+        finally:
+            probe_slot.release()
+
+    def _egress_cfg() -> Any:
+        g = c.cfg.geo_enforcement
+        if not g.enabled or c.policy_service.probe is None:
+            raise HTTPException(503, "no egress probe configured")
+        return g
+
+    def _device_source(device: str) -> IPv4Address:
+        src = _probe_devices().get(device)
+        if src is None:
+            raise HTTPException(404, "no probe agent on this device")
+        return src
+
+    @app.get("/api/access/targets")
+    def access_targets(_: Viewer) -> dict[str, Any]:
+        g = c.cfg.geo_enforcement
+        rows = [
+            {
+                "name": n,
+                "address": str(t.address),
+                "port": t.port,
+                "country": c.geoip.lookup(t.address) if c.geoip else None,
+            }
+            for n, t in g.egress_targets.items()
+        ]
+        devs = _probe_devices()
+        return {
+            "devices": {d: str(ip) for d, ip in devs.items()},
+            "available": bool(g.enabled and devs),
+            "targets": rows,
+        }
+
+    @app.post("/api/access/egress/{target}")
+    def access_egress(target: str, who: Admin, device: str = "USR01") -> dict[str, Any]:
+        g = _egress_cfg()
+        t = g.egress_targets.get(target)
+        if t is None:
+            raise HTTPException(404, "unknown egress target")
+        src = _device_source(device)
+        probe = c.policy_service.probe
+        assert probe is not None
+        with _probe_slot():
+            connected = probe.egress_connects(src, target)
+        c.audit.record(
+            who.name, "access.egress", target, {"device": device, "connected": connected}
+        )
+        return {
+            "source": str(src),
+            "source_device": device,
+            "target": target,
+            "address": str(t.address),
+            "port": t.port,
+            "country": c.geoip.lookup(t.address) if c.geoip else None,
+            "result": "unavailable"
+            if connected is None
+            else ("connected" if connected else "blocked"),
+            "at": utcnow().isoformat(),
+        }
+
+    @app.post("/api/access/waf")
+    def access_waf(who: Admin, device: str = "USR01") -> dict[str, Any]:
+        _egress_cfg()
+        src = _device_source(device)
+        probe = c.policy_service.probe
+        assert probe is not None
+        with _probe_slot():
+            blocked = probe.source_blocked(src)
+        c.audit.record(who.name, "access.waf", device, {"blocked": blocked})
+        return {
+            "source": str(src),
+            "source_device": device,
+            "target": "WAF01 https (protected app)",
+            "result": "unavailable" if blocked is None else ("blocked" if blocked else "connected"),
+            "at": utcnow().isoformat(),
+        }
+
+    # ------------------------------------------------------------- diagnostics
+    # A fixed, read-only command set. No shell, no PTY, no free-form input: the request is two
+    # enums plus a target NAME from config; hosts are reached only through their token-authenticated
+    # probe agent (which holds its own copy of the target list); table read-backs reuse the
+    # controller's own device reads. Admin-only, audited, rate-limited, timed out, output capped.
+    diag_last: dict[str, float] = {}
+    agent_cmds = ["ping", "tcp", "traceroute", "curl_head"]
+    readback_devices = {"FW01": "opnsense", "WAF01": "waf"}
+
+    def _diag_devices() -> dict[str, list[str]]:
+        out = {d: list(agent_cmds) for d in _probe_devices()}
+        for d in readback_devices:
+            out[d] = ["table_readback"]
+        return out
+
+    @app.get("/api/diag/commands")
+    def diag_commands(_: Viewer) -> dict[str, Any]:
+        d = c.cfg.diag
+        return {
+            "enabled": d.enabled,
+            "devices": _diag_devices() if d.enabled else {},
+            "targets": [
+                {"name": n, "address": str(t.address), "port": t.port} for n, t in d.targets.items()
+            ],
+            "timeout_s": d.timeout_s,
+        }
+
+    @app.post("/api/diag/run")
+    def diag_run(req: DiagRequest, who: Admin) -> dict[str, Any]:
+        d = c.cfg.diag
+        if not d.enabled:
+            raise HTTPException(409, "diagnostics are disabled in the controller config")
+        allowed = _diag_devices().get(req.device)
+        if allowed is None:
+            raise HTTPException(404, "no diagnostics on this device")
+        if req.command not in allowed:
+            raise HTTPException(400, "that command is not on this device's allow-list")
+        now = time.monotonic()
+        with rate_lock:
+            if now - diag_last.get(who.name, -1e9) < d.min_interval_s:
+                raise HTTPException(429, "slow down: one diagnostic every few seconds")
+            diag_last[who.name] = now
+        t0 = time.monotonic()
+        if req.command == "table_readback":
+            text = _table_readback(req.device)
+            shown, code, target = (
+                f"read back {req.device} tables (no command is run on the device)",
+                0,
+                None,
+            )
+        else:
+            if req.target is None or req.target not in d.targets:
+                raise HTTPException(400, "target must be one of the configured names")
+            tgt = d.targets[req.target]
+            src = _device_source(req.device)
+            probe = c.policy_service.probe
+            assert probe is not None
+            with _probe_slot():
+                res = probe.diag(src, req.command, req.target, d.timeout_s)
+            if res is None:
+                text, code = "the probe agent did not answer (unavailable, not a result)", 3
+            elif "error" in res:
+                text, code = f"refused by the agent: {res['error']}", 4
+            else:
+                raw = res.get("exit")
+                code = raw if isinstance(raw, int) and not isinstance(raw, bool) else 5
+                text = str(res.get("output", ""))[: d.max_output_chars]
+            shown = (
+                f"{req.command} {req.target} ({tgt.address}:{tgt.port}) from {req.device} ({src})"
+            )
+            target = req.target
+        c.audit.record(
+            who.name,
+            "diag.run",
+            req.device,
+            {"command": req.command, "target": target, "exit": code},
+        )
+        return {
+            "device": req.device,
+            "command": req.command,
+            "target": target,
+            "shown": shown,
+            "output": text,
+            "exit": code,
+            "ms": round((time.monotonic() - t0) * 1000),
+            "at": utcnow().isoformat(),
+        }
+
+    def _table_readback(device: str) -> str:
+        rep = c.policy_service.last_report
+        obs = next(
+            (o for o in (rep.observed if rep else []) if o.backend == readback_devices[device]),
+            None,
+        )
+        if obs is None:
+            return "no read-back yet"
+        lines = [f"reachable: {obs.reachable}", f"as of: {rep.at.isoformat() if rep else '?'}"]
+        if device == "FW01":
+            lines.append(
+                f"blocked sources (pf table): {sorted(str(i) for i in obs.blocked_sources or [])}"
+            )
+            g = _geo_status().get("enforcement", {})
+            for direction, alias in (("inbound", "AFW_GEO_IN"), ("outbound", "AFW_GEO_OUT")):
+                e = g.get(direction) or {}
+                lines.append(
+                    f"{alias}: countries={e.get('countries', [])} networks={e.get('networks', '?')}"
+                )
+        else:
+            lines.append(f"denied sources: {sorted(str(i) for i in obs.waf_denied_sources or [])}")
+            lines.append(f"rate limited: {sorted(str(i) for i in (obs.rate_limited or {}))}")
+            lines.append(f"rules revision: {obs.revision}")
+        if obs.error:
+            lines.append(f"error: {obs.error}")
+        return "\n".join(lines) + "\n"
 
     @app.get("/api/geo/status")
     def geo_status(_: Viewer) -> dict[str, Any]:
@@ -374,11 +615,13 @@ def create_app(c: Container) -> FastAPI:
 
     # ------------------------------------------------------------ evidence
     @app.get("/api/events")
-    def events(_: Viewer, limit: int = Query(100, le=1000), source: IPv4Address | None = None):  # type: ignore[no-untyped-def]
+    def events(  # type: ignore[no-untyped-def]
+        _: Viewer, limit: int = Query(100, ge=1, le=1000), source: IPv4Address | None = None
+    ):
         return [o.model_dump(mode="json") for o in c.events.recent_observations(limit, source)]
 
     @app.get("/api/detections")
-    def detections(_: Viewer, limit: int = Query(100, le=1000), anomalous: bool = True):  # type: ignore[no-untyped-def]
+    def detections(_: Viewer, limit: int = Query(100, ge=1, le=1000), anomalous: bool = True):  # type: ignore[no-untyped-def]
         return [
             d.model_dump(mode="json")
             for d in c.analysis.recent_detections(limit, anomalous_only=anomalous)
@@ -387,7 +630,7 @@ def create_app(c: Container) -> FastAPI:
     @app.get("/api/assessments")
     def assessments(  # type: ignore[no-untyped-def]
         _: Viewer,
-        limit: int = Query(100, le=1000),
+        limit: int = Query(100, ge=1, le=1000),
         min_score: float = 0.0,
         source: IPv4Address | None = None,
     ):
@@ -428,7 +671,7 @@ def create_app(c: Container) -> FastAPI:
 
     # ------------------------------------------------------------- policies
     @app.get("/api/policies")
-    def policies(_: Viewer, limit: int = Query(100, le=1000)):  # type: ignore[no-untyped-def]
+    def policies(_: Viewer, limit: int = Query(100, ge=1, le=1000)):  # type: ignore[no-untyped-def]
         return [p.model_dump(mode="json") for p in c.policies_repo.recent(limit)]
 
     @app.get("/api/policies/{policy_id}")
@@ -518,7 +761,7 @@ def create_app(c: Container) -> FastAPI:
         }
 
     @app.get("/api/network")
-    def network(_: Viewer, limit: int = 100) -> dict[str, Any]:
+    def network(_: Viewer, limit: int = Query(100, ge=1, le=1000)) -> dict[str, Any]:
         """N1/N2 network view (SHADOW: verdicts are not used by any decision)."""
         ctl = c.controller
         counts = ctl.stats.snapshot()["counts"]
@@ -547,8 +790,30 @@ def create_app(c: Container) -> FastAPI:
             ],
         }
 
+    @app.get("/api/sessions")
+    def sessions(_: Viewer, limit: int = Query(50, ge=1, le=200)) -> dict[str, Any]:
+        """Sources whose session is unlike any legitimate user's (ADR-056), since the last start."""
+        ctl = c.controller
+        return {
+            "state": ctl.session_state,
+            "threshold": ctl.sessions.model.threshold if ctl.sessions else None,
+            "sightings": [
+                {
+                    "source_ip": str(s.source_ip),
+                    "first_seen": s.first_seen.isoformat(),
+                    "last_seen": s.last_seen.isoformat(),
+                    "score": s.strongest.score,
+                    "drivers": [name for name, _ in s.strongest.drivers],
+                    "repeats_other_evidence": not s.strongest.independent,
+                }
+                for s in reversed(list(ctl.session_sightings.values())[-limit:])
+            ],
+        }
+
     @app.get("/api/learning/shadow")
-    def shadow_learning(_: Viewer, app_id: str = "rental", limit: int = 200) -> dict[str, Any]:
+    def shadow_learning(
+        _: Viewer, app_id: str = "rental", limit: int = Query(200, ge=1, le=1000)
+    ) -> dict[str, Any]:
         """Online challenger (shadow only): state, gate outcomes, champion-vs-challenger."""
         sh = c.controller.shadow
         repo = sh.repo if sh else None
@@ -676,12 +941,68 @@ def create_app(c: Container) -> FastAPI:
         return c.experiments.list(name)
 
     @app.get("/api/audit")
-    def audit(_: Viewer, limit: int = Query(100, le=1000)):  # type: ignore[no-untyped-def]
+    def audit(_: Viewer, limit: int = Query(100, ge=1, le=1000)):  # type: ignore[no-untyped-def]
         return c.audit.recent(limit)
+
+    @app.get("/api/audit/verify")
+    def audit_verify(_: Viewer) -> dict[str, Any]:
+        """Recompute the audit hash chain (ADR-053)."""
+        return c.audit.verify()
 
     @app.get("/api/resources")
     def res(_: Viewer) -> dict[str, Any]:
         return resources(c)
+
+    # ------------------------------------------------------------------ demo
+    # Admin-triggered live demo attacks (ADR-046). Disabled by default
+    # (demo.enabled: false); see afw.demo.trigger. Never reachable via MCP.
+    @app.get("/api/demo/config")
+    def demo_config(_: Viewer) -> dict[str, Any]:
+        return {"enabled": c.cfg.demo.enabled, "scenarios": list(c.cfg.demo.scenarios)}
+
+    # Every open dashboard polls the status, and each miss is an SSH login to the host.
+    demo_lock = threading.Lock()
+    demo_cache: tuple[float, dict[str, Any]] | None = None
+
+    def demo_changed() -> None:
+        nonlocal demo_cache
+        demo_cache = None
+
+    @app.get("/api/demo/status")
+    def demo_status(_: Viewer) -> dict[str, Any]:
+        from afw.demo.trigger import status
+
+        nonlocal demo_cache
+        with demo_lock:
+            if demo_cache is None or time.monotonic() - demo_cache[0] > DEMO_STATUS_TTL_S:
+                demo_cache = (time.monotonic(), status(c.cfg.demo).to_dict())
+            return demo_cache[1]
+
+    @app.post("/api/demo/start/{scenario_id}")
+    def demo_start(scenario_id: str, who: Admin) -> dict[str, Any]:
+        from afw.demo.trigger import DemoDisabled, DemoRefused, start
+
+        try:
+            result = start(c.cfg.demo, scenario_id)
+        except DemoDisabled as exc:
+            raise HTTPException(409, str(exc)) from exc
+        except DemoRefused as exc:
+            raise HTTPException(400, str(exc)) from exc
+        demo_changed()
+        c.audit.record(who.name, "demo.start", scenario_id, result.to_dict())
+        return result.to_dict()
+
+    @app.post("/api/demo/abort")
+    def demo_abort(who: Admin) -> dict[str, Any]:
+        from afw.demo.trigger import DemoDisabled, abort
+
+        try:
+            result = abort(c.cfg.demo)
+        except DemoDisabled as exc:
+            raise HTTPException(409, str(exc)) from exc
+        demo_changed()
+        c.audit.record(who.name, "demo.abort", "", result.to_dict())
+        return result.to_dict()
 
     # ------------------------------------------------------------- dashboard
     if STATIC.exists():

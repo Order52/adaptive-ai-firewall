@@ -16,6 +16,7 @@ from fixtures.synthetic import traffic
 from afw.container import build_container
 from afw.domain.policy import OperatingMode, PolicyKind
 from afw.ml.datasets import DatasetManifest, Purpose, Role, SourceLabel
+from afw.ml.inference import Strategy
 from afw.services.explain import explain_policy
 
 BENIGN = [f"10.77.20.{i}" for i in range(11, 21)]
@@ -45,6 +46,8 @@ def _manifest(ds_id, purpose, obs, benign, attack=None):
 @pytest.fixture
 def blocked(settings):
     c = build_container(settings, simulated=True)
+    # The lab default is "statistical" (ADR-045); this test covers the ML arm's snapshots.
+    c.controller.set_strategy(Strategy.ML)
     clock = FakeClock(T0 + timedelta(days=1))
     c.learning.clock = clock
     c.policy_service.clock = clock

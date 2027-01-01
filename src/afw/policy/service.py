@@ -1,6 +1,9 @@
 """Policy lifecycle orchestration and desired-vs-actual reconciliation.
 
-Single serialized writer (``_lock``). Every state change is journaled in the
+``_cycle`` lets one reconciliation at a time talk to devices and probes. ``_lock`` serializes the
+writers and is never held during that, so a slow device cannot hold up detection: a cycle writes a
+policy only if nobody changed it meanwhile, and otherwise leaves it for the next cycle. Lock order:
+``_cycle``, then ``_lock``. Every state change is journaled in the
 policy history and the audit log. Enforcement is level-triggered: each cycle
 computes the full desired state from all non-expired owning policies and asks
 each backend to converge, then verifies by read-back (and traffic probes where
@@ -10,6 +13,7 @@ available) before claiming ENFORCED.
 from __future__ import annotations
 
 import threading
+import time
 from collections.abc import Callable, Iterable
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
@@ -32,7 +36,7 @@ from afw.domain.policy import (
     SourceTarget,
 )
 from afw.policy.geo import DIRECTIONS, Direction, GeoTables
-from afw.policy.validator import PolicyValidator, Verdict
+from afw.policy.validator import ACTIVE_LIMIT, PolicyValidator, Verdict
 from afw.ports.enforcement import (
     ApplyReport,
     DesiredState,
@@ -49,11 +53,17 @@ OWNING_STATES = frozenset({S.APPLYING, S.APPLIED_UNVERIFIED, S.ENFORCED, S.UNKNO
 # States in which a policy is (or may still be) changing the source's traffic. A proposal that is
 # only validated or awaiting approval (monitor mode, approval mode) has not touched anything.
 AFFECTING_STATES = OWNING_STATES | frozenset({S.EXPIRING, S.ROLLBACK_PENDING})
+DEVICE_STATES = AFFECTING_STATES | frozenset({S.FAILED})
 TRACKED_STATES = OWNING_STATES | frozenset(
     {S.VALIDATED, S.PENDING_APPROVAL, S.EXPIRING, S.ROLLBACK_PENDING, S.FAILED}
 )
 MAX_APPLY_ATTEMPTS = 3
 GEO_PROBE_INTERVAL = timedelta(seconds=30)
+REFUSAL_HOLDS = timedelta(minutes=15)  # a person's no outlasts the AI's next decisions
+REFUSED_STATES = frozenset({S.REJECTED, S.ROLLBACK_PENDING, S.ROLLED_BACK})
+PROBE_BUDGET_S = 15.0  # per cycle; silent probe agents must not keep a cycle from ending
+REJECTION_REPEAT = timedelta(minutes=10)  # the same refusal is recorded once in this time
+INTERIM = "interim_until_approved"
 
 
 def idempotency_key(intent: PolicyIntent) -> str:
@@ -69,8 +79,17 @@ def idempotency_key(intent: PolicyIntent) -> str:
     )[:32]
 
 
+def _what(intent: PolicyIntent) -> tuple[str, PolicyKind, str]:
+    """What a refusal is about: this kind of restriction on this target of this application."""
+    return intent.app_id, intent.kind, intent.target.model_dump_json()
+
+
 class PolicyError(ValueError):
     pass
+
+
+class _ChangedMeanwhile(Exception):
+    """Someone else moved this policy on while the devices were being contacted."""
 
 
 @dataclass
@@ -106,11 +125,52 @@ class PolicyService:
         self.geo = geo
         self._geo_probed: dict[str, datetime] = {}
         self._lock = threading.RLock()
-        self.reconciled_since_start = False
+        self._cycle = threading.RLock()
+        # Set while a reconciler thread is running: AI policies are then applied by it, at once,
+        # and not on the thread that analyses traffic.
+        self.background = False
+        self.wake = threading.Event()
+        self._reconciled: set[str] = set()  # backends reached since start
+        self._deadline: dict[str, float] = {}  # monotonic end of each timed policy
+        self._probed: dict[str, float] = {}  # when each policy's traffic was last probed
+        self._probe_s = 0.0  # spent on probes in this cycle
+        self._service_silent = False  # the control probe did not answer in this cycle
+        # When a person last refused this restriction (monotonic); None: they asked for it since.
+        self._refused: dict[tuple[str, PolicyKind, str], float | None] = {}
+        self.bookkeeping_error: str | None = None
+        self.last_cycle: float | None = None  # monotonic time of the last finished cycle
         self._attempts: dict[str, int] = {}
         self.last_report: ReconcileReport | None = None
 
     # ---------------------------------------------------------------- queries
+    @property
+    def reconciled_since_start(self) -> bool:
+        return all(b.name in self._reconciled for b in self.backends)
+
+    def ready_for(self, kind: PolicyKind) -> bool:
+        """The device that would enforce this kind has been reconciled since the start. Another
+        device being down is no reason to stop using this one."""
+        b = self.backend_for(kind)
+        return b is None or b.name in self._reconciled
+
+    def _expired(self, p: Policy, now: datetime) -> bool:
+        """Also true once the policy's duration has really passed, so that a clock set back cannot
+        prolong a restriction."""
+        if p.is_expired(now):
+            return True
+        if p.expires_at is None:
+            return False
+        left = (p.expires_at - now).total_seconds()
+        if p.intent.duration_s is not None:
+            left = min(left, p.intent.duration_s)
+        mono = time.monotonic()
+        return mono >= self._deadline.setdefault(p.policy_id, mono + left)
+
+    def _proposals_hold(self) -> bool:
+        """Outside auto mode a proposal waiting for a person stands in for the action. In auto mode
+        it must not: the source is not restricted at all while it waits."""
+        return self.settings.get_mode() is not OperatingMode.AUTO
+
     def backend_for(self, kind: PolicyKind) -> EnforcementBackend | None:
         return next((b for b in self.backends if kind in b.handles), None)
 
@@ -122,12 +182,28 @@ class PolicyService:
             p.kind in kinds
             and isinstance(p.intent.target, SourceTarget)
             and p.intent.target.source_ip == source
+            and not self._stale_record(p)
             for p in self.repo.in_states(states)
         )
 
+    def _stale_record(self, p: Policy) -> bool:
+        """An AI proposal only recorded in monitor mode, seen after leaving monitor mode. It
+        was never applied, so it must not stand in the way of real enforcement."""
+        return (
+            p.state is S.VALIDATED
+            and p.intent.origin is PolicyOrigin.AI
+            and p.mode_at_creation is OperatingMode.MONITOR
+            and self.settings.get_mode() is not OperatingMode.MONITOR
+        )
+
+    def _enforcing_count(self) -> int:
+        """Policies that count against the active limit: WATCH entries change no traffic."""
+        return sum(1 for p in self.active() if p.kind is not PolicyKind.WATCH)
+
     def has_active(self, source: IPv4Address, kinds: set[PolicyKind]) -> bool:
-        """Enforced or still proposed (pending approval, validated); used to de-duplicate."""
-        return self._against(source, kinds, OWNING_STATES | {S.PENDING_APPROVAL, S.VALIDATED})
+        """Enforced, or proposed where proposals count (not in auto mode); used to de-duplicate."""
+        waiting = {S.PENDING_APPROVAL} if self._proposals_hold() else set()
+        return self._against(source, kinds, OWNING_STATES | {S.VALIDATED} | waiting)
 
     def is_affecting(self, source: IPv4Address, kinds: set[PolicyKind]) -> bool:
         """A policy of these kinds is changing the source's traffic (not merely proposed)."""
@@ -136,16 +212,17 @@ class PolicyService:
     def login_controls_of(
         self, source: IPv4Address, now: datetime, within: timedelta = timedelta(hours=1)
     ) -> tuple[RateProfile | None, datetime | None, int]:
-        """(profile in force or pending, when it started, login controls on the source
-        that ended within ``within``): the inputs of the A3 login ladder."""
-        live = OWNING_STATES | {S.PENDING_APPROVAL, S.VALIDATED}
+        """(profile in force or pending, when it started, login controls that were really applied
+        to the source and ended within ``within``): the inputs of the A3 login ladder."""
+        waiting = {S.PENDING_APPROVAL} if self._proposals_hold() else set()
+        live = OWNING_STATES | {S.VALIDATED} | waiting
         active: RateProfile | None = None
         since: datetime | None = None
         for p in self.repo.in_states(live):
             t = p.intent.target
             if p.kind is not PolicyKind.LOGIN_CONTROL or not isinstance(t, SourceTarget):
                 continue
-            if t.source_ip != source or p.is_expired(now):
+            if t.source_ip != source or self._expired(p, now) or self._stale_record(p):
                 continue
             if active is not RateProfile.LOGIN_DENY:
                 active = p.intent.rate_profile
@@ -157,7 +234,7 @@ class PolicyService:
             and isinstance(p.intent.target, SourceTarget)
             and p.intent.target.source_ip == source
             and p.state in TERMINAL_STATES | {S.EXPIRING, S.SUPERSEDED}
-            and p.state is not S.REJECTED
+            and any(h.to_state in (S.ENFORCED, S.APPLIED_UNVERIFIED) for h in p.history)
             and now - p.updated_at <= within
         )
         return active, since, ended
@@ -166,20 +243,128 @@ class PolicyService:
     def simulate(self, intent: PolicyIntent, degraded: bool = False) -> Verdict:
         mode = self.settings.get_mode()
         return self.validator.validate(
-            intent, mode, len(self.active()), self.clock(), degraded_telemetry=degraded
+            intent, mode, self._enforcing_count(), self.clock(), degraded_telemetry=degraded
         )
 
     def submit(self, intent: PolicyIntent, degraded: bool = False) -> Policy:
+        if intent.origin in (PolicyOrigin.OPERATOR, PolicyOrigin.MCP):
+            self._settle()
+            self._refused[_what(intent)] = None  # wanting it now overrides an earlier refusal
+        policy = self._submit(intent, degraded)
+        if policy.state is S.PENDING_APPROVAL:
+            interim = self._interim(intent, degraded)
+            if interim is not None:
+                self._submit(interim, degraded)
+        return policy
+
+    def _interim(self, intent: PolicyIntent, degraded: bool) -> PolicyIntent | None:
+        """A repeat offender's block is longer than the AI may apply alone, so it waits for a
+        person. Until then: a block of the length the AI may apply, or the source that has earned
+        the longest block would be the one that gets none. The validator judges it as usual."""
+        longest = self.validator.cfg.safety.max_auto_duration_s
+        if (
+            intent.kind is not PolicyKind.SOURCE_BLOCK
+            or intent.origin is not PolicyOrigin.AI
+            or (intent.duration_s or 0) <= longest
+        ):
+            return None
+        interim = intent.model_copy(
+            update={
+                "duration_s": longest,
+                "escalation_level": 0,
+                "reason_codes": (*intent.reason_codes, INTERIM),
+            }
+        )
+        return interim if self._may_act(interim, self.simulate(interim, degraded)) else None
+
+    def _may_act(self, intent: PolicyIntent, verdict: Verdict) -> bool:
+        """The validator allows the AI to act alone, and no person has just refused or ended the
+        same kind of restriction on this target. Until that wears off the AI can only propose it."""
+        if not verdict.auto_eligible:
+            return False
+        key = _what(intent)
+        if key in self._refused:  # a change of the clock does not matter here
+            at = self._refused[key]
+            return at is None or time.monotonic() - at >= REFUSAL_HOLDS.total_seconds()
+        now = self.clock()
+        return not any(  # from before a restart
+            _what(p.intent) == key
+            and any(
+                h.to_state in (S.REJECTED, S.ROLLBACK_PENDING)
+                and h.actor != "validator"
+                and abs(now - h.at) < REFUSAL_HOLDS
+                for h in p.history
+            )
+            for p in self.repo.in_states(REFUSED_STATES, since=now - REFUSAL_HOLDS)
+        )
+
+    def _waiting(self, intent: PolicyIntent) -> Policy | None:
+        """The AI's own proposal of this kind for this target that waits for a person."""
+        return next(
+            (
+                p
+                for p in self.repo.in_states(frozenset({S.PENDING_APPROVAL}))
+                if p.kind is intent.kind
+                and p.intent.target == intent.target
+                and p.intent.origin is PolicyOrigin.AI
+            ),
+            None,
+        )
+
+    def _submit(self, intent: PolicyIntent, degraded: bool) -> Policy:
         with self._lock:
             now = self.clock()
             key = idempotency_key(intent)
-            existing = self.repo.by_idempotency_key(key)
-            if existing is not None and existing.state in TRACKED_STATES - {S.FAILED}:
-                return existing  # duplicate decision: idempotent no-op
+            owner = next(
+                (p for p in self.repo.in_states(OWNING_STATES) if p.idempotency_key == key), None
+            )
+            human = intent.origin in (PolicyOrigin.OPERATOR, PolicyOrigin.MCP)
+            supersede: Policy | None = None
+            if owner is not None:
+                # A person asking for longer than the AI's enforced action replaces it;
+                # anything else is already in force: idempotent no-op.
+                outlasts = (
+                    human
+                    and owner.intent.origin is PolicyOrigin.AI
+                    and owner.state is S.ENFORCED
+                    and owner.expires_at is not None
+                    and intent.duration_s is not None
+                    and now + timedelta(seconds=intent.duration_s) > owner.expires_at
+                )
+                if not outlasts:
+                    return owner
+                supersede = owner
+            existing = None if owner is not None else self.repo.by_idempotency_key(key)
+            bridging = INTERIM in intent.reason_codes  # stands beside the proposal
+            waiting = None if human or bridging or self._proposals_hold() else self._waiting(intent)
+            if waiting is not None and owner is None:
+                # Held back by a passing reason (ten actions this minute, degraded telemetry) that
+                # may be gone: apply it now, or keep the one proposal.
+                if not self._may_act(intent, self.simulate(intent, degraded)):
+                    return waiting
+                supersede = waiting
+            elif (
+                existing is not None
+                and existing.state in TRACKED_STATES - {S.FAILED}
+                and not self._stale_record(existing)
+            ):
+                human_over_proposal = (
+                    human
+                    and existing.intent.origin is PolicyOrigin.AI
+                    and existing.state not in OWNING_STATES
+                )
+                # An AI proposal that was only recorded (monitor mode) or awaits approval owns
+                # nothing on the device, so it must not swallow a person's explicit request.
+                if not human_over_proposal:
+                    return existing  # duplicate decision: idempotent no-op
+                if existing.state in (S.VALIDATED, S.PENDING_APPROVAL):
+                    supersede = existing  # closed below once the new request is accepted
+            elif existing is not None and self._stale_record(existing):
+                supersede = existing
 
             mode = self.settings.get_mode()
             verdict = self.validator.validate(
-                intent, mode, len(self.active()), now, degraded_telemetry=degraded
+                intent, mode, self._enforcing_count(), now, degraded_telemetry=degraded
             )
             policy = Policy(
                 policy_id=new_id("pol"),
@@ -193,16 +378,28 @@ class PolicyService:
             )
             actor = intent.requested_by
             if not verdict.ok:
+                last = None if human else self.repo.by_idempotency_key(key)
+                if (
+                    last is not None
+                    and last.state is S.REJECTED
+                    and last.validation_notes == policy.validation_notes
+                    and timedelta(0) <= now - last.updated_at < REJECTION_REPEAT
+                ):
+                    return last  # decided again every few seconds: one record is enough
                 policy = policy.with_state(S.REJECTED, "validator", now, "; ".join(verdict.errors))
                 self._save(policy, "rejected")
                 return policy
 
             policy = policy.with_state(S.VALIDATED, "validator", now)
-            human = intent.origin in (PolicyOrigin.OPERATOR, PolicyOrigin.MCP)
             if intent.kind is PolicyKind.WATCH:
                 policy = self._start_apply(
                     policy, actor, now, "monitoring escalation (no traffic effect)"
                 )
+                # nothing to put on a device, so nothing to wait for
+                policy = policy.with_state(S.APPLIED_UNVERIFIED, "controller", now)
+                policy = policy.with_state(S.ENFORCED, "controller", now, "watchlist active")
+                seen: dict[str, str | bool | float] = {"readback": True, "traffic": "n/a"}
+                policy = policy.model_copy(update={"verification": seen})
             elif human:
                 policy = policy.model_copy(update={"approved_by": actor})
                 policy = self._start_apply(policy, actor, now, "operator-requested")
@@ -210,13 +407,23 @@ class PolicyService:
                 policy = policy.activate(now)  # expiry clock for the record only
                 self._save(policy, "recorded (monitor mode, not applied)")
                 return policy
-            elif verdict.auto_eligible:
+            elif self._may_act(intent, verdict):
                 self.validator.record_auto(now)
                 policy = self._start_apply(policy, "auto", now, "limited-automatic mode")
             else:
                 policy = policy.with_state(S.PENDING_APPROVAL, "controller", now)
             self._save(policy, "submitted")
+            if supersede is not None:
+                # The person's request replaces the AI's pending proposal: close it, do not leave
+                # it "pending" next to the policy that actually does the work.
+                closed = supersede.with_state(
+                    S.SUPERSEDED, actor, now, f"superseded by {policy.policy_id}"
+                )
+                self._save(closed, "superseded")
         if policy.state is S.APPLYING:
+            if self.background and not human:
+                self.wake.set()
+                return policy
             self.reconcile()
             policy = self.repo.get(policy.policy_id) or policy
         return policy
@@ -228,8 +435,11 @@ class PolicyService:
                 raise PolicyError(f"policy is {p.state}, not pending approval")
             now = self.clock()
             verdict = self.validator.validate(
-                p.intent, OperatingMode.ASSISTED, len(self.active()), now
+                p.intent, OperatingMode.ASSISTED, self._enforcing_count(), now
             )
+            if verdict.errors and all(e.startswith(ACTIVE_LIMIT) for e in verdict.errors):
+                # passes by itself: the proposal must survive it
+                raise PolicyError(f"{verdict.errors[0]}; the proposal stays pending")
             if not verdict.ok:
                 p = p.with_state(S.REJECTED, "validator", now, "; ".join(verdict.errors))
                 self._save(p, "rejected at approval")
@@ -237,30 +447,60 @@ class PolicyService:
             p = p.model_copy(update={"approved_by": actor})
             p = self._start_apply(p, actor, now, "approved")
             self._save(p, "approved")
+            self._refused[_what(p.intent)] = None
         self.reconcile()
         return self._get(policy_id)
 
     def reject(self, policy_id: str, actor: str, reason: str) -> Policy:
+        self._settle()
         with self._lock:
             p = self._get(policy_id)
             p = p.with_state(S.REJECTED, actor, self.clock(), reason)
             self._save(p, "rejected by operator")
-            return p
+            self._refused[_what(p.intent)] = time.monotonic()
+        self._end_bridge(p, actor)
+        return p
+
+    def _end_bridge(self, p: Policy, actor: str) -> None:
+        """End the temporary block if ``p`` was a block of the same source. The refusal is already
+        stored, so no new one can appear; one that is just being applied is ended after that."""
+        for _ in range(4):
+            with self._lock:
+                bridges = [
+                    q
+                    for q in self.repo.in_states(OWNING_STATES | {S.FAILED})
+                    if _what(q.intent) == _what(p.intent) and INTERIM in q.intent.reason_codes
+                ]
+                for q in bridges:
+                    if q.state is not S.APPLYING:
+                        q = q.with_state(S.ROLLBACK_PENDING, actor, self.clock(), "refused")
+                        self._save(q, "rollback requested")
+            if not bridges:
+                return
+            self.reconcile()
 
     def revoke(self, policy_id: str, actor: str, reason: str = "revoked") -> Policy:
+        self._settle()
         with self._lock:
             p = self._get(policy_id)
             now = self.clock()
             if p.state in (S.VALIDATED, S.PENDING_APPROVAL):
-                p = p.with_state(
-                    S.EXPIRED if p.state is S.VALIDATED else S.REJECTED, actor, now, reason
-                )
+                p = p.with_state(S.REJECTED, actor, now, reason)
                 self._save(p, "withdrawn")
-                return p
-            p = p.with_state(S.ROLLBACK_PENDING, actor, now, reason)
-            self._save(p, "rollback requested")
-        self.reconcile()
+            else:
+                p = p.with_state(S.ROLLBACK_PENDING, actor, now, reason)
+                self._save(p, "rollback requested")
+            self._refused[_what(p.intent)] = time.monotonic()
+        self._end_bridge(p, actor)
+        if p.state is S.ROLLBACK_PENDING:
+            self.reconcile()
         return self._get(policy_id)
+
+    def _settle(self) -> None:
+        """A person's request must not meet a policy that is just being applied: that state can
+        neither be revoked nor replaced."""
+        if self.repo.in_states(frozenset({S.APPLYING})):
+            self.reconcile()
 
     # --------------------------------------------------------- reconciliation
     def desired_state(self, now: datetime) -> DesiredState:
@@ -271,7 +511,7 @@ class PolicyService:
         contracts: dict[str, ContractTarget] = {}
         geo: dict[Direction, set[str]] = {d: set() for d in DIRECTIONS}
         for p in self.repo.in_states(OWNING_STATES):
-            if p.is_expired(now):
+            if self._expired(p, now):
                 continue
             t = p.intent.target
             if p.kind is PolicyKind.SOURCE_BLOCK and isinstance(t, SourceTarget):
@@ -312,12 +552,15 @@ class PolicyService:
         )
 
     def reconcile(self) -> ReconcileReport:
-        with self._lock:
-            now = self.clock()
-            report = ReconcileReport(at=now)
-            self._sweep_expiry(now, report)
-            desired = self.desired_state(now)
-            geo_error = self._publish_geo(desired)
+        with self._cycle:
+            with self._lock:
+                now = self.clock()
+                report = ReconcileReport(at=now)
+                error = self._guarded("expiry", lambda: self._sweep_expiry(now, report))
+                desired = self.desired_state(now)
+                before = {p.policy_id: p.state for p in self.repo.in_states(DEVICE_STATES)}
+                self._deadline = {k: v for k, v in self._deadline.copy().items() if k in before}
+                geo_error = self._publish_geo(desired)
             observed: dict[str, ObservedState] = {}
             applied: dict[str, ApplyReport] = {}
             for b in self.backends:
@@ -334,19 +577,39 @@ class PolicyService:
                     obs = ObservedState(backend=b.name, reachable=False, error=str(exc))
                 observed[b.name] = obs
                 report.observed.append(obs)
-            self._advance(now, desired, applied, observed, report, geo_error)
-            if all(o.reachable for o in observed.values()):
-                self.reconciled_since_start = True
-                for b in self.backends:
-                    beat = getattr(b, "heartbeat", None)
-                    if callable(beat):
-                        try:
-                            beat()
-                            report.heartbeat = True
-                        except Exception as exc:
-                            log.warning("heartbeat_failed", backend=b.name, error=str(exc))
+            # Each device hears from us as long as *it* can be managed. Were one silent device to
+            # stop all heartbeats, FW01 would flush its blocks because the WAF is down.
+            # This comes before the probes, which can be slow.
+            for b in self.backends:
+                if not observed[b.name].reachable:
+                    continue
+                self._reconciled.add(b.name)
+                beat = getattr(b, "heartbeat", None)
+                if callable(beat):
+                    try:
+                        beat()
+                        report.heartbeat = True
+                    except Exception as exc:
+                        log.warning("heartbeat_failed", backend=b.name, error=str(exc))
+            self._probe_s, self._service_silent = 0.0, False
+            late = self._guarded(
+                "advance",
+                lambda: self._advance(now, desired, applied, observed, report, before, geo_error),
+            )
+            self.bookkeeping_error = late or error
             self.last_report = report
+            self.last_cycle = time.monotonic()
             return report
+
+    def _guarded(self, step: str, fn: Callable[[], None]) -> str | None:
+        """A full disk or locked database must not keep restrictions in force: what the devices
+        should enforce is computed from the clock, so bookkeeping can catch up later."""
+        try:
+            fn()
+        except Exception as exc:
+            log.exception("policy_bookkeeping_failed", step=step)
+            return f"{step}: {type(exc).__name__}"
+        return None
 
     # ---------------------------------------------------------------- helpers
     def _start_apply(self, p: Policy, actor: str, now: datetime, note: str) -> Policy:
@@ -354,7 +617,7 @@ class PolicyService:
 
     def _sweep_expiry(self, now: datetime, report: ReconcileReport) -> None:
         for p in self.repo.in_states(OWNING_STATES | {S.VALIDATED, S.PENDING_APPROVAL}):
-            if not p.is_expired(now) and not (
+            if not self._expired(p, now) and not (
                 p.state is S.PENDING_APPROVAL
                 and p.intent.duration_s
                 and now - p.created_at > timedelta(seconds=p.intent.duration_s)
@@ -439,115 +702,148 @@ class PolicyService:
         applied: dict[str, ApplyReport],
         observed: dict[str, ObservedState],
         report: ReconcileReport,
+        before: dict[str, PolicyState],
         geo_error: str | None = None,
     ) -> None:
-        for p in self.repo.in_states(OWNING_STATES | {S.EXPIRING, S.ROLLBACK_PENDING, S.FAILED}):
-            if p.kind is PolicyKind.WATCH:
-                if p.state in (S.APPLYING,):
-                    p = self._transition(p, S.APPLIED_UNVERIFIED, "controller", now, "", report)
+        tracked = self.repo.in_states(DEVICE_STATES)
+        self._probed = {p.policy_id: self._probed.get(p.policy_id, 0.0) for p in tracked}
+        for p in sorted(tracked, key=lambda q: self._probed[q.policy_id]):  # longest unprobed first
+            if before.get(p.policy_id) is not p.state:
+                continue  # new or changed while the devices were contacted: not in ``desired``
+            try:
+                self._advance_one(p, now, desired, applied, observed, report, geo_error)
+            except _ChangedMeanwhile:
+                log.info("policy_changed_during_cycle", id=p.policy_id)
+
+    def _advance_one(
+        self,
+        p: Policy,
+        now: datetime,
+        desired: DesiredState,
+        applied: dict[str, ApplyReport],
+        observed: dict[str, ObservedState],
+        report: ReconcileReport,
+        geo_error: str | None,
+    ) -> None:
+        if p.kind is PolicyKind.WATCH:
+            if p.state in (S.APPLYING,):
+                p = self._transition(p, S.APPLIED_UNVERIFIED, "controller", now, "", report)
+                self._transition(
+                    p,
+                    S.ENFORCED,
+                    "controller",
+                    now,
+                    "watchlist active",
+                    report,
+                    verification={"readback": True, "traffic": "n/a"},
+                )
+            elif p.state in (S.EXPIRING, S.ROLLBACK_PENDING):
+                final = S.EXPIRED if p.state is S.EXPIRING else S.ROLLED_BACK
+                self._transition(p, final, "controller", now, "watch ended", report)
+            return
+        backend = self.backend_for(p.kind)
+        if backend is None:
+            if p.state is S.APPLYING:
+                self._transition(p, S.FAILED, "controller", now, "no backend", report)
+            return
+        rep, obs = applied.get(backend.name), observed.get(backend.name)
+        has = self._observed_has(p, obs) if obs and obs.reachable else None
+
+        if p.state in (S.EXPIRING, S.ROLLBACK_PENDING):
+            still_owned = self._desired_has(p, desired)
+            if has is False or (has is True and still_owned):
+                final = S.EXPIRED if p.state is S.EXPIRING else S.ROLLED_BACK
+                note = (
+                    "removal confirmed by read-back"
+                    if has is False
+                    else ("still owned by another active policy")
+                )
+                self._transition(p, final, "reconciler", now, note, report)
+            elif has is None and rep and rep.ambiguous:
+                pass  # stay; retried next cycle
+            return
+
+        if p.state is S.FAILED:
+            if self._expired(p, now):
+                self._transition(p, S.EXPIRED, "expiry", now, "expired while failed", report)
+                return
+            n = self._attempts.get(p.policy_id, 0)
+            if n < MAX_APPLY_ATTEMPTS:
+                self._transition(p, S.APPLYING, "reconciler", now, f"retry {n + 1}", report)
+            return
+
+        if p.state is S.APPLYING and geo_error and _is_real_geo(p):
+            self._attempts[p.policy_id] = MAX_APPLY_ATTEMPTS  # deterministic: no retry
+            self._transition(p, S.FAILED, "reconciler", now, geo_error, report)
+            return
+        if p.state is S.APPLYING:
+            if rep is None or rep.ambiguous:
+                self._transition(
+                    p, S.UNKNOWN, "reconciler", now, (rep.error or "") if rep else "", report
+                )
+                return
+            if not rep.ok:
+                self._attempts[p.policy_id] = self._attempts.get(p.policy_id, 0) + 1
+                self._transition(
+                    p, S.FAILED, "reconciler", now, rep.error or "apply failed", report
+                )
+                return
+            p = self._transition(p, S.APPLIED_UNVERIFIED, "reconciler", now, "applied", report)
+            p = self._kill_states(p, backend)
+
+        if (
+            p.state is S.ENFORCED
+            and rep is not None
+            and isinstance(p.intent.target, SourceTarget)
+            and str(p.intent.target.source_ip) in rep.added
+        ):
+            # The device had lost this entry (e.g. firewall reboot); desired state restored it.
+            # Connections opened in the gap would otherwise go on.
+            p = self._store_verification(p, {"restored_at": now.isoformat()})
+            p = self._kill_states(p, backend)
+            self.audit.record(
+                "reconciler", "policy.restored", p.policy_id, {"backend": backend.name}
+            )
+            report.transitions.append((p.policy_id, "enforced", "restored"))
+
+        if p.state in (S.APPLIED_UNVERIFIED, S.UNKNOWN, S.ENFORCED):
+            if self._expired(p, now):
+                # Expired while APPLYING, sweep deferred it to UNKNOWN rather than
+                # EXPIRING (the apply/observe for this cycle was still in flight). Now
+                # that this cycle's read-back is in, route it to EXPIRING instead of
+                # treating a stale "still blocked" observation as grounds to enforce it.
+                self._transition(p, S.EXPIRING, "reconciler", now, "expired", report)
+                return
+            if has is True:
+                if p.state is not S.ENFORCED:
+                    self._verify_and_enforce(p, now, report)
+            elif has is False:
+                # e.g. firewall reboot cleared the alias; desired state re-adds it
+                if p.state is S.ENFORCED:
                     self._transition(
                         p,
-                        S.ENFORCED,
-                        "controller",
+                        S.UNKNOWN,
+                        "reconciler",
                         now,
-                        "watchlist active",
+                        "read-back missing; re-applying",
                         report,
-                        verification={"readback": True, "traffic": "n/a"},
                     )
-                elif p.state in (S.EXPIRING, S.ROLLBACK_PENDING):
-                    final = S.EXPIRED if p.state is S.EXPIRING else S.ROLLED_BACK
-                    self._transition(p, final, "controller", now, "watch ended", report)
-                continue
-            backend = self.backend_for(p.kind)
-            if backend is None:
-                if p.state is S.APPLYING:
-                    self._transition(p, S.FAILED, "controller", now, "no backend", report)
-                continue
-            rep, obs = applied.get(backend.name), observed.get(backend.name)
-            has = self._observed_has(p, obs) if obs and obs.reachable else None
+            elif p.state is S.ENFORCED and obs is not None and not obs.reachable:
+                self._transition(p, S.UNKNOWN, "reconciler", now, "backend unreachable", report)
 
-            if p.state in (S.EXPIRING, S.ROLLBACK_PENDING):
-                still_owned = self._desired_has(p, desired)
-                if has is False or (has is True and still_owned):
-                    final = S.EXPIRED if p.state is S.EXPIRING else S.ROLLED_BACK
-                    note = (
-                        "removal confirmed by read-back"
-                        if has is False
-                        else ("still owned by another active policy")
-                    )
-                    self._transition(p, final, "reconciler", now, note, report)
-                elif has is None and rep and rep.ambiguous:
-                    pass  # stay; retried next cycle
-                continue
-
-            if p.state is S.FAILED:
-                if p.is_expired(now):
-                    self._transition(p, S.EXPIRED, "expiry", now, "expired while failed", report)
-                    continue
-                n = self._attempts.get(p.policy_id, 0)
-                if n < MAX_APPLY_ATTEMPTS and not p.is_expired(now):
-                    self._transition(p, S.APPLYING, "reconciler", now, f"retry {n + 1}", report)
-                continue
-
-            if p.state is S.APPLYING and geo_error and _is_real_geo(p):
-                self._attempts[p.policy_id] = MAX_APPLY_ATTEMPTS  # deterministic: no retry
-                self._transition(p, S.FAILED, "reconciler", now, geo_error, report)
-                continue
-            if p.state is S.APPLYING:
-                if rep is None or rep.ambiguous:
-                    self._transition(
-                        p, S.UNKNOWN, "reconciler", now, (rep.error or "") if rep else "", report
-                    )
-                    continue
-                if not rep.ok:
-                    self._attempts[p.policy_id] = self._attempts.get(p.policy_id, 0) + 1
-                    self._transition(
-                        p, S.FAILED, "reconciler", now, rep.error or "apply failed", report
-                    )
-                    continue
-                p = self._transition(p, S.APPLIED_UNVERIFIED, "reconciler", now, "applied", report)
-                sources = self._block_sources(p)
-                if sources:
-                    killed = 0
-                    for src in sorted(sources):
-                        try:
-                            killed += backend.kill_states(src)
-                        except Exception as exc:
-                            killed = -1
-                            log.warning("kill_states_failed", error=str(exc))
-                            break
-                    p = self._store_verification(p, {"states_killed": float(killed)})
-
-            if (
-                p.state is S.ENFORCED
-                and rep is not None
-                and isinstance(p.intent.target, SourceTarget)
-                and str(p.intent.target.source_ip) in rep.added
-            ):
-                # The device had lost this entry (e.g. firewall reboot); desired state restored it.
-                p = self._store_verification(p, {"restored_at": now.isoformat()})
-                self.audit.record(
-                    "reconciler", "policy.restored", p.policy_id, {"backend": backend.name}
-                )
-                report.transitions.append((p.policy_id, "enforced", "restored"))
-
-            if p.state in (S.APPLIED_UNVERIFIED, S.UNKNOWN, S.ENFORCED):
-                if has is True:
-                    if p.state is not S.ENFORCED:
-                        self._verify_and_enforce(p, now, report)
-                elif has is False:
-                    # e.g. firewall reboot cleared the alias; desired state re-adds it
-                    if p.state is S.ENFORCED:
-                        self._transition(
-                            p,
-                            S.UNKNOWN,
-                            "reconciler",
-                            now,
-                            "read-back missing; re-applying",
-                            report,
-                        )
-                elif p.state is S.ENFORCED and obs is not None and not obs.reachable:
-                    self._transition(p, S.UNKNOWN, "reconciler", now, "backend unreachable", report)
+    def _kill_states(self, p: Policy, backend: EnforcementBackend) -> Policy:
+        sources = self._block_sources(p)
+        if not sources:
+            return p
+        killed = 0
+        for src in sorted(sources):
+            try:
+                killed += backend.kill_states(src)
+            except Exception as exc:
+                killed = -1
+                log.warning("kill_states_failed", error=str(exc))
+                break
+        return self._store_verification(p, {"states_killed": float(killed)})
 
     def _block_sources(self, p: Policy) -> frozenset[IPv4Address]:
         t = p.intent.target
@@ -558,6 +854,24 @@ class PolicyService:
         return frozenset()
 
     def _verify_and_enforce(self, p: Policy, now: datetime, report: ReconcileReport) -> None:
+        if self._probe_s >= PROBE_BUDGET_S and self._block_sources(p):
+            return  # applied, but not proven yet: next cycle
+        began = self._probed[p.policy_id] = time.monotonic()
+        try:
+            self._prove(p, now, report)
+        finally:
+            self._probe_s += time.monotonic() - began
+
+    def _legitimate_ok(self) -> bool | None:
+        """Asked after every source, since the service may go down meanwhile; but a silent agent is
+        asked only once per cycle."""
+        if self.probe is None or self._service_silent:
+            return None
+        ok = self.probe.legitimate_ok()
+        self._service_silent = ok is None
+        return ok
+
+    def _prove(self, p: Policy, now: datetime, report: ReconcileReport) -> None:
         t = p.intent.target
         if p.kind is PolicyKind.GEO_BLOCK and isinstance(t, CountryTarget) and not t.simulated:
             self._verify_real_geo(p, t, now, report)
@@ -572,7 +886,7 @@ class PolicyService:
             ]
             traffic = all(results) if results else None
             verification["probed_sources"] = float(len(results))
-            legit = self.probe.legitimate_ok()
+            legit = self._legitimate_ok()
             verification["legitimate_ok"] = "unavailable" if legit is None else legit
             if legit is False:
                 traffic = None  # cannot distinguish a block from an outage
@@ -666,9 +980,16 @@ class PolicyService:
         return True, f"blocked: {', '.join(inside)}; control {control[0]} connected"
 
     def _store_verification(self, p: Policy, v: dict[str, str | bool | float]) -> Policy:
-        p = p.model_copy(update={"verification": {**p.verification, **v}})
-        self.repo.save(p)
+        with self._lock:
+            self._unchanged(p)
+            p = p.model_copy(update={"verification": {**p.verification, **v}})
+            self.repo.save(p)
         return p
+
+    def _unchanged(self, p: Policy) -> None:
+        stored = self.repo.get(p.policy_id)
+        if stored is None or stored.state is not p.state:
+            raise _ChangedMeanwhile(p.policy_id)
 
     def _transition(
         self,
@@ -681,10 +1002,12 @@ class PolicyService:
         verification: dict[str, str | bool | float] | None = None,
     ) -> Policy:
         old = p.state
-        p = p.with_state(target, actor, now, note)
-        if verification:
-            p = p.model_copy(update={"verification": {**p.verification, **verification}})
-        self._save(p, f"{old}->{target}")
+        with self._lock:
+            self._unchanged(p)
+            p = p.with_state(target, actor, now, note)
+            if verification:
+                p = p.model_copy(update={"verification": {**p.verification, **verification}})
+            self._save(p, f"{old}->{target}")
         report.transitions.append((p.policy_id, str(old), str(target)))
         return p
 

@@ -1,0 +1,152 @@
+[
+  {
+    "scenario": "web-xss-probe",
+    "run_id": "run-1891991b416f",
+    "end_state": "done",
+    "attack_sources": {
+      "10.77.10.110": {
+        "peak_score": 55.0,
+        "evidence": [
+          "crs_blocked",
+          "robust_stats_anomaly"
+        ],
+        "proposed": [
+          "rate_limit"
+        ],
+        "applied": [
+          [
+            "rate_limit",
+            "2026-12-31T17:35:47.312118+00:00"
+          ]
+        ],
+        "requests": 80,
+        "seconds_to_first_restriction": 6.1
+      }
+    },
+    "contained": "1 of 1",
+    "legitimate_sources_restricted": [],
+    "user_logins_during_attack": {
+      "200": 10
+    }
+  },
+  {
+    "scenario": "web-path-traversal",
+    "run_id": "run-946701a5773f",
+    "end_state": "done",
+    "attack_sources": {
+      "10.77.10.111": {
+        "peak_score": 55.0,
+        "evidence": [
+          "crs_blocked",
+          "robust_stats_anomaly"
+        ],
+        "proposed": [
+          "rate_limit"
+        ],
+        "applied": [
+          [
+            "rate_limit",
+            "2026-12-31T17:36:59.182832+00:00"
+          ]
+        ],
+        "requests": 80,
+        "seconds_to_first_restriction": 3.8
+      }
+    },
+    "contained": "1 of 1",
+    "legitimate_sources_restricted": [],
+    "user_logins_during_attack": {
+      "200": 10
+    }
+  },
+  {
+    "scenario": "web-command-injection",
+    "run_id": "run-2d3d2be88ccc",
+    "end_state": "done",
+    "attack_sources": {
+      "10.77.10.112": {
+        "peak_score": 55.0,
+        "evidence": [
+          "crs_blocked",
+          "robust_stats_anomaly"
+        ],
+        "proposed": [
+          "rate_limit"
+        ],
+        "applied": [
+          [
+            "rate_limit",
+            "2026-12-31T17:38:16.213245+00:00"
+          ]
+        ],
+        "requests": 80,
+        "seconds_to_first_restriction": 8.0
+      }
+    },
+    "contained": "1 of 1",
+    "legitimate_sources_restricted": [],
+    "user_logins_during_attack": {
+      "200": 10
+    }
+  },
+  {
+    "scenario": "web-credential-spraying",
+    "run_id": "run-f2c6b102a377",
+    "end_state": "done",
+    "attack_sources": {
+      "10.77.10.113": {
+        "peak_score": 53.0,
+        "evidence": [
+          "credential_spraying",
+          "robust_stats_anomaly"
+        ],
+        "proposed": [
+          "login_control"
+        ],
+        "applied": [
+          [
+            "login_control",
+            "2026-12-31T17:39:33.468144+00:00"
+          ]
+        ],
+        "requests": 24,
+        "seconds_to_first_restriction": 12.1
+      }
+    },
+    "contained": "1 of 1",
+    "legitimate_sources_restricted": [],
+    "user_logins_during_attack": {
+      "200": 13
+    }
+  },
+  {
+    "scenario": "web-catalog-scraping",
+    "run_id": "run-30db36dad7e4",
+    "end_state": "done",
+    "attack_sources": {
+      "10.77.10.114": {
+        "peak_score": 55.0,
+        "evidence": [
+          "crs_blocked",
+          "robust_stats_anomaly"
+        ],
+        "proposed": [
+          "rate_limit"
+        ],
+        "applied": [
+          [
+            "rate_limit",
+            "2026-12-31T17:40:50.767945+00:00"
+          ]
+        ],
+        "requests": 480,
+        "seconds_to_first_restriction": 6.3
+      }
+    },
+    "contained": "1 of 1",
+    "legitimate_sources_restricted": [],
+    "user_logins_during_attack": {
+      "200": 22
+    }
+  }
+]

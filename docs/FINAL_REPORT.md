@@ -1,14 +1,41 @@
 # Final report — self-learning network firewall
 
-**2026-10-29; section 5 added 2026-11-16.** Direct answers to: what has actually been demonstrated, what failed, what
-remains blocked, and whether the system satisfies the original vision. Everything here is
-backed by evidence under `artifacts/evidence/`; nothing is asserted without a measurement.
-Offline recorded-traffic results are on a **separate gate** and never advance the live GNS3
-gate (`engineering/GATE_STATES.md`).
+**2026-10-29; section 5 added 2026-11-16; sections 1, 3 and 4 updated 2026-12-07 with the
+first live in-lab attack results.** Direct answers to: what has actually been demonstrated,
+what failed, what remains open, and whether the system satisfies the original vision.
+Everything here is backed by evidence under `artifacts/evidence/`; nothing is asserted
+without a measurement. Offline recorded-traffic results are on a **separate gate** and
+never advance the live GNS3 gate (`engineering/GATE_STATES.md`). The full, dated gate log
+behind the 2026-12-07 update is `docs/FINAL_YEAR_PLAN.md`; per-run evidence is
+`artifacts/evidence/final-year-2026-11-21/` and `artifacts/evidence/final-year-2026-12-06/`.
+
+**Update, 2026-12-08 results.** Where the text below says otherwise, `AWARD_READINESS.md` §1 and
+`artifacts/evidence/award-2026-12-08/README.md` supersede it: D3 passes under ADR-047 (series
+run back-to-back); port scan passes D1-D4; `net-ssh-guessing` fails D1/D2; D5 passes offline
+(`artifacts/evidence/award-2026-12-08-d5/README.md`). Scripted lab scenarios only, abbreviated
+holdouts, ML adds no measured value over statistical (M2 = M1), nothing promoted, not
+production ready.
 
 ---
 
 ## 1. What has actually been demonstrated
+
+**On the live lab, under real attack traffic (new, 2026-11-21/2026-12-06):**
+- Team-run brute-force (3 test runs) and SQL-injection (4 runs) attacks, scored against
+  the predeclared gates D1-D4: both families **contained** (100% of attack sources, under
+  6s to first action) and **faster than the 180s budget**. Static rules caught 0 of either.
+- **Both families also failed no-collateral-harm (D3):** the ML strategy restricted
+  legitimate background users in every run (44-57% of legitimate requests affected,
+  against a 98% requirement). The statistical-only strategy matched the ML strategy's
+  containment and speed on the same runs **with zero measured false positives**, which is
+  why the controller's default strategy was changed to `statistical` (ADR-045, 2026-11-24).
+- Port scan, SSH guessing and a new-family (content-discovery) comparison each have 2 of
+  the 3 independent runs the scorecard requires — not yet enough to score.
+- A narrow, disclosed exception to "this project generates no attack traffic": the
+  dashboard now has an admin-only, disabled-by-default live demo-attack trigger
+  (ADR-046) that re-runs these same fixed, team-reviewed scenarios on demand for
+  presentation. Its traffic is tagged dataset purpose `demo` and is refused everywhere a
+  result above is computed, so it can never be mistaken for one of these measurements.
 
 **On the live lab (real, verified):**
 - Reproducible 8-VM lab, zone isolation **41/41**, idempotent deploy, whole-lab
@@ -61,15 +88,19 @@ gate (`engineering/GATE_STATES.md`).
 - **Offline ≠ lab.** All offline results are CIC-domain and do **not** transfer to the lab
   without re-training (different benign population). They can **never** advance the live gate.
 
-## 3. What remains blocked
+## 3. What remains open
 
-**Live GNS3 attack detection (gates B, E, the live half of C and G).** This needs attack
-traffic executed in the lab from ATK01. Generating it is a **safety-enforced boundary** for
-this agent (it fired when attempted); I respect it and will not circumvent it. Everything
-downstream is ready and will run automatically once the authorised team records the runs
-(`docs/TEAM_ATTACK_QUICKSTART.md`): the five-way comparison (→ B, E), supervised + new-threat
-in-lab evaluation, in-lab novelty recall, a governed promotion if a candidate qualifies
-(→ C), and the team demo (→ G).
+**Live GNS3 attack detection (gates B, E) is now partly measured, not blocked.** Generating
+attack traffic in the lab was, and remains, a boundary this project does not cross itself
+(`scripts/demo_attack.sh` re-runs only the team's own fixed, reviewed scenarios, under an
+admin-only dashboard control, never invents new attack behaviour); the team ran it
+(`docs/TEAM_ATTACK_QUICKSTART.md`) for brute force and SQL injection, and §1 above and
+`docs/FINAL_YEAR_PLAN.md` §5 report the results, including the failure (D3). What is still
+open:
+- `net-ssh-guessing` D1/D2 fail (structural); holdouts were abbreviated; enforce-mode runs per
+  family are open (`TEAM_RUN_CHECKLIST.md`).
+- A governed promotion (→ gate C) still needs a challenger that passes the gate; none has.
+- The team demonstration and explanation (→ gate G) are still open.
 
 ## 4. Does it satisfy the original vision of a self-learning network firewall?
 
@@ -78,29 +109,35 @@ in-lab evaluation, in-lab novelty recall, a governed promotion if a candidate qu
 | Vision element | Verdict |
 |---|---|
 | Learns legitimate behaviour (benign) | **Yes, proven on the lab** (A4, NV2) |
-| Learns known malicious behaviour | **Yes for brute force, offline & audited; family-specific; not on the lab** |
-| Recognises previously unfamiliar malicious behaviour | **Partial** — cross-protocol within brute force; **fixed scan detection misses slow scans**; live recall blocked |
+| Learns known malicious behaviour | **Yes for brute force, offline & audited; family-specific**; and **on the live lab**, brute force + SQL injection are now contained (D1/D2 PASS); port scan passes D1-D4, SSH guessing fails D1/D2, content discovery contained (`artifacts/evidence/award-2026-12-08/README.md`) |
+| Recognises previously unfamiliar malicious behaviour | **Partial** — cross-protocol within brute force; **fixed scan detection misses slow scans**; the content-discovery (new-family) comparison passes offline only (`artifacts/evidence/award-2026-12-08-d5/README.md`) |
 | Improves future detection through adaptation | **Yes, offline, on independent data (0 → ≈0.68 over 10 seeds; retention needs rehearsal); modest**; not better than batch; not shown live |
 | Safe model governance | **Yes** — gate refuses unqualified promotion live; nothing promoted; gates intact |
 | Real network enforcement | **Yes** — verified, read-back, guards, 41/41 |
-| Independent value beyond static rules | **Not demonstrated** — needs the in-lab five-way comparison |
+| No collateral harm under attack | **Passes on the confirmation series under ADR-047** (`artifacts/evidence/award-2026-12-08/README.md`); the earlier ML configuration restricted legitimate users in every measured run, and `statistical` remains the default (ADR-045) |
+| Independent value beyond static rules | **Yes, over static rules** (D4 PASS, pooled brute force + SQL injection: both adaptive arms beat static); **not yet beyond the statistical arm** — ML does not measurably improve on the statistical arm in these runs (`artifacts/evidence/award-2026-12-08/replay-final-22-streaming.json`) |
 
 **Summary.** The project is a genuinely engineered, safety-first adaptive firewall with a
 rigorous, **self-audited** methodology. It **demonstrates real — if modest and
 domain-limited — self-learning**: on a completely independent capture it learns a new
 attack family, and keeps the old one only when rehearsal is used (without it, forgetting
-can be catastrophic). It does **not** yet demonstrate effective,
-general, live attack detection, and it does **not** show that adaptation beats static
-approaches. Those claims are deliberately withheld until in-lab evidence exists. By the
-project's own honest standard — *meaningful, independently measurable adaptation and
-reliable protection, not artificial detection numbers* — it has achieved the **reliable
-protection** and **governance** fully, and the **measurable adaptation** partially and
-offline; the live-attack proof remains the one external, safety-gated step.
+can be catastrophic). **On the live lab it now also contains real brute-force and
+SQL-injection attacks**, faster than the project's own budget, beating static rules —
+with **collateral harm measured under the earlier ML configuration**, which is why the
+project made the statistical strategy the default (ADR-045) and behaviour-only evidence
+observe-only (ADR-047). It does **not** demonstrate general live attack detection (scripted lab
+scenarios only; SSH guessing fails D1/D2), and it does **not** show that the ML strategy beats
+the statistical one — only that both beat static rules. By the project's own honest standard — *meaningful,
+independently measurable adaptation and reliable protection, not artificial detection
+numbers* — it has achieved **reliable protection** and **governance** fully, **measurable
+live attack containment** on scripted scenarios, and the **broader measurable adaptation**
+partially and offline; a qualifying promotion is what's left.
 
 ---
 
-*Supporting detail:* `COMPLETE_DOSSIER.md`, `engineering/OFFLINE_CIC_AUDIT.md`,
-`OFFLINE_INDEPENDENCE.md`, `REVISED_ASSESSMENT.md`, `GATE_STATES.md`, `RESULTS.md`.
+*Supporting detail:* `archive/COMPLETE_DOSSIER_2026-10-29.md` (offline-CIC detail, superseded
+on live-attack status), `engineering/OFFLINE_CIC_AUDIT.md`, `OFFLINE_INDEPENDENCE.md`,
+`REVISED_ASSESSMENT.md`, `GATE_STATES.md`, `RESULTS.md`, `FINAL_YEAR_PLAN.md`.
 
 ---
 
@@ -128,8 +165,11 @@ enforcement effect.
 
 ## 6. What is still open, and the path to production
 
-Detection and adaptation under attack remain unmeasured (section 3): that is the one result
-that decides whether the system works. `PATH_TO_PRODUCTION.md` lists, in priority order, what
-separates this prototype from a deployable product (high availability, SSO and vaulted
-secrets, enterprise PKI, SIEM export, wider sensor coverage, scale testing, compliance
-mapping). It is a statement of scope, not a plan to build them here.
+Detection and adaptation under attack are now partly measured (section 1, section 3): the
+result that decides whether the system works has started coming in, and it is mixed —
+real containment on scripted scenarios, with a disclosed safety failure under the earlier ML
+configuration. A qualifying promotion and testing beyond scripted lab scenarios are what's left
+of the detection question. `PATH_TO_PRODUCTION.md` lists, in priority
+order, what separates this prototype from a deployable product (high availability, SSO
+and vaulted secrets, enterprise PKI, SIEM export, wider sensor coverage, scale testing,
+compliance mapping). It is a statement of scope, not a plan to build them here.

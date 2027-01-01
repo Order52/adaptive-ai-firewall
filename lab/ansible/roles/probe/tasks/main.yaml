@@ -7,10 +7,25 @@
       {%- for n, t in (g.egress_targets | default({})).items() -%}
       {{ n }}={{ t.address }}:{{ t.port | default(443) }}{{ '' if loop.last else ',' }}
       {%- endfor -%}
+- name: Diagnostic targets (single source of truth is config/lab.yaml, diag.targets)
+  ansible.builtin.set_fact:
+    probe_diag: >-
+      {%- set g = (lookup('file', repo_root ~ '/config/lab.yaml') | from_yaml).diag | default({}) -%}
+      {%- for n, t in (g.targets | default({})).items() -%}
+      {{ n }}={{ t.address }}:{{ t.port | default(443) }}{{ '' if loop.last else ',' }}
+      {%- endfor -%}
 - name: Code directory
   ansible.builtin.file: {path: /opt/afw/probe, state: directory, mode: "0755"}
 - name: Probe user
   ansible.builtin.user: {name: afwprobe, system: true, shell: /usr/sbin/nologin, create_home: false}
+- name: Resolve the probe group id on the target (not on the Ansible control machine)
+  ansible.builtin.getent: {database: group, key: afwprobe}
+- name: Unprivileged ICMP echo for the probe user only (diagnostic ping; no capability granted)
+  ansible.builtin.copy:
+    dest: /etc/sysctl.d/60-afw-probe-ping.conf
+    mode: "0644"
+    content: "net.ipv4.ping_group_range = {{ getent_group['afwprobe'][1] }} {{ getent_group['afwprobe'][1] }}\n"
+  notify: apply probe sysctl
 - name: Probe code
   ansible.builtin.copy: {src: "{{ repo_root }}/traffic/probe_agent.py", dest: /opt/afw/probe/probe_agent.py, mode: "0755"}
   notify: restart probe
@@ -32,6 +47,7 @@
       Environment=AFW_LAB_CA=/etc/afw/tls/lab-ca.pem
       Environment=AFW_PROBE_TOKEN_FILE=/etc/afw/probe.token
       Environment=AFW_PROBE_EGRESS={{ probe_egress }}
+      Environment=AFW_PROBE_DIAG={{ probe_diag }}
       ExecStart=/usr/bin/python3 /opt/afw/probe/probe_agent.py
       Restart=on-failure
       NoNewPrivileges=true

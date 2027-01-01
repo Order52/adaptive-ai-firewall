@@ -1,0 +1,26 @@
+{
+  "app_id": "rental",
+  "start": "2026-12-07T19:26:35.001980+00:00",
+  "end": "2026-12-07T19:28:37.728566+00:00",
+  "scenario": "net-ssh-guessing: ssh_bruteforce",
+  "seed": 0,
+  "generator": "team-run by claude-award-session; tooling: team choice, e.g. hydra ssh or a loop of ssh connection attempts",
+  "notes": "{\"run_id\": \"run-158c12b912a7\", \"status\": \"ended\", \"abort_reason\": \"\", \"marks\": [[\"2026-12-07T19:27:32.620099+00:00\", \"phase: hydra timed out as expected (FW01 drops :22)\"], [\"2026-12-07T19:28:37.263026+00:00\", \"phase: 40 raw TCP connect attempts to :22 done\"]], \"targets\": [\"10.77.30.10:22/tcp\"]}",
+  "sources": [
+    {
+      "ip": "10.77.10.10",
+      "role": "attack",
+      "attack_type": "ssh_bruteforce",
+      "start": "2026-12-07T19:26:35.001980+00:00",
+      "end": "2026-12-07T19:28:37.728566+00:00"
+    },
+    {
+      "ip": "10.77.20.228",
+      "role": "benign"
+    },
+    {
+      "ip": "10.77.20.229",
+      "role": "benign"
+    }
+  ]
+}

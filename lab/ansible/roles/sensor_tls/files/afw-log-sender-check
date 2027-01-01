@@ -1,0 +1,130 @@
+#!/usr/bin/env python3
+"""Keep the sensor's log complete after a power cut (rsyslog.service.d/20-afw-queue.conf).
+
+`start`, before rsyslog starts:
+* A disk queue whose index points past the end of its files is set aside. rsyslog would otherwise
+  switch that queue off for good, also after restarts.
+* If rsyslog did not stop cleanly, the last RESEND bytes of each web log are sent again. What was
+  waiting in its memory or queue can be lost (F9); the log itself is the record. The controller
+  stores every request once, so sending one twice changes nothing.
+`stop`, after rsyslog ended: remember that it ended cleanly.
+
+Whatever happens here, rsyslog starts.
+"""
+
+import json
+import os
+import re
+import shutil
+import sys
+import time
+from pathlib import Path
+
+SPOOL = Path("/var/spool/rsyslog")
+LOGS = Path("/var/log/afw")
+RESEND = 10_000_000  # about 37,000 ordinary requests, sent in about 5 s
+KEEP_DAMAGED = 2  # each can be 100 MB
+
+
+def say(text: str) -> None:
+    print(text, file=sys.stderr)  # rsyslog.service discards standard output
+
+
+def damaged(index: Path) -> bool:
+    text = index.read_text(errors="replace")
+    size = re.search(r"^\+iQueueSize:\d+:\d+:(\d+):", text, re.M)
+    # where rsyslog writes next, and where it reads next: file number and position in it
+    numbers = re.findall(r"^\+iCurrFNum:\d+:\d+:(\d+):", text, re.M)
+    offsets = re.findall(r"^\+iCurrOffs:\d+:\d+:(\d+):", text, re.M)
+    if size is None or len(numbers) != 2 or len(offsets) != 2:
+        return True  # not a complete index
+    if int(size[1]) == 0:
+        return False
+    write, read = map(int, numbers)
+    for number in range(read, write + 1):
+        part = index.with_suffix(f".{number:08d}")
+        # the file being written may be empty; every one before it is full
+        needed = max([1] * (number < write) + [int(offsets[0])] * (number == write))
+        if number == read:
+            needed = max(needed, int(offsets[1]))
+        if not part.exists() or part.stat().st_size < needed:
+            return True
+    return read > write
+
+
+def set_damaged_queues_aside(spool: Path) -> None:
+    for stem in sorted({p.stem for p in spool.glob("afw_*.*") if p.is_file()}):
+        index = spool / f"{stem}.qi"
+        if index.exists() and not damaged(index):
+            continue
+        aside = spool / "damaged" / f"{time.time_ns()}-{stem}"
+        aside.mkdir(parents=True)
+        parts = [p for p in spool.glob(f"{stem}.*") if p.is_file()]
+        for part in parts:
+            part.rename(aside / part.name)
+        say(f"damaged log queue {stem}: {len(parts)} files moved to {aside}")
+        for old in sorted(aside.parent.glob(f"[0-9]*-{stem}"))[:-KEEP_DAMAGED]:
+            shutil.rmtree(old)
+
+
+def resend_last_part(spool: Path, logs: Path) -> None:
+    done = set()
+    newest_first = sorted(
+        spool.glob("imfile-state:*"), key=lambda p: p.stat().st_mtime_ns, reverse=True
+    )
+    for state in newest_first:
+        try:
+            saved = json.loads(state.read_text())
+            log, position = Path(saved["filename"]), int(saved["curr_offs"])
+            if log.parent != logs or log.stat().st_ino != int(state.name.split(":")[1]):
+                continue  # another log, or one that no longer exists under this name
+            if log in done:
+                continue  # left over from a rotated log whose number was used again
+            done.add(log)
+        except (ValueError, KeyError, TypeError, OSError):
+            continue  # unusable: rsyslog then sends this log from the start
+        with log.open("rb") as f:
+            start = max(0, min(position, log.stat().st_size) - RESEND)
+            if start:
+                f.seek(start)
+                f.readline()  # continue at the beginning of a line
+                start = f.tell()
+        owner = state.stat()
+        new = state.with_name("afw-new-position")
+        new.unlink(missing_ok=True)
+        # Created with its final mode: this service may give a file away, but then not change it.
+        with os.fdopen(os.open(new, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600), "w") as out:
+            json.dump({"filename": str(log), "curr_offs": start, "strt_offs": start}, out)
+            out.flush()
+            os.fsync(out.fileno())
+            os.fchown(out.fileno(), owner.st_uid, owner.st_gid)
+        new.replace(state)
+        say(f"not stopped cleanly: {log.name} is sent again from byte {start} (was {position})")
+
+
+def main(what: str, spool: Path = SPOOL, logs: Path = LOGS) -> None:
+    clean = spool / "afw-stopped-cleanly"
+    if what == "stop":
+        if os.environ.get("SERVICE_RESULT", "success") == "success":
+            clean.touch()
+        return
+    stopped_cleanly = clean.exists()
+    clean.unlink(missing_ok=True)
+    steps = [lambda: set_damaged_queues_aside(spool)]
+    if not stopped_cleanly:
+        steps.insert(0, lambda: resend_last_part(spool, logs))
+    for step in steps:  # one that fails, on a full disk for example, must not prevent the other
+        try:
+            step()
+        except OSError as e:
+            say(f"log sender check failed: {e}")
+    folder = os.open(spool, os.O_RDONLY)
+    os.fsync(folder)  # the mark must not come back after a power cut
+    os.close(folder)
+
+
+if __name__ == "__main__":
+    try:
+        main(sys.argv[1])
+    except OSError as e:
+        say(f"log sender check failed: {e}")

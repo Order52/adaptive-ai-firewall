@@ -107,7 +107,7 @@ def _auth_evidence_request(o: HttpObservation, catalog: EndpointCatalog) -> bool
     )
 
 
-def _waf_evidence_request(o: HttpObservation) -> bool:
+def is_waf_evidence(o: HttpObservation) -> bool:
     return o.waf_blocked or o.waf_anomaly_score >= WAF_SIGNAL_MIN_SCORE
 
 
@@ -117,7 +117,7 @@ def residuals(
     """Feature values without the requests behind AUTH and/or WAF evidence (SV-1)."""
     drop = {
         "auth": [_auth_evidence_request(o, catalog) for o in obs],
-        "waf": [_waf_evidence_request(o) for o in obs],
+        "waf": [is_waf_evidence(o) for o in obs],
     }
     present = [k for k, flags in drop.items() if any(flags)]
     out: dict[str, dict[str, float] | None] = {}

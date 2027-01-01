@@ -1,0 +1,51 @@
+{
+  "answered_by_the_site": 3000,
+  "recorded": 3000,
+  "lost": 0,
+  "waf01_restarted": true,
+  "controller_ready_s": 4.0,
+  "evidence_healthy": true,
+  "controller_counts": {
+    "join_overflow": 0,
+    "queue_drop": 0,
+    "replay_overflow": 2555,
+    "orphan_app": 26,
+    "received": 18387,
+    "late:app": 3093
+  },
+  "waiting_files_before_the_cut": [
+    "-rw------- 1 syslog syslog 1049116 Jan  1 13:51 afw_waf_fwd.00000020",
+    "-rw------- 1 syslog syslog 1048659 Jan  1 13:51 afw_waf_fwd.00000021",
+    "-rw------- 1 syslog syslog 1048675 Jan  1 13:51 afw_waf_fwd.00000022",
+    "-rw------- 1 syslog syslog 1050305 Jan  1 13:51 afw_waf_fwd.00000023",
+    "-rw------- 1 syslog syslog 1048671 Jan  1 13:51 afw_waf_fwd.00000024",
+    "-rw------- 1 syslog syslog 1048671 Jan  1 13:51 afw_waf_fwd.00000025",
+    "-rw------- 1 syslog syslog 1048667 Jan  1 13:51 afw_waf_fwd.00000026",
+    "-rw------- 1 syslog syslog 1049569 Jan  1 13:51 afw_waf_fwd.00000027",
+    "-rw------- 1 syslog syslog  367040 Jan  1 13:51 afw_waf_fwd.00000028",
+    "-rw------- 1 syslog syslog     595 Jan  1 13:51 afw_waf_fwd.qi",
+    "+iQueueSize:2:4:5945:"
+  ],
+  "waiting_files_after_the_cut": [
+    "-rw------- 1 syslog syslog 1049116 Jan  1 13:51 afw_waf_fwd.00000020",
+    "-rw------- 1 syslog syslog 1048659 Jan  1 13:51 afw_waf_fwd.00000021",
+    "-rw------- 1 syslog syslog 1048675 Jan  1 13:51 afw_waf_fwd.00000022",
+    "-rw------- 1 syslog syslog 1050305 Jan  1 13:51 afw_waf_fwd.00000023",
+    "-rw------- 1 syslog syslog 1048671 Jan  1 13:51 afw_waf_fwd.00000024",
+    "-rw------- 1 syslog syslog 1048671 Jan  1 13:51 afw_waf_fwd.00000025",
+    "-rw------- 1 syslog syslog 1048667 Jan  1 13:51 afw_waf_fwd.00000026",
+    "-rw------- 1 syslog syslog 1049569 Jan  1 13:51 afw_waf_fwd.00000027",
+    "-rw------- 1 syslog syslog 1049860 Jan  1 13:51 afw_waf_fwd.00000028",
+    "-rw------- 1 syslog syslog 1049928 Jan  1 13:51 afw_waf_fwd.00000029",
+    "-rw------- 1 syslog syslog 1049928 Jan  1 13:51 afw_waf_fwd.00000030",
+    "-rw------- 1 syslog syslog 1049214 Jan  1 13:51 afw_waf_fwd.00000031",
+    "-rw------- 1 syslog syslog 1048950 Jan  1 13:51 afw_waf_fwd.00000032",
+    "-rw------- 1 syslog syslog 1048950 Jan  1 13:51 afw_waf_fwd.00000033",
+    "-rw------- 1 syslog syslog 1048950 Jan  1 13:51 afw_waf_fwd.00000034",
+    "-rw------- 1 syslog syslog 1048950 Jan  1 13:51 afw_waf_fwd.00000035",
+    "-rw------- 1 syslog syslog  727272 Jan  1 13:51 afw_waf_fwd.00000036",
+    "-rw------- 1 syslog syslog     597 Jan  1 13:51 afw_waf_fwd.qi",
+    "+iQueueSize:2:5:15045:"
+  ],
+  "pass": true
+}

@@ -1,0 +1,20 @@
+;id
+;whoami
+|id
+|whoami
+||id
+&&id
+&whoami
+$(id)
+$(whoami)
+`id`
+`whoami`
+;uname -a
+|uname -a
+;cat /etc/hostname
+|cat /etc/issue
+$(cat /etc/hostname)
+;sleep 1
+$(sleep 1)
+paris;/usr/bin/id
+paris|/bin/cat /etc/hostname

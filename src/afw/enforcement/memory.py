@@ -93,6 +93,11 @@ class MemoryProbe:
             return True
         return source in self.backend.state.blocked_sources
 
+    def diag(
+        self, source: IPv4Address, command: str, target: str, timeout_s: float = 15.0
+    ) -> dict[str, object] | None:
+        return {"output": f"simulated {command} {target}", "exit": 0}
+
     def egress_connects(self, source: IPv4Address, target: str) -> bool | None:
         """Unknown targets are unverifiable (None); others connect unless their
         country (``egress``: target name -> country) is blocked outbound."""

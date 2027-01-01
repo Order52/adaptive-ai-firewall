@@ -1,0 +1,93 @@
+{
+  "held_user": "10.77.20.220",
+  "windows_collected": 5465,
+  "held_windows": 94,
+  "held_first_window": "2026-12-08T12:41:30.779699Z",
+  "challenger_n_learned_at_start": 2298,
+  "champion_flag_rate": 0.7978723404255319,
+  "challenger_flag_rate": 0.0851063829787234,
+  "mean_champion_score": 0.8423038085106384,
+  "mean_challenger_score": 0.6211830106382978,
+  "threshold": 0.8064672290072192,
+  "A1": "PASS",
+  "trend_vouched_users": {
+    "+000 min": {
+      "windows": 50,
+      "champion_flag_rate": 0.72,
+      "challenger_flag_rate": 0.34,
+      "n_learned_max": 2283
+    },
+    "+410 min": {
+      "windows": 122,
+      "champion_flag_rate": 0.984,
+      "challenger_flag_rate": 0.467,
+      "n_learned_max": 2298
+    },
+    "+420 min": {
+      "windows": 401,
+      "champion_flag_rate": 0.93,
+      "challenger_flag_rate": 0.319,
+      "n_learned_max": 2399
+    },
+    "+430 min": {
+      "windows": 396,
+      "champion_flag_rate": 0.952,
+      "challenger_flag_rate": 0.275,
+      "n_learned_max": 2502
+    },
+    "+440 min": {
+      "windows": 396,
+      "champion_flag_rate": 0.947,
+      "challenger_flag_rate": 0.192,
+      "n_learned_max": 2604
+    },
+    "+450 min": {
+      "windows": 388,
+      "champion_flag_rate": 0.938,
+      "challenger_flag_rate": 0.178,
+      "n_learned_max": 2646
+    },
+    "+460 min": {
+      "windows": 392,
+      "champion_flag_rate": 0.972,
+      "challenger_flag_rate": 0.171,
+      "n_learned_max": 2674
+    },
+    "+470 min": {
+      "windows": 388,
+      "champion_flag_rate": 0.946,
+      "challenger_flag_rate": 0.204,
+      "n_learned_max": 2685
+    },
+    "+480 min": {
+      "windows": 396,
+      "champion_flag_rate": 0.972,
+      "challenger_flag_rate": 0.396,
+      "n_learned_max": 2772
+    },
+    "+490 min": {
+      "windows": 399,
+      "champion_flag_rate": 0.965,
+      "challenger_flag_rate": 0.386,
+      "n_learned_max": 2877
+    },
+    "+500 min": {
+      "windows": 384,
+      "champion_flag_rate": 0.911,
+      "challenger_flag_rate": 0.185,
+      "n_learned_max": 2974
+    },
+    "+510 min": {
+      "windows": 396,
+      "champion_flag_rate": 0.972,
+      "challenger_flag_rate": 0.164,
+      "n_learned_max": 3021
+    },
+    "+520 min": {
+      "windows": 231,
+      "champion_flag_rate": 0.974,
+      "challenger_flag_rate": 0.195,
+      "n_learned_max": 3037
+    }
+  }
+}

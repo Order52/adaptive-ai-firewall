@@ -122,7 +122,7 @@ async function renderBaseline() {
     svg += `<rect x="${X(b.q05)}" y="${y + 4}" width="${Math.max(2, X(b.q99) - X(b.q05))}" height="10" rx="4" fill="var(--band)"/>`;
     svg += `<line x1="${X(b.median)}" x2="${X(b.median)}" y1="${y + 1}" y2="${y + 17}" stroke="var(--text-secondary)" stroke-width="2"/>`;
     svg += `<circle cx="${X(v)}" cy="${y + 9}" r="5" fill="${out ? "var(--critical)" : "var(--series-1)"}" stroke="var(--surface-1)" stroke-width="2"/>`;
-    svg += `<text x="${W - R + 8}" y="${y + 13}" style="fill:var(--text-primary)">${fmt(v)}${out ? " ⚠" : ""}</text>`;
+    svg += `<text x="${W - R + 8}" y="${y + 13}" style="fill:var(--text-primary)">${fmt(v)}${out ? " (outside)" : ""}</text>`;
     svg += `<rect class="hit" data-i="${i}" x="0" y="${y}" width="${W}" height="${rowH}" fill="transparent"/>`;
     rows.push(`<b>${esc(f)}</b> (${esc(b.unit)})<br>current: ${fmt(v, 3)}<br>median ${fmt(b.median, 3)} · q05 ${fmt(b.q05, 3)} · q99 ${fmt(b.q99, 3)}<br>${esc(b.description)}${out ? "<br><b>outside benign q01–q99</b>" : ""}`);
   });
@@ -160,7 +160,7 @@ function renderSources(o) {
   if (!o.live_sources.length) { tb.innerHTML = `<tr><td colspan="5" class="empty">No active sources in the last 2 minutes.</td></tr>`; return; }
   tb.innerHTML = o.live_sources.map((s) => {
     const [c, l] = BAND[s.band] || BAND.none;
-    const dets = s.detections.map((d) => `${esc(d.detector.replace("_", " "))}: ${fmt(d.score, 3)} / ${fmt(d.threshold, 3)}${d.anomalous ? " ⚠" : ""}`).join("<br>") || "–";
+    const dets = s.detections.map((d) => `${esc(d.detector.replace("_", " "))}: ${fmt(d.score, 3)} / ${fmt(d.threshold, 3)}${d.anomalous ? " (above threshold)" : ""}`).join("<br>") || "–";
     return `<tr data-ip="${esc(s.source_ip)}" class="${s.source_ip === selected ? "sel" : ""}"><td class="mono">${esc(s.source_ip)}</td><td>${badge(c, `${fmt(s.risk, 1)} ${l}`)}</td><td>${esc(s.categories.join(", ") || "–")}</td><td class="num">${s.requests}</td><td class="mono">${dets}</td></tr>`;
   }).join("");
   tb.querySelectorAll("tr[data-ip]").forEach((tr) => tr.addEventListener("click", () => { selected = tr.dataset.ip; renderSources(o); renderBaseline(); }));
@@ -176,7 +176,7 @@ async function renderPolicies() {
     const target = t.source_ip || t.route || `${t.country_code} ${t.direction}${t.simulated ? " (SIMULATED)" : ""}`;
     const v = p.verification || {};
     const ver = Object.keys(v).length ? Object.entries(v).map(([k, x]) => `${esc(k)}=${esc(x)}`).join("<br>") : "–";
-    return `<tr><td>${tShort(p.updated_at)}</td><td>${esc(p.intent.kind)}${p.intent.rate_profile ? ` (${esc(p.intent.rate_profile)})` : ""}</td><td class="mono">${esc(target)}</td>
+    return `<tr><td>${tShort(p.updated_at)}</td><td>${esc(p.intent.kind)}${p.intent.rate_profile ? ` (${esc(p.intent.rate_profile)})` : ""}${(p.intent.reason_codes || []).includes("interim_until_approved") ? `<br><span class="muted">temporary, until you decide on the longer block</span>` : ""}</td><td class="mono">${esc(target)}</td>
       <td>${badge(STATE[p.state] || "var(--neutral)", p.state)}</td><td>${esc(p.intent.origin)} / ${esc(p.mode_at_creation)}</td>
       <td class="mono">${ver}</td><td>${p.expires_at ? tShort(p.expires_at) : "–"}</td>
       <td class="acts"><button type="button" data-explain="${esc(p.policy_id)}">Explain</button>${canOperate() && p.state === "pending_approval" ? ` <button type="button" class="primary" data-act="approve" data-id="${esc(p.policy_id)}">Approve</button> <button type="button" data-act="reject" data-id="${esc(p.policy_id)}">Reject</button>` : ""}${canOperate() && ["enforced", "applied_unverified", "applying"].includes(p.state) ? ` <button type="button" data-act="revoke" data-id="${esc(p.policy_id)}">Revoke</button>` : ""}</td></tr>`;
@@ -212,7 +212,7 @@ async function renderAdaptation() {
   try { a = await api("/api/adaptation"); } catch (_) { return; }
   const mon = a.monitor;
   const reports = a.drift_reports.slice(0, 5).map((d) => `<div class="ev"><b>${tShort(d.detected_at)}</b> · ${esc(d.signals.join(", "))} · <b>${esc(d.assessment)}</b> (${d.distinct_sources} sources)<br><span class="mono">${esc(JSON.stringify(d.details))}</span></div>`).join("");
-  const evals = a.evaluations.slice(0, 3).map((e) => `<div class="ev"><b>Candidate profile v${e.candidate_profile_version}</b> — ${badge(e.passed ? "var(--neutral)" : "var(--critical)", e.passed ? "validation-FPR gate passed" : "gate failed")}<br>${e.checks.map((c) => `<span class="check">${c.passed ? "✔" : "✘"} ${esc(c.name)} ${c.value !== null ? `= ${fmt(c.value, 4)}` : ""}${c.limit !== null ? ` (limit ${fmt(c.limit, 4)})` : ""}</span>`).join("<br>")}</div>`).join("");
+  const evals = a.evaluations.slice(0, 3).map((e) => `<div class="ev"><b>Candidate profile v${e.candidate_profile_version}</b> — ${badge(e.passed ? "var(--neutral)" : "var(--critical)", e.passed ? "validation-FPR gate passed" : "gate failed")}<br>${e.checks.map((c) => `<span class="check">${c.passed ? "pass" : "FAIL"} ${esc(c.name)} ${c.value !== null ? `= ${fmt(c.value, 4)}` : ""}${c.limit !== null ? ` (limit ${fmt(c.limit, 4)})` : ""}</span>`).join("<br>")}</div>`).join("");
   const caveat = `<div class="sub" style="margin-top:6px">“Passed” here is the bootstrap validation-FPR gate only — <b>not</b> a generalization or sensitivity qualification. On unseen users and the predeclared selection gates (P6/P7/A3, <code>RESULTS.md</code>) no candidate has qualified; none is promoted.</div>`;
   $("#adaptation").innerHTML = `${mon ? `<dl class="kv"><dt>shadow windows accepted</dt><dd>${mon.accepted_windows}</dd><dt>rejected (reputation gate)</dt><dd class="mono">${esc(JSON.stringify(mon.rejected))}</dd><dt>new routes (sources)</dt><dd class="mono">${esc(JSON.stringify(mon.new_routes))}</dd><dt>new app versions</dt><dd class="mono">${esc(JSON.stringify(mon.new_versions))}</dd><dt>shadow anomaly rate</dt><dd>${fmt(mon.shadow_anomaly_rate, 3)}</dd></dl>` : `<div class="empty">No trusted profile loaded.</div>`}
     <h3>Drift reports</h3>${reports || `<div class="empty">None.</div>`}<h3>Candidate evaluations</h3>${evals ? evals + caveat : `<div class="empty">None.</div>`}`;
@@ -249,9 +249,24 @@ function renderTelemetry(o) {
 }
 
 const kvList = (o) => `<dl class="kv">${Object.entries(o).map(([k, v]) => `<dt>${esc(k)}</dt><dd class="mono">${esc(typeof v === "object" && v !== null ? JSON.stringify(v) : v ?? "–")}</dd>`).join("")}</dl>`;
-const checks = (cs) => cs.map((c) => `<span class="check">${c.passed ? "✔" : "✘"} ${esc(c.name)}${c.value !== null && c.value !== undefined ? ` = ${fmt(c.value, 4)}` : ""}${c.limit !== null && c.limit !== undefined ? ` (limit ${fmt(c.limit, 4)})` : ""}${c.detail ? ` — ${esc(c.detail)}` : ""}</span>`).join("<br>");
+const checks = (cs) => cs.map((c) => `<span class="check">${c.passed ? "pass" : "FAIL"} ${esc(c.name)}${c.value !== null && c.value !== undefined ? ` = ${fmt(c.value, 4)}` : ""}${c.limit !== null && c.limit !== undefined ? ` (limit ${fmt(c.limit, 4)})` : ""}${c.detail ? ` — ${esc(c.detail)}` : ""}</span>`).join("<br>");
 
 const nz = (o) => (o && Object.keys(o).length ? o : "none since controller start");
+
+async function renderSessions() {
+  let d;
+  try { d = await api("/api/sessions?limit=20"); } catch (e) { $("#sessions").innerHTML = `<div class="empty">Could not be loaded: ${esc(e.message)}</div>`; return; }
+  const state = {
+    observing: badge("var(--good)", "observing: shown here, nobody is restricted for it"),
+    acting: badge("var(--warning)", "acting: may slow a source down, never blocks"),
+    off: badge("var(--muted)", "off: no model installed"),
+  }[d.state] || badge("var(--critical)", `switched off by an error: ${esc(d.state)}`);
+  const rows = d.sightings.map((s) => `<tr><td class="mono">${esc(s.source_ip)}</td><td>${tShort(s.first_seen)}</td><td>${tShort(s.last_seen)}</td><td class="num">${fmt(s.score, 1)}</td>
+    <td>${esc(s.drivers.map((k) => SESSION_WORDS[k] || k).join(", "))}${s.repeats_other_evidence ? ` <span class="sub">(rests on refused requests or failed logins)</span>` : ""}</td></tr>`).join("");
+  $("#sessions").innerHTML = `<p>${state}${d.threshold ? ` <span class="sub">The line is at ${fmt(d.threshold, 1)}.</span>` : ""}</p>${rows
+    ? `<div class="table-wrap short"><table><thead><tr><th>Source</th><th>First seen</th><th>Last seen</th><th class="num">Highest score</th><th>Most unusual</th></tr></thead><tbody>${rows}</tbody></table></div>`
+    : `<div class="empty">No session has crossed the line since the last start.</div>`}`;
+}
 
 async function renderShadow() {
   let sh;
@@ -372,6 +387,7 @@ async function renderAuthCtl() {
 }
 
 async function refresh() {
+  if (document.hidden) return;
   try {
     overview = await api("/api/overview");
   } catch (e) {
@@ -428,20 +444,32 @@ async function renderFirewall() {
   ${rows ? `<div class="table-wrap short"><table><thead><tr><th>Time</th><th>Kind</th><th>Target</th><th>State</th></tr></thead><tbody>${rows}</tbody></table></div>` : `<div class="empty">No enforcement decisions yet.</div>`}`;
 }
 
-const TABS = [["overview", "Overview"], ["threats", "Threats"], ["network", "Network"], ["firewall", "Firewall & controls"], ["learning", "Learning"], ["system", "System"]];
+const TABS = [["live", "Live demo"], ["overview", "Overview"], ["threats", "Threats"], ["network", "Network"], ["firewall", "Protection"], ["learning", "AI learning"], ["system", "System health"], ["demo", "Attack launcher"]];
+// Plain stroke icons (no emoji, no icon font, nothing fetched): 20x20 viewBox.
+const ICONS = {
+  live: '<circle cx="10" cy="10" r="2.2"/><path d="M5.2 5.2a6.8 6.8 0 0 0 0 9.6M14.8 5.2a6.8 6.8 0 0 1 0 9.6"/>',
+  overview: '<rect x="3" y="3" width="6" height="6" rx="1"/><rect x="11" y="3" width="6" height="6" rx="1"/><rect x="3" y="11" width="6" height="6" rx="1"/><rect x="11" y="11" width="6" height="6" rx="1"/>',
+  threats: '<path d="M10 2.5 17 5v5c0 4-3 6.6-7 7.5C6 16.600 3 14 3 10V5z"/><path d="M10 7v4M10 13.200v.1"/>',
+  network: '<circle cx="10" cy="4.500" r="2"/><circle cx="4.500" cy="15" r="2"/><circle cx="15.500" cy="15" r="2"/><path d="M10 6.500v3.500M10 10l-4.500 3.200M10 10l4.500 3.200"/>',
+  firewall: '<rect x="3" y="4" width="14" height="12" rx="1.500"/><path d="M3 8.500h14M3 12.200h14M8 4v4.500M12.500 8.500v3.700M8 12.200V16"/>',
+  learning: '<path d="M3 15.500 7.500 10l3 3L17 5"/><path d="M13 5h4v4"/>',
+  system: '<path d="M2.500 10h3.200l2-5 3 10 2-5h4.800"/>',
+  demo: '<path d="M6 3.500 16 10 6 16.500z"/>',
+};
 function showTab(name) {
-  if (!TABS.some(([k]) => k === name)) name = "overview";
+  if (!TABS.some(([k]) => k === name)) name = "live";
   document.querySelectorAll(".tab").forEach((t) => { t.hidden = t.dataset.tab !== name; });
-  document.querySelectorAll("#nav a").forEach((l) => { const on = l.dataset.tab === name; l.classList.toggle("on", on); l.setAttribute("aria-selected", on); });
+  document.querySelectorAll("#nav a").forEach((l) => { const on = l.dataset.tab === name; l.classList.toggle("on", on); l.setAttribute("aria-selected", on); if (on) l.setAttribute("aria-current", "page"); else l.removeAttribute("aria-current"); });
+  document.dispatchEvent(new CustomEvent("afw:tab", { detail: name }));
   try { localStorage.setItem("afw_tab", name); } catch (_) { /* ignore */ }
   if (location.hash !== "#" + name) history.replaceState(null, "", "#" + name);
 }
 function buildNav() {
-  $("#nav").innerHTML = TABS.map(([k, l]) => `<a href="#${k}" data-tab="${k}" role="tab">${esc(l)}</a>`).join("");
+  $("#nav").innerHTML = `<div class="nav-h">Console</div>` + TABS.map(([k, l]) => `<a href="#${k}" data-tab="${k}" role="tab"><svg viewBox="0 0 20 20" aria-hidden="true">${ICONS[k] || ""}</svg><span>${esc(l)}</span></a>`).join("");
   $("#nav").addEventListener("click", (e) => { const a = e.target.closest("a[data-tab]"); if (a) { e.preventDefault(); showTab(a.dataset.tab); } });
   let t = location.hash.slice(1);
   if (!t) { try { t = localStorage.getItem("afw_tab") || ""; } catch (_) { /* ignore */ } }
-  showTab(t || "overview");
+  showTab(t || "live");
 }
 buildNav();
 window.addEventListener("hashchange", () => showTab(location.hash.slice(1)));
@@ -625,6 +653,7 @@ function computeStatus(o, h, dets) {
   if (!be("opnsense").reachable) bad.push("FW01 firewall API is not reachable"); else good.push("FW01 firewall reachable");
   if (!be("waf").reachable) bad.push("WAF is not reachable"); else good.push("WAF reachable");
   if (h.model_error) bad.push("Model error: " + h.model_error);
+  if (h.session_detector && !["off", "observing", "acting"].includes(h.session_detector)) bad.push("Session detector: " + h.session_detector);
   const stale = Object.entries((o.telemetry || {}).sensors || {}).filter(([, v]) => v.stale).map(([k]) => k);
   if (stale.length) bad.push(`Sensor${stale.length > 1 ? "s" : ""} silent: ${stale.join(", ")}`); else {
     const waiting = Object.entries((o.telemetry || {}).sensors || {}).filter(([, v]) => v.heartbeat_age_s === null).map(([k]) => k);
@@ -655,7 +684,7 @@ async function renderStatus() {
   el.querySelector(".status-title").textContent = s.title;
   el.querySelector(".status-sub").textContent = s.sub;
   $("#status-reasons").innerHTML = s.items.map((i) => `<li>${esc(i)}</li>`).join("");
-  document.title = (s.level === "ok" ? "" : "● ") + "AFW Control Plane";
+  document.title = (s.level === "ok" ? "" : "(!) ") + "AFW Console";
 }
 
 // ------------------------------------------------------------ threats + network + config
@@ -694,8 +723,89 @@ async function renderConfig() {
 }
 
 
-async function slow() { renderStatus(); renderDetections(); renderConfig(); renderControls(); renderFirewall(); renderPolicies(); renderAdaptation(); renderShadow(); renderChallenger(); renderIdsOnly(); renderModels(); renderNetwork(); renderAuthCtl(); renderExperiments(); renderAudit(); if (selected) renderBaseline(); }
+// ------------------------------------------------------------ demo attack (ADR-046)
+// Admin-only. The dashboard only ever starts/polls/aborts; the host-side forced-command
+// script (scripts/demo_control.sh) is the one place the actual attack tooling runs.
+// One entry per scenario; the Live tab's launcher and the Demo panel both read it. "expect" says what
+// a live run really showed (docs/engineering/DEMO_ATTACKS.md), so change it only with a new measurement.
+const DEMO_GROUPS = [["inject", "Break into the application"], ["login", "Guess passwords"], ["unknown", "No known signature"], ["recon", "Look for a way in"]];
+const DEMO_SCENARIOS = {
+  "web-sqli-probe": { group: "inject", name: "SQL injection", does: "sqlmap tries to read the database through the car search.", expect: "WAF rules and unusual behaviour agree." },
+  "web-xss-probe": { group: "inject", name: "Cross-site scripting", does: "Script tags planted in the search box.", expect: "WAF rules and unusual behaviour agree." },
+  "web-path-traversal": { group: "inject", name: "Server file theft", does: "Asks for files such as /etc/passwd.", expect: "WAF rules and unusual behaviour agree." },
+  "web-command-injection": { group: "inject", name: "Command injection", does: "Tries to run shell commands on the server.", expect: "WAF rules and unusual behaviour agree." },
+  "web-bruteforce-login": { group: "login", name: "Password guessing", does: "One address, three accounts, many passwords.", expect: "Repeated failures slow its logins only." },
+  "web-credential-spraying": { group: "login", name: "Password spraying", does: "Two common passwords across twelve accounts.", expect: "Many accounts failing from one address." },
+  "web-distributed-guessing": { group: "login", name: "Distributed guessing", does: "One account, eight addresses, four tries each.", expect: "No address looks bad alone; together they do." },
+  "net-portscan": { group: "recon", name: "Port scan", does: "nmap looks for open services.", expect: "The firewall drops it; the sensor reports it." },
+  "net-ssh-guessing": { group: "recon", name: "SSH guessing", does: "hydra tries SSH passwords.", expect: "The firewall drops it before any server." },
+  "web-content-discovery": { group: "recon", name: "Content discovery", does: "ffuf hunts for hidden pages.", expect: "Many unknown pages and WAF hits." },
+  "web-catalog-scraping": { group: "unknown", name: "Catalogue scraping", does: "Harvests every car with valid requests.", expect: "Noticed as unusual and watched, never auto-blocked." },
+};
+const demoName = (id) => (DEMO_SCENARIOS[id] || { name: id }).name;
+function demoCards(ids, attr, disabled) {
+  const known = DEMO_GROUPS.map(([g, title]) => [title, ids.filter((s) => (DEMO_SCENARIOS[s] || {}).group === g)]);
+  const other = ids.filter((s) => !DEMO_SCENARIOS[s]);
+  return `<div class="atk-groups">${[...known, ["Other", other]].filter(([, list]) => list.length).map(([title, list]) => `<section class="atk-group n${Math.min(list.length, 4)}"><h4>${esc(title)}</h4><div class="atk-cards">${list.map((s) => {
+    const d = DEMO_SCENARIOS[s] || { name: s, does: "", expect: "" };
+    return `<button type="button" class="atk-card" ${attr}="${esc(s)}" ${disabled ? "disabled" : ""}><b>${esc(d.name)}</b><span>${esc(d.does)}</span><span class="exp">${esc(d.expect)}</span></button>`;
+  }).join("")}</div></section>`).join("")}</div>`;
+}
+const DEMO_LABEL = { idle: "Idle", starting: "Starting…", running: "Running", capturing: "Capturing dataset…", done: "Done", aborted: "Aborted", error: "Error" };
+const DEMO_LIVE = new Set(["starting", "running", "capturing"]);
+let DEMO_CFG = null;
+async function renderDemo() {
+  const el = $("#demo");
+  if (!el) return;
+  if (!canOperate() || ROLE !== "admin") {
+    el.innerHTML = `<div class="empty">Starting a demo attack needs an admin token (role: ${esc(ROLE)}). Click <b>API token</b> and use an admin token.</div>`;
+    return;
+  }
+  try {
+    if (!DEMO_CFG) DEMO_CFG = await api("/api/demo/config");
+  } catch (e) { el.innerHTML = `<div class="empty">${esc(e.message.replace(/^\d+ /, ""))}</div>`; return; }
+  if (!DEMO_CFG.enabled) {
+    el.innerHTML = `<div class="empty">The demo attack trigger is disabled in this lab's config (<code>demo.enabled: false</code> in <code>config/lab.yaml</code>).</div>`;
+    return;
+  }
+  let st;
+  try { st = await api("/api/demo/status"); } catch (e) { el.innerHTML = `<div class="empty">${esc(e.message.replace(/^\d+ /, ""))}</div>`; return; }
+  const live = DEMO_LIVE.has(st.state);
+  el.innerHTML = `${demoCards(DEMO_CFG.scenarios || [], "data-demo-start", live)}
+    <p class="hint">Pick one. It takes several minutes end to end (benign background traffic, the attack itself, then a benign tail before the dataset is captured) — watch Threats and Firewall &amp; controls while it runs.</p>
+    <div class="status-sub" style="margin-top:8px"><b>${esc(DEMO_LABEL[st.state] || st.state)}</b>${st.scenario ? ` — ${esc(demoName(st.scenario))}` : ""}${st.dataset_id ? ` — dataset <code>${esc(st.dataset_id)}</code>` : ""}${st.error ? ` — ${esc(st.error)}` : ""}</div>
+    ${live ? `<button type="button" class="danger" id="demo-abort" style="margin-top:8px">Abort run</button>` : ""}`;
+  el.querySelectorAll("[data-demo-start]").forEach((b) => b.addEventListener("click", () => demoStart(b.dataset.demoStart)));
+  const ab = $("#demo-abort");
+  if (ab) ab.addEventListener("click", demoAbort);
+}
+async function demoStart(scenario) {
+  const label = demoName(scenario);
+  if (!(await confirmDialog({
+    title: `Launch attack: ${label}?`,
+    body: `<p>This sends real attack traffic from ATK01 at this lab's own WAF, with fresh benign background traffic alongside it. It is captured as dataset purpose <code>demo</code> and is <b>never</b> counted as scorecard evidence.</p>`,
+    confirmLabel: "Start", danger: true,
+  }))) return;
+  await act(`/api/demo/start/${encodeURIComponent(scenario)}`, {}, (r) => `Demo: ${DEMO_LABEL[r.state] || r.state}`);
+  renderDemo();
+}
+async function demoAbort() {
+  if (!(await confirmDialog({ title: "Abort the running demo?", body: "<p>Stops the attack tool and the scenario run.</p>", confirmLabel: "Abort", danger: true }))) return;
+  await act("/api/demo/abort", {}, (r) => `Demo: ${DEMO_LABEL[r.state] || r.state}`);
+  renderDemo();
+}
+
+// The Live tab polls for itself (live.js). The other tabs' renderers only fill hidden panels there,
+// so while Live is showing, or the browser tab is hidden, run only what the status banner needs.
+const liveShowing = () => { const t = document.querySelector('.tab[data-tab="live"]'); return !!t && !t.hidden; };
+async function slow(force) {
+  if (document.hidden) return;
+  if (liveShowing() && !force) { renderStatus(); return; }
+  renderStatus(); renderDetections(); renderConfig(); renderControls(); renderFirewall(); renderPolicies(); renderAdaptation(); renderShadow(); renderSessions(); renderChallenger(); renderIdsOnly(); renderModels(); renderNetwork(); renderAuthCtl(); renderExperiments(); renderAudit(); renderDemo(); if (selected) renderBaseline(); }
 
 loadRole().then(() => { refresh(); slow(); });
 setInterval(refresh, 2000);
 setInterval(slow, 6000);
+// switching away from Live fills the other panels at once instead of waiting for the next tick
+document.addEventListener("afw:tab", (e) => { if (e.detail !== "live") { refresh(); slow(true); } });
+document.addEventListener("visibilitychange", () => { if (!document.hidden) { refresh(); slow(); } });

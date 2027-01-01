@@ -43,6 +43,10 @@ def disk_state(path: Path) -> tuple[float, int]:
     return (du.total - du.free) / du.total, du.free
 
 
+TICK_MAX_AGE_S = 30
+CYCLE_MAX_AGE_S = 60  # two unreachable devices take about 26 s
+
+
 def readiness(c: Container) -> dict[str, Any]:
     checks: dict[str, dict[str, Any]] = {}
 
@@ -61,6 +65,17 @@ def readiness(c: Container) -> dict[str, Any]:
     check("sensors_fresh", not stale, {"stale": stale} if stale else None)
     check("telemetry_not_degraded", not c.controller.degraded())
     check("models_loaded", c.controller.model_error is None, c.controller.model_error)
+
+    svc = c.policy_service
+    check("policy_records_written", svc.bookkeeping_error is None, svc.bookkeeping_error)
+    if svc.background:  # the threads run: each must have finished a round lately
+        now = time.monotonic()
+        for name, at, limit in (
+            ("traffic_analysis_running", c.controller.last_tick_mono, TICK_MAX_AGE_S),
+            ("reconciliation_running", svc.last_cycle, CYCLE_MAX_AGE_S),
+        ):
+            age = None if at is None else round(now - at)
+            check(name, age is not None and age <= limit, {"last_s_ago": age})
 
     if c.simulated:  # in-memory backends are always "reachable"; nothing to probe
         check("backends_reachable", True, "simulated")
@@ -106,7 +121,7 @@ class _Metrics:
         self.lines.append(f"{name}{{{lab}}} {value}" if lab else f"{name} {value}")
 
 
-def render_metrics(c: Container, started: float) -> str:
+def render_metrics(c: Container, started: float, token_days: dict[str, int] | None = None) -> str:
     m = _Metrics()
     ctl = c.controller
     m.add("afw_info", 1, "Build information.", version=__version__)
@@ -163,6 +178,9 @@ def render_metrics(c: Container, started: float) -> str:
     days = cert_days_left(c.settings.tls_cert if c.settings.tls_enabled() else None)
     if days is not None:
         m.add("afw_tls_certificate_days_left", round(days, 1), "Days until the API cert expires.")
+
+    for token, left in sorted((token_days or {}).items()):
+        m.add("afw_api_token_days_left", left, "Days until an API token is refused.", token=token)
 
     import os
 

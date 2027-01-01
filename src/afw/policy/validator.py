@@ -26,6 +26,9 @@ from afw.policy.response import SHARED_ADDRESS_GUARD
 GLOBAL_BODY_CEILING = 1_048_576
 
 
+ACTIVE_LIMIT = "active policy limit"
+
+
 @dataclass(frozen=True)
 class Verdict:
     ok: bool
@@ -104,7 +107,7 @@ class PolicyValidator:
                 errors += self._check_duration(intent.duration_s)
 
         if active_count >= s.max_active_policies:
-            errors.append(f"active policy limit {s.max_active_policies} reached")
+            errors.append(f"{ACTIVE_LIMIT} {s.max_active_policies} reached")
 
         # A3: login controls touch only the login routes, so their own (longer) bound
         # applies; denying logins for a shared address always needs a human
@@ -135,6 +138,9 @@ class PolicyValidator:
                 notes.append("outside automatic bounds: requires approval")
         if auto and intent.kind is not PolicyKind.WATCH:
             window_start = now - timedelta(minutes=1)
+            if self._auto_log and self._auto_log[-1] > now:
+                # the clock was set back: count these as just done, do not wait for the old time
+                self._auto_log = deque((min(t, now) for t in self._auto_log), maxlen=1000)
             while self._auto_log and self._auto_log[0] < window_start:
                 self._auto_log.popleft()
             if len(self._auto_log) >= s.max_auto_actions_per_minute:

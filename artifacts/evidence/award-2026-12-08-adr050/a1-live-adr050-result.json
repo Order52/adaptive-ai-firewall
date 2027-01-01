@@ -1,0 +1,14 @@
+{
+ "a1_analogue": {
+  "checkpoint": "ckpt-8a13a41a1789",
+  "n_learned": 3033,
+  "unseen_user": "10.77.20.220",
+  "unseen_windows": 223,
+  "champion_flag_rate": 0.7848,
+  "challenger_masked_hst_only_rate": 0.0,
+  "challenger_combined_rate": 0.1614,
+  "threshold": 0.816883,
+  "pass_a1_le_half_champion": true,
+  "note": "2026-11-21 report measured 94 windows via a stricter first-10-minutes cut; this reconstruction from stored observations found 223."
+ }
+}

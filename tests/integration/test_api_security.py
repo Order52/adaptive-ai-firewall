@@ -24,10 +24,13 @@ ROLE_TABLE: dict[tuple[str, str], Role] = {
     **{
         ("GET", p): Role.VIEWER
         for p in [
+            "/api/access/targets",
+            "/api/diag/commands",
             "/api/adaptation",
             "/api/assessments/{assessment_id}",
             "/api/assessments",
             "/api/audit",
+            "/api/audit/verify",
             "/api/config",
             "/api/detections",
             "/api/events",
@@ -39,6 +42,7 @@ ROLE_TABLE: dict[tuple[str, str], Role] = {
             "/api/learning/shadow",
             "/api/models",
             "/api/network",
+            "/api/sessions",
             "/api/overview",
             "/api/policies/{policy_id}/explain",
             "/api/policies/{policy_id}",
@@ -48,6 +52,8 @@ ROLE_TABLE: dict[tuple[str, str], Role] = {
             "/api/resources",
             "/api/sources/{ip}",
             "/api/whoami",
+            "/api/demo/config",
+            "/api/demo/status",
         ]
     },
     ("GET", "/api/metrics"): Role.VIEWER,
@@ -70,11 +76,16 @@ ROLE_TABLE: dict[tuple[str, str], Role] = {
             "/api/learning/challenger/evaluate",
             "/api/learning/challenger/{evaluation_id}/promote",
             "/api/learning/challenger/rollback",
+            "/api/access/egress/{target}",
+            "/api/access/waf",
+            "/api/diag/run",
             "/api/mode",
             "/api/strategy",
             "/api/profiles/{app_id}/{version}/promote",
             "/api/profiles/{app_id}/{version}/reject",
             "/api/profiles/{app_id}/{version}/rollback",
+            "/api/demo/start/{scenario_id}",
+            "/api/demo/abort",
         ]
     },
 }
@@ -125,6 +136,7 @@ def _fill(path: str) -> str:
         .replace("{policy_id}", "pol-none")
         .replace("{assessment_id}", "x")
         .replace("{evaluation_id}", "x")
+        .replace("{scenario_id}", "web-sqli-probe")
     )
 
 

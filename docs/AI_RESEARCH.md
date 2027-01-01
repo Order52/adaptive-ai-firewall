@@ -12,7 +12,7 @@ Sub-questions and where they are answered:
 | # | Question | Status |
 |---|---|---|
 | RQ1 | Does behavioural detection on real application telemetry stay within a false-positive budget on legitimate users? | Answered, partly negatively: yes under training conditions, **no under a workload shift** (`RESULTS.md` §2–3); unseen-user generalization measured in P1 (`engineering/P1_BENIGN_GENERALIZATION.md`) |
-| RQ2 | Does ML (Isolation Forest) add detection value over robust statistics at equal FPR? | Benign side: equal safety, about 800× cost. Attack side **BLOCKED-EXT** |
+| RQ2 | Does ML (Isolation Forest) add detection value over robust statistics at equal FPR? | No measured value added: M2 = M1 on scripted lab attacks (`artifacts/evidence/award-2026-12-08/replay-final-22-streaming.json`), at about 800× cost |
 | RQ3 | Can an online learner adapt to real legitimate drift while resisting poisoning? | Offline on recorded real drift: yes for the HST arm (FPR about 0.65 → 0.03), with a poisoning flaw found and fixed. Not yet shown live (`RESULTS.md` §6b) |
 | RQ4 | Can adaptation be governed so that no model change reaches enforcement unvalidated? | Yes by design and test: gate, human promotion, probation rollback (ADR-030) |
 
@@ -47,6 +47,8 @@ Not claimed: new detection algorithms; perfect or attack-validated detection; pr
 scale.
 
 ## 3. Status (benign baseline, 2026-10-17)
+
+_Dated snapshot. Attack-side results now exist: `AWARD_READINESS.md` §1, `artifacts/evidence/award-2026-12-08/README.md`._
 
 **First real-data results exist (2026-10-17).** A trusted profile (**v2**) and three
 detectors were trained on **genuine lab benign traffic** (6 real client sources,
@@ -120,5 +122,5 @@ Attributions: occlusion (score drop when a feature is reset to the profile media
 ## Open questions for the lab evaluation
 
 - Does IF improve on robust stats at equal FPR on held-out runs?
-- Low-and-slow / distributed behaviour falls below `min_requests` per window by design — expected miss; an application-level aggregate detector may be needed.
+- Low-and-slow / distributed behaviour falls below `min_requests` per window by design. Password guessing spread over many addresses is now aggregated per account (ADR-052); other distributed misuse stays an expected miss.
 - Single-row IF latency (~10 ms on host) vs the 5 s enforcement target.

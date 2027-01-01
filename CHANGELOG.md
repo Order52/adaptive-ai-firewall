@@ -6,10 +6,51 @@ versioning: [SemVer](https://semver.org/). Detailed milestone history is in
 
 ## [Unreleased]
 
+### Security
+- **Candidate models could be dominated by one source.** `build_candidate` capped a source at 35 % of the
+  behaviour profile but trained and calibrated the models on the uncapped windows, including ones the profile had
+  excluded. Profile and models now learn from the same windows. No deployed model came from this path.
+- The audit log is a hash chain; `GET /api/audit/verify` names the first altered row (ADR-053).
+
+### Added
+- Distributed password guessing (one account, many addresses) is detected and slowed per address (ADR-052).
+- Six more dashboard attacks and a grouped launcher (ADR-054); `scripts/measure_demo_attacks.py` records what the
+  controller really did about each.
+- `scripts/preflight.sh`: one read-only command that says whether the lab is ready to present.
+- `lab/host/automation`: lab auto-start at boot, daily verified backups, country-database refresh.
+
+- Session detector (ADR-056): learns only from legitimate users and recognises sessions unlike any of theirs.
+  Off unless `safety.session_rate_limit` is set; at most a short rate limit, never a block.
+  While it only observes, the *AI learning* tab and `GET /api/sessions` show what it found.
+
 ### Changed
+- An AI proposal recorded in monitor mode no longer stops a real restriction after switching to auto.
+- The demo status is cached for 1.5 s, so open dashboards do not each cost an SSH login.
 - Default detection strategy is now `statistical` (`initial_strategy`, ADR-045); `ml` stays selectable.
 
 ### Fixed
+- **Restrictions when something fails (ADR-057).** A WAF outage no longer makes the firewall flush its blocks. The WAF drops
+  its restrictions when the controller is gone. A full disk or a clock set back no longer prolongs a restriction. A repeat
+  offender is blocked while its longer block waits for approval, and attacker 11 in a minute as soon as the minute is over.
+  Slow devices no longer hold up detection. Proposals refused at the active limit no longer pile up. A login control that was
+  only proposed no longer counts as an earlier offence.
+- **Failed logins did not count while a sensor was behind.** The application's half of a request may now arrive up to a minute late.
+- **Log lines lost in a power cut.** If WAF01 or APP01 lost power while CTRL01 was down, up to all waiting requests were lost (F9).
+  After a stop that was not clean, they now send the last 10 MB of each web log again, set a damaged queue aside and write files to
+  disk within about 5 s. The controller stores a repeated request once and no longer drops an old one whose other half is missing.
+- **Lab start-up.** VMs boot in about 6 s instead of over 2 minutes. Automatic updates of the host no longer restart GNS3 (run
+  `sudo bash lab/host/automation/install.sh` once). An open browser no longer delays stopping the controller by 30 s.
+- **CodeQL findings.** Every TLS connection states TLS 1.2 as its minimum, and the demo command is built from the configured scenario
+  name, never from the request's text (which already had to match it exactly).
+- **Log replays.** After a power cut a sensor no longer sends its whole log again, and if one does, old records cannot push out the
+  requests happening now or pause automatic protection.
+- **A person's no holds.** After someone refuses or revokes a restriction, the AI can only propose it again for 15 minutes; before,
+  it could come back within seconds.
+- `readyz` also fails when analysis or reconciliation has stopped or policy records cannot be written; preflight checks every
+  lab certificate.
+- Every 20th or so dashboard request waited about 90 ms for garbage collection of libraries that never go away.
+- The shared-address guard looked at an address's newest 5,000 requests, so one busy client could hide the other
+  accounts behind it. Accounts are now counted in the database over the whole window.
 - **Live learning deadlock.** Any proposal tainted its source for 24 h, so a false positive on a
   new legitimate user stopped the learning that would have fixed it (the live learner learned 0
   windows). A source is now tainted by a policy only while that policy really changes its

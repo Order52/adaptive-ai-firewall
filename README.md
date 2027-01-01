@@ -35,6 +35,7 @@ audit trail, all on one screen.*
 | What it defends against, and how | [`docs/THREAT_MODEL.md`](docs/THREAT_MODEL.md) |
 | What's proven, what's limited, and what's honestly unfinished | [`docs/SECURITY_AND_LIMITATIONS.md`](docs/SECURITY_AND_LIMITATIONS.md) |
 | Full milestone-by-milestone status and acceptance gates | [`docs/PROJECT_STATUS.md`](docs/PROJECT_STATUS.md) |
+| The direct final-report answer: demonstrated, failed, still open, vs. the original vision | [`docs/FINAL_REPORT.md`](docs/FINAL_REPORT.md) |
 | How this is tested, scanned, and shipped as a container | [`docs/CI_CD.md`](docs/CI_CD.md) |
 
 ## What's real vs. simulated
@@ -53,7 +54,10 @@ to bury:
   an isolated attacker VM — not live internet attackers, because running real
   attack tooling against a public target isn't appropriate for a university project.
   This is disclosed, never hidden; see `docs/engineering/` for individual scenario
-  reports.
+  reports. The dashboard's admin-only, disabled-by-default "Demo" tab (ADR-046)
+  triggers the same fixed scenarios the same way, for live presentation; its traffic
+  is captured as dataset purpose `demo`, refused everywhere a result is judged, and
+  is never a substitute for the team's own evaluation runs above.
 
 ## Quick start
 
@@ -124,8 +128,8 @@ just drawn this way. Full detail: `docs/GNS3_TOPOLOGY.md`.*
 *This is the adaptive loop in practice, captured on genuine lab traffic: real users
 exercise new routes, drift is detected, a candidate model is trained and put through
 the anti-poisoning gate, and only then — reviewed — is it promoted. Attacker traffic
-cannot define "normal" on its own: no single source, or small colluding set, can pass
-the gate alone.*
+cannot define "normal" on its own: no single source can pass the gate alone; two or more
+colluding sources can still poison the shadow challenger, which is why promotion needs the gate and a human (`docs/SECURITY_AND_LIMITATIONS.md`).*
 
 ## Tech stack
 
@@ -151,8 +155,8 @@ Every claim is labelled by where it comes from. Nothing marked UNMEASURED is cla
 | Brute-force detection on recorded real attacks | OFFLINE (CIC-IDS2017, not this lab) | RandomForest recall 0.846 at 0 false positives on 13,499 benign windows; behaviour-only features 0.895 | `docs/engineering/OFFLINE_CIC_AUDIT.md` |
 | False positives on unseen legitimate users | MEASURED (lab replay) | v2 restricts 13 of 16 users: **a known weakness**; new login controls refuse 0 of 2,791 logins | `docs/RESULTS.md` §3a, `docs/engineering/A4_AUTH_HOUSEHOLD_REVALIDATION.md` |
 | Network novelty false-unfamiliar rate | MEASURED (lab, benign only) | 0.59 % [0.16, 1.15] on 22 unseen users | `docs/engineering/NV2_NETWORK_NOVELTY_REVALIDATION.md` |
-| Brute-force detection by the deployed system, team-run attacks | **MEASURED** (offline replay of 3 recorded lab runs) | attacker contained in 3 of 3 runs, first action after 2.4 to 5.2 s; **but the ML strategy also restricted all 6 legitimate background users** (statistical arm: 0 of 6) | `artifacts/evidence/final-year-2026-11-21/` |
-| Attack recall for SQL injection, port scan, SSH guessing, content discovery | **UNMEASURED** | SQL injection has 1 run of the 3 needed; the others are not run (`docs/TEAM_ATTACK_QUICKSTART.md`) | `docs/FINAL_YEAR_PLAN.md` |
+| Brute-force and SQL-injection detection by the deployed system, team-run attacks | **MEASURED** (18 attack-bearing test runs on record: 6 brute-force, 7 SQL-injection) | attacker contained in every run, first action after 2.0 to 5.2 s; static rules 0; **the old ML strategy restricted both legitimate background users in every run** (statistical arm: 0), which is why `statistical` is the default (ADR-045). ADR-047 (behaviour-only evidence observe-only) is **accepted and deployed to the lab, and confirmed on a fresh 6-run series** (3 brute-force + 3 SQL-injection runs never seen under any configuration before): 0 of 0 legitimate sources restricted, 1.0 legitimate request success, in every one. D1/D2/D3 now all PASS for both families; M1 and M2 remain identical on every metric | `artifacts/evidence/award-2026-12-08/` (final scorecard and run evidence), `docs/AWARD_READINESS.md` |
+| Attack recall for port scan, SSH guessing, content discovery | **port scan: MEASURED**, clears D1-D4 (3 test runs + validation); **SSH guessing: MEASURED via a separate shadow-detection gate** (N1-N3, 3 test runs + validation, 0 harm; D1/D2 structurally unpassable, FW01 drops the traffic before the app); **content discovery: contained in all 3 test runs + validation, and its new-family learning comparison (D5) now PASSES** (recall 0.0 -> 0.8611 on a fresh, longer introduction run, non-overlapping CIs, no FPR or known-family regression; owner-approved amendment, 2026-12-08). Exact list: `docs/TEAM_RUN_CHECKLIST.md` | `docs/AWARD_READINESS.md` |
 | Adaptive model promotion | MEASURED (live gate), none promoted | the promotion gate correctly refused every unqualified challenger | `docs/engineering/GATE_STATES.md` |
 | Service levels, capacity, failure drills | MEASURED (live) | about 2,500 events/s ingest ceiling; 7 failure drills ended in the documented safe state | `docs/SLO.md` |
 
@@ -198,15 +202,17 @@ online-learning lifecycle (shadow challenger → gate → human promotion → pr
 rollback). It is run in **monitor mode** by default because the current detectors
 still have a measurable false-positive rate on genuinely new (but benign) traffic —
 this is shown live, not hidden, and is exactly why the mode-tiered safety design
-exists. Attack-side scenario evaluation is ongoing via team-run scripted runs (see
-`docs/engineering/`). For the authoritative, milestone-by-milestone breakdown of
+exists. Attack-side results exist for scripted, team-run lab scenarios only
+(`docs/AWARD_READINESS.md`; the holdout runs were abbreviated). For the authoritative, milestone-by-milestone breakdown of
 what's done, partial, and open, see `docs/PROJECT_STATUS.md`.
 
 **Engineering and operations (2026-11-16).** CI gates (lint, strict types, tests with a
 coverage floor, dependency audit, secret scan, CodeQL, image scan), a security review
 (`docs/SECURITY_CHECKLIST.md`), measured capacity and failure drills (`docs/SLO.md`),
-runbooks (`docs/runbooks/`) and a path to production (`docs/PATH_TO_PRODUCTION.md`). What it
-does **not** yet have is attack-side evaluation, so detection effectiveness is not claimed.
+runbooks (`docs/runbooks/`) and a path to production (`docs/PATH_TO_PRODUCTION.md`). Attack-side
+evaluation covers scripted lab scenarios only (`artifacts/evidence/award-2026-12-08/README.md`):
+`net-ssh-guessing` fails D1/D2, the ML arm shows no measured advantage over the statistical one,
+and no general detection effectiveness is claimed. It is not production ready.
 
 ## Documentation map
 
@@ -216,7 +222,7 @@ The "Start here" table above covers what most readers need. Everything else:
 |---|---|
 | `docs/VALIDATION_MATRIX.md` | Every acceptance criterion → tests → evidence |
 | `docs/COMPONENT_INVENTORY.md` | Nodes, ports, source tree, entry points |
-| `docs/ARCHITECTURE_DECISIONS.md` | Architecture decision records (ADR-001…044) |
+| `docs/ARCHITECTURE_DECISIONS.md` | Architecture decision records (ADR-001…057) |
 | `docs/AI_RESEARCH.md` | Research question, contribution, detectors, leakage controls |
 | `docs/ADAPTATION_DESIGN.md` | Online learning, promotion gate, rollback, in depth |
 | `docs/EXPERIMENTS.md` / `docs/RESULTS.md` | Methodology and measured results, including negative ones |

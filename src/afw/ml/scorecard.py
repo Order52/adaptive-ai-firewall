@@ -135,6 +135,8 @@ def scorecard(report: Mapping[str, Any]) -> dict[str, Any]:
     label = str(report.get("label", ""))
     if "SYNTHETIC" in label.upper() or report.get("synthetic_datasets"):
         raise ValueError("synthetic report refused: it contains no result to judge")
+    if "DEMO" in label.upper() or report.get("demo_datasets"):
+        raise ValueError("demo report refused: it contains no result to judge")
     runs = list(report.get("per_run", []))
     by_scn: dict[str, list[Mapping[str, Any]]] = {}
     for r in runs:

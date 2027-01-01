@@ -6,7 +6,7 @@
 # Safe by construction:
 #   * verifies the archive checksums BEFORE touching CTRL01;
 #   * keeps the current database as /var/lib/afw/pre-restore-<stamp>.sqlite3 so the restore can
-#     itself be undone (delete it once you are satisfied: it is as large as the database);
+#     itself be undone, with its -wal file if there was one (delete them once you are satisfied: they are as large as the database);
 #   * removes the old -wal/-shm files BEFORE installing the new database (a stale WAL next to a
 #     different database file corrupts it);
 #   * streams files over ssh (no temp files with the wrong owner or mode);
@@ -23,14 +23,15 @@ V=$(mktemp -d); trap 'rm -rf "$V"' EXIT
 
 echo "1/6 decrypt and verify the archive"
 gpg --batch --yes --pinentry-mode loopback --passphrase-file "$PASS" -d "$ARCH" 2>/dev/null | zstd -dq | tar -C "$V" -xf -
-( cd "$V/ctrl" && sha256sum -c --quiet SHA256SUMS ) && echo "  checksums match"
+( cd "$V/ctrl" && sha256sum -c --quiet SHA256SUMS ) || { echo "RESTORE ABORTED: archive checksum mismatch (CTRL01 not touched)"; exit 1; }
+echo "  checksums match"
 WANT=$(awk '$2=="afw.sqlite3"{print $1}' "$V/ctrl/SHA256SUMS")
 
 fail() { echo; echo "RESTORE FAILED at: $1"; echo "afw-controller is STOPPED. Current database kept as pre-restore-$STAMP.sqlite3 on CTRL01."; exit 1; }
 
 echo "2/6 stop the controller and keep the current database"
 $SSH 'sudo systemctl stop afw-controller'
-$SSH "sudo cp -p /var/lib/afw/afw.sqlite3 /var/lib/afw/pre-restore-$STAMP.sqlite3" || fail "pre-restore copy (disk full?)"
+$SSH "sudo cp -p /var/lib/afw/afw.sqlite3 /var/lib/afw/pre-restore-$STAMP.sqlite3 && { ! sudo test -e /var/lib/afw/afw.sqlite3-wal || sudo cp -p /var/lib/afw/afw.sqlite3-wal /var/lib/afw/pre-restore-$STAMP.sqlite3-wal; }" || fail "pre-restore copy (disk full?)"
 
 echo "3/6 remove the old WAL files, install the database"
 $SSH 'sudo rm -f /var/lib/afw/afw.sqlite3-wal /var/lib/afw/afw.sqlite3-shm' || fail "WAL removal"
@@ -49,4 +50,4 @@ echo "  sha256 equals the backup; integrity_check ok"
 echo "6/6 start the controller"
 $SSH 'sudo systemctl start afw-controller' || fail "service start"
 echo "done. Verify: GET /api/readyz. Remove the safety copy when satisfied:"
-echo "  ssh ctrl01 'sudo rm /var/lib/afw/pre-restore-$STAMP.sqlite3'"
+echo "  ssh ctrl01 'sudo rm -f /var/lib/afw/pre-restore-$STAMP.sqlite3 /var/lib/afw/pre-restore-$STAMP.sqlite3-wal'"
