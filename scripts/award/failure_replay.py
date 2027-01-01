@@ -1,5 +1,4 @@
-"""F7 and F10 (F7 and F8 replaced F5 and F6, F10 replaced F8; docs/engineering/FAILURE_TESTS.md): what happens when
-APP01 sends its log again?
+"""F7 and F10: what happens when APP01 sends its log again? (docs/engineering/FAILURE_TESTS.md)
 F7 makes it repeat the whole day's log; F10 cuts its power (reset without writing anything to disk).
 USR01 makes ordinary requests meanwhile. No attack is involved.
 
