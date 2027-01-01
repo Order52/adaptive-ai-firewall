@@ -7,7 +7,9 @@ Identity rules (see docs/ARCHITECTURE_DECISIONS.md ADR-007):
   id the WAF never logged are orphans and are counted, not trusted.
 
 Old records (a sender repeating its log after a power cut) wait in a table of their own, so a
-replay of any size cannot push out the requests happening now.
+replay of any size cannot push out the requests happening now. When that table is full, the oldest
+request in it is passed on without its missing half instead of being dropped: one already stored is
+recognised by its id, a new one is stored as unverified.
 """
 
 from __future__ import annotations
@@ -44,6 +46,7 @@ class RequestCorrelator:
     max_pending: int = 5000
     _pending: OrderedDict[str, _Pending] = field(default_factory=OrderedDict)
     _late: OrderedDict[str, _Pending] = field(default_factory=OrderedDict)
+    _pushed_out: list[HttpObservation] = field(default_factory=list)
     _emitted: OrderedDict[str, None] = field(default_factory=OrderedDict)
     _emitted_cap: int = 50_000
 
@@ -55,12 +58,13 @@ class RequestCorrelator:
         if slot is None:
             table = self._late if late else self._pending
             if len(table) >= self.max_pending:
-                _, dropped = table.popitem(last=False)
-                # "join_overflow" means a request was lost and suspends automatic action. Losing an
-                # old record without its WAF line loses no request, at most its login result; the
-                # sensor is reported as behind at that moment anyway.
-                lost = not late or dropped.access is not None
-                self.stats.inc("join_overflow" if lost else "replay_overflow")
+                oldest, dropped = table.popitem(last=False)
+                # "join_overflow" means a request was lost and suspends automatic action. In the
+                # table of old records none is lost, at most a login result; the sensor is reported
+                # as behind at that moment anyway.
+                self.stats.inc("replay_overflow" if late else "join_overflow")
+                if late and dropped.access is not None:
+                    self._pushed_out.append(self._emit(oldest, dropped.access, dropped))
             slot = _Pending(first_seen=now)
             table[rid] = slot
         return slot
@@ -84,7 +88,7 @@ class RequestCorrelator:
 
     def flush(self, now: float | None = None, force: bool = False) -> list[HttpObservation]:
         now = time.monotonic() if now is None else now
-        out: list[HttpObservation] = []
+        out, self._pushed_out = self._pushed_out, []
         waiting = [(t, rid) for t in (self._pending, self._late) for rid in t]
         for table, rid in waiting:
             slot = table[rid]
@@ -95,13 +99,16 @@ class RequestCorrelator:
             if slot.access is None:
                 self.stats.inc("orphan_app" if slot.app else "orphan_audit")
                 continue
-            out.append(self._build(slot.access, slot.audit, slot.app))
-            self._emitted[rid] = None
-            if len(self._emitted) > self._emitted_cap:
-                self._emitted.popitem(last=False)
+            out.append(self._emit(rid, slot.access, slot))
         out.sort(key=lambda o: o.observed_at)  # the login tracker needs them in time order
         self.stats.inc("observations", len(out))
         return out
+
+    def _emit(self, rid: str, access: WafAccess, slot: _Pending) -> HttpObservation:
+        self._emitted[rid] = None
+        if len(self._emitted) > self._emitted_cap:
+            self._emitted.popitem(last=False)
+        return self._build(access, slot.audit, slot.app)
 
     def _build(
         self, access: WafAccess, audit: WafAudit | None, app: AppRecord | None

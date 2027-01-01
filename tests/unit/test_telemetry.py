@@ -5,7 +5,7 @@ from ipaddress import IPv4Address
 
 import pytest
 
-from afw.domain.events import AuthOutcome
+from afw.domain.events import AuthOutcome, Provenance
 from afw.telemetry.correlator import RequestCorrelator
 from afw.telemetry.parsers.lines import (
     ParseError,
@@ -198,11 +198,25 @@ def test_a_replayed_log_does_not_push_out_requests_happening_now():
     assert c.pending <= 3
 
 
-def test_losing_an_old_waf_record_still_counts_as_lost_evidence():
+def test_no_old_request_is_lost_when_more_arrive_than_can_wait():
+    c = make_correlator()
+    c.max_pending = 3
+    for i in range(50):  # only the WAF repeats its log: the other half never comes
+        line = access_line(rid=f"{i:032x}")
+        c.add_access(parse_waf_access(classify(line)[1]), now=0.0, late=True)
+    c.add_app(parse_app(classify(app_line(rid="0" * 32))[1]), now=0.1, late=True)  # too late
+    out = c.flush(now=1.1) + c.flush(now=9.9)
+    assert sorted(o.request_id for o in out) == [f"{i:032x}" for i in range(50)]
+    assert {o.provenance for o in out} == {Provenance.UNVERIFIED}  # cannot lead to a block
+    counts = c.stats.snapshot()["counts"]
+    assert counts["replay_overflow"] == 47 and "join_overflow" not in counts
+
+
+def test_losing_a_current_request_still_counts_as_lost_evidence():
     c = make_correlator()
     c.max_pending = 1
     for rid in ("a" * 32, "b" * 32):
-        c.add_access(parse_waf_access(classify(access_line(rid=rid))[1]), now=0.0, late=True)
+        c.add_access(parse_waf_access(classify(access_line(rid=rid))[1]), now=0.0)
     assert c.stats.snapshot()["counts"]["join_overflow"] == 1
 
 

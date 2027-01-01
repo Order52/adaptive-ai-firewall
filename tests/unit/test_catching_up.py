@@ -78,6 +78,19 @@ def test_a_replayed_log_does_not_push_out_a_live_request(ctl):
     assert o.app_joined and "join_overflow" not in counts(ctl)
 
 
+def test_a_log_sent_twice_changes_nothing(ctl):
+    """After a power cut one sensor repeats the end of its log; the other one does not."""
+    ctl.correlator.max_pending = 5
+    lines = [old(access_line(rid=f"{i:032x}")) for i in range(40)]
+    for again in (False, True):
+        for line in lines:
+            ctl.ingest_line(WAF, line, "waf")
+        ctl.correlator._emitted.clear()  # the controller was restarted in between as well
+        stored = ctl.events.add_observations(ctl.correlator.flush(force=True))
+        assert len(stored) == (0 if again else 40)
+    assert "join_overflow" not in counts(ctl)
+
+
 def observation(ctl, line: str):
     ctl.correlator.add_access(parse_waf_access(classify(line)[1]))
     (o,) = ctl.correlator.flush(force=True)
