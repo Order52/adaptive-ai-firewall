@@ -92,6 +92,12 @@ class TokenStore:
                 found = principal_
         return found
 
+    def days_left(self, now: datetime) -> dict[str, int]:
+        """Whole days until each token that has an expiry date is refused, by its name."""
+        self._refresh()
+        today = now.date()
+        return {p.name: (exp - today).days for _, p, exp in self._entries if exp is not None}
+
     @staticmethod
     def issue(
         name: str,

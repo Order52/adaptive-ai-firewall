@@ -166,9 +166,12 @@ def serve(
         rx = SyslogReceiver(c.cfg.telemetry, c.stats)
         rx.start()
         lines = rx.lines
-    c.policy_service.reconcile()
-    c.controller.start(lines)
     log = logging.getLogger("afw")
+    try:
+        c.policy_service.reconcile()
+    except Exception:  # the reconciler thread tries again; readiness shows it until then
+        log.exception("first reconciliation failed")
+    c.controller.start(lines)
     cert = key = None
     if c.settings.tls_enabled():
         cert, key = str(c.settings.tls_cert), str(c.settings.tls_key)

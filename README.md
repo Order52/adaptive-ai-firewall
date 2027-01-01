@@ -222,7 +222,7 @@ The "Start here" table above covers what most readers need. Everything else:
 |---|---|
 | `docs/VALIDATION_MATRIX.md` | Every acceptance criterion → tests → evidence |
 | `docs/COMPONENT_INVENTORY.md` | Nodes, ports, source tree, entry points |
-| `docs/ARCHITECTURE_DECISIONS.md` | Architecture decision records (ADR-001…056) |
+| `docs/ARCHITECTURE_DECISIONS.md` | Architecture decision records (ADR-001…057) |
 | `docs/AI_RESEARCH.md` | Research question, contribution, detectors, leakage controls |
 | `docs/ADAPTATION_DESIGN.md` | Online learning, promotion gate, rollback, in depth |
 | `docs/EXPERIMENTS.md` / `docs/RESULTS.md` | Methodology and measured results, including negative ones |

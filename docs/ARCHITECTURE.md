@@ -12,7 +12,7 @@ proportional responses, validates them against safety rules, enforces them throu
 real firewall/WAF, verifies the effect, and adapts to legitimate change through a gated
 online learner.
 
-Design decisions are recorded as ADRs in `ARCHITECTURE_DECISIONS.md` (ADR-001…056).
+Design decisions are recorded as ADRs in `ARCHITECTURE_DECISIONS.md` (ADR-001…057).
 Node, port and entry-point details are in `COMPONENT_INVENTORY.md`.
 
 ## 1. Lab topology
@@ -139,7 +139,7 @@ Full design: `ADAPTATION_DESIGN.md`.
 
 | Failure | Behaviour |
 |---|---|
-| Controller down | FW01 watchdog flushes dynamic blocks within about 120 s; on restart the reconciler restores owned policies from the DB (measured 5 s) |
+| Controller down | FW01 watchdog flushes dynamic blocks within about 120 s and the WAF helper drops its source restrictions after 120 s (ADR-057); on restart the reconciler restores owned policies from the DB (measured 5 s) |
 | Sensor silent or telemetry session dead | Sensor marked stale after 150 s and evidence degraded, so automatic actions pause. WAF01/APP01 use RELP: unacknowledged lines are resent after the reconnect and exact resends are suppressed, so a dead session loses nothing (ADR-038). FW01 (syslog-ng TLS) reconnects in about 100 s and lines written into its dead session are lost |
 | Backend unreachable or ambiguous | Policy goes to `unknown` and is resolved on the next reconcile; never reported as enforced without read-back |
 | Bad challenger | Never affects decisions while in shadow; a promoted one is rolled back automatically during probation |

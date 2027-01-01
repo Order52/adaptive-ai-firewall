@@ -55,6 +55,17 @@ fi
 if get /api/audit/verify | grep -q '"ok":true'; then ok "audit log intact (hash chain verified)"
 else bad "audit log was altered, or cannot be verified" "GET /api/audit/verify names the first bad row; compare with a backup"; fi
 
+# Any of these expiring cuts a device or sensor off without warning; the controller watches only its own.
+soon=""
+for c in "$(dirname "$CA")"/*.pem; do
+  openssl x509 -checkend $((30 * 86400)) -noout -in "$c" >/dev/null 2>&1 || soon+=" $(basename "$c" .pem)"
+done
+if [[ -n "$soon" ]]; then bad "certificate expires within 30 days:$soon" "docs/runbooks/credential-rotation.md"
+else ok "all lab certificates valid for 30 days or more"; fi
+
+soon="$(get /api/metrics | sed -n 's/^afw_api_token_days_left{token="\([^"]*\)"} \(-\{0,1\}[0-9]*\)$/\1 \2/p' | awk '$2 < 14 {print $1}' | xargs)"
+if [[ -n "$soon" ]]; then echo "  warn  API token expires within 14 days, or has expired: $soon (docs/runbooks/credential-rotation.md)"; fi
+
 failed="$(systemctl list-units --failed --plain --no-legend 'afw-*' | awk '{print $1}' | xargs)"
 if [[ -n "$failed" ]]; then bad "unattended job failed: $failed" "journalctl -u ${failed%% *}"
 elif ! systemctl is-enabled -q afw-lab.service 2>/dev/null; then

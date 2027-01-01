@@ -12,7 +12,8 @@
 4. Start it: `ssh ... ctrl01 'sudo systemctl restart afw-controller'`.
 
 **Safety while it is down:** FW01 flushes dynamic blocks within about 120 s without
-heartbeats (ADR-009), so a dead controller cannot leave a stale block in place. On restart
+heartbeats (ADR-009), and the WAF helper drops its denials, rate limits and login controls after 120 s
+without the controller (ADR-057), so a dead controller cannot leave a stale restriction in place. On restart
 the reconciler restores owned policies from the database.
 
 **Verify:** `api /api/readyz` is `{"ready": true}`; mode is what it was (`api /api/health`).

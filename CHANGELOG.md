@@ -29,6 +29,13 @@ versioning: [SemVer](https://semver.org/). Detailed milestone history is in
 - Default detection strategy is now `statistical` (`initial_strategy`, ADR-045); `ml` stays selectable.
 
 ### Fixed
+- **Restrictions when something fails (ADR-057).** A WAF outage no longer makes the firewall flush its blocks. The WAF drops
+  its restrictions when the controller is gone. A full disk or a clock set back no longer prolongs a restriction. A repeat
+  offender is blocked while its longer block waits for approval, and attacker 11 in a minute as soon as the minute is over.
+  Slow devices no longer hold up detection. Proposals refused at the active limit no longer pile up. A login control that was
+  only proposed no longer counts as an earlier offence.
+- `readyz` also fails when analysis or reconciliation has stopped or policy records cannot be written; preflight checks every
+  lab certificate.
 - Every 20th or so dashboard request waited about 90 ms for garbage collection of libraries that never go away.
 - The shared-address guard looked at an address's newest 5,000 requests, so one busy client could hide the other
   accounts behind it. Accounts are now counted in the database over the whole window.

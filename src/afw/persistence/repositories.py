@@ -584,6 +584,16 @@ class SqlPolicyRepository(_Repo):
         with self.engine.connect() as c:
             return _load(Policy, c.execute(q).all())
 
+    def purge_rejected_before(self, cutoff: datetime) -> int:
+        """Refused proposals changed nothing; the audit log keeps their record."""
+        with self.engine.begin() as c:
+            n = c.execute(
+                delete(t.policies)
+                .where(t.policies.c.state == PolicyState.REJECTED.value)
+                .where(t.policies.c.updated_at < utc_naive(cutoff))
+            ).rowcount
+        return int(n)
+
     def recent(self, limit: int = 100) -> list[Policy]:
         q = select(t.policies.c.body).order_by(desc(t.policies.c.updated_at)).limit(limit)
         with self.engine.connect() as c:

@@ -99,8 +99,8 @@ re-run) rather than worked around:
   boot (measured 2 min and 5 min on this loaded host). One demo is about 3 minutes; a second demo started
   straight afterwards waits for ATK01 (the runner and the verifier both wait automatically, and the
   dashboard shows "starting").
-- **A repeat attack by the same address would be escalated and need approval.** That is the safety design
-  working, and is itself a good thing to show; the 5-minute demo avoids it with a fresh address.
+- **A repeat attack by the same address is escalated, and the longer block needs approval.** Until someone approves it, the
+  address gets the 300 s block the AI may apply alone (ADR-057). The 5-minute demo avoids this with a fresh address.
 - The thresholds in R7.6 (100 ms) and R7.8 (3 s) are this project's own; they are not an external standard.
 - R8 passes when every gate has a status and its evidence file exists. It does not say every gate passes:
   2 FAIL and 2 OPEN gates are listed in `AWARD_READINESS.md` (18 gate rows: 13 PASS, 2 FAIL, 2 OPEN, one

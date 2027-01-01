@@ -62,6 +62,10 @@ class SlidingWindows:
             self._dirty.discard(key)
         return out
 
+    def clear(self) -> None:
+        self._buf.clear()
+        self._dirty.clear()
+
     def set_catalog(self, catalog: EndpointCatalog) -> None:
         self.catalog = catalog
 

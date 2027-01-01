@@ -11,6 +11,10 @@ Renders reviewed templates, validates with `nginx -t` inside the running WAF
 container (same image/modules), reloads, verifies the served revision through
 an end-to-end request, and restores the previous configuration on any failure.
 There is no input path for free-form Nginx or ModSecurity text.
+
+Restrictions on sources hold only while the controller keeps sending them (it does every 5 s). After
+AFW_LEASE_S without it they are dropped, because nobody is left to end them when they expire. The
+request contracts stay: they have no expiry and harm no source.
 """
 
 from __future__ import annotations
@@ -56,6 +60,8 @@ LOGIN_ROUTES = [r for r in os.environ.get("AFW_LOGIN_ROUTES", "/login").split(",
 LOGIN_RATE, LOGIN_BURST = "3r/m", 4  # A3_AUTH_CONTROLS.md §2.2
 LOGIN_LEVELS = {"throttle", "deny"}
 LOCK = threading.Lock()
+LEASE_S = float(os.environ.get("AFW_LEASE_S", "120"))
+last_put = time.monotonic()  # a restarted helper gives the controller a full lease to appear
 
 
 class Invalid(ValueError):
@@ -301,6 +307,27 @@ def apply(desired: dict) -> tuple[int, dict]:
         return 200, {"ok": True, "revision": rev, "changed": True, "selftest": st}
 
 
+def end_lease(now: float) -> bool:
+    """Drop restrictions on sources if the controller has been silent too long."""
+    if now - last_put <= LEASE_S:
+        return False
+    held = load_state()["desired"]
+    if not (held["denied_sources"] or held["rate_limited"] or held.get("login_controls")):
+        return False
+    code, body = apply({"denied_sources": [], "rate_limited": {}, "contracts": held["contracts"]})
+    sys.stderr.write(f"afw-waf-helper lease ended, restrictions dropped: {code} {body}\n")
+    return code == 200
+
+
+def watch_lease() -> None:
+    while True:
+        time.sleep(10)
+        try:
+            end_lease(time.monotonic())
+        except Exception as e:
+            sys.stderr.write(f"afw-waf-helper lease check failed: {e}\n")
+
+
 class Handler(BaseHTTPRequestHandler):
     server_version = "afw-waf-helper"
 
@@ -348,6 +375,8 @@ class Handler(BaseHTTPRequestHandler):
             desired = validate(json.loads(self.rfile.read(length)))
         except (Invalid, ValueError, KeyError, TypeError) as e:
             return self._send(400, {"ok": False, "error": f"invalid desired state: {e}"})
+        global last_put
+        last_put = time.monotonic()
         code, body = apply(desired)
         self._send(code, body)
 
@@ -368,6 +397,7 @@ if __name__ == "__main__":
         ensure_initial()
         sys.exit(0)
     ensure_initial()
+    threading.Thread(target=watch_lease, daemon=True).start()
     httpd = ThreadingHTTPServer((LISTEN, PORT), Handler)
     tls = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
     tls.load_cert_chain(CERT, KEY)

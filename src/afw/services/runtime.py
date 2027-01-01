@@ -70,6 +70,7 @@ _NON_BEHAVIOUR = frozenset(
     {EvidenceCategory.WAF, EvidenceCategory.AUTH, EvidenceCategory.IDS, EvidenceCategory.HISTORY}
 )
 NET_PENDING_MAX = 50_000  # network events buffered between ticks (~1 s of a busy feed x 100)
+CLOCK_STEP = timedelta(seconds=2)
 MAX_SIGHTINGS = 200
 SIGHTING_GAP = timedelta(minutes=5)  # quiet for longer: a new sighting
 IDS_ONLY_EVERY = timedelta(seconds=60)
@@ -150,6 +151,7 @@ class Controller:
         self._threads: list[threading.Thread] = []
         self.policies.on_enforced = self._on_enforced
         self.last_tick: datetime | None = None
+        self.last_tick_mono: float | None = None
         self.tick_ms: deque[float] = deque(maxlen=120)
         # N1: network events are buffered and stored once per tick (one transaction)
         self._net_pending: list[NetworkEvent] = []
@@ -424,11 +426,21 @@ class Controller:
             for o in accepted:
                 self._accept(o)
         out: list[RiskAssessment] = []
+        if self.last_tick is not None and now < self.last_tick - CLOCK_STEP:
+            # Set back (time sync after boot, a restored snapshot): start the windows again rather
+            # than wait, blind, until the old time is reached.
+            log.warning("clock_set_back", seconds=(self.last_tick - now).total_seconds())
+            self.stats.inc("clock_set_back")
+            self.last_tick = None
+            self.windows.clear()
+            if self.sessions is not None:
+                self.sessions = SessionTracker(self.sessions.model)
         if (
             self.last_tick is None
             or (now - self.last_tick).total_seconds() >= self.cfg.window.hop_s
         ):
             self.last_tick = now
+            self.last_tick_mono = time.monotonic()
             vectors = self.windows.emit(now)
             degraded = self.degraded()
             findings = self._judge_sessions(now)
@@ -600,7 +612,7 @@ class Controller:
             ra.corroborating_categories
         ):
             self.reputation.taint(ra.source_ip, now, f"policy:{intent.kind.value}")
-        self.policies.submit(intent, degraded=degraded or not self.policies.reconciled_since_start)
+        self.policies.submit(intent, degraded=degraded or not self.policies.ready_for(intent.kind))
 
     def _on_enforced(self, p: Policy) -> None:
         if p.kind is PolicyKind.SOURCE_BLOCK and isinstance(p.intent.target, SourceTarget):
@@ -639,20 +651,28 @@ class Controller:
         if lines is not None:  # a live receiver: mTLS sensors must heartbeat
             self._started_at = time.monotonic()
         self._spawn("processor", self._process_loop, 1.0)
-        self._spawn("reconciler", self.policies.reconcile, 5.0)
+        self.policies.background = True
+        self._spawn("reconciler", self.policies.reconcile, 5.0, self.policies.wake)
         self._spawn("drift", self.check_drift, 30.0)
         self._spawn("retention", self._retention, 3600.0)
         if self.shadow is not None:
             self.shadow.start()
 
-    def _spawn(self, name: str, fn: Callable[[], object], every: float) -> None:
+    def _spawn(
+        self, name: str, fn: Callable[[], object], every: float, wake: threading.Event | None = None
+    ) -> None:
+        """Run ``fn`` every so many seconds, or as soon as ``wake`` is set."""
+        pause = wake or self._stop
+
         def loop() -> None:
             while not self._stop.is_set():
+                if wake is not None:
+                    wake.clear()  # before the work: a request made during it starts another round
                 try:
                     fn()
                 except Exception:
                     log.exception("loop_error", loop=name)
-                self._stop.wait(every)
+                pause.wait(every)
 
         th = threading.Thread(target=loop, name=name, daemon=True)
         th.start()
@@ -674,9 +694,11 @@ class Controller:
         n = self.analysis.purge_assessments_before(now - self.assessment_retention)
         if n:
             log.info("assessments_purged", count=n)
+        self.policies.repo.purge_rejected_before(now - self.assessment_retention)
         self.analysis.reclaim_space()
 
     def stop(self) -> None:
         self._stop.set()
+        self.policies.wake.set()
         if self.shadow is not None:
             self.shadow.stop()

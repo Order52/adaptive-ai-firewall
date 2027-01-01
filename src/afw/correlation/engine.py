@@ -30,6 +30,7 @@ from afw.domain.risk import (
 )
 from afw.ml.session import SESSION_FEATURES, SessionFinding
 
+MAX_IDS_SOURCES = 2000
 CAPS = {
     EvidenceCategory.BEHAVIOR_ML: 35.0,
     EvidenceCategory.BEHAVIOR_STAT: 25.0,
@@ -74,6 +75,8 @@ class CorrelationEngine:
 
     # -- inputs ---------------------------------------------------------------
     def add_ids(self, alert: IdsAlert) -> None:
+        if alert.src_ip not in self._ids and len(self._ids) >= MAX_IDS_SOURCES:
+            del self._ids[min(self._ids, key=lambda s: self._ids[s][-1].observed_at)]
         self._ids[alert.src_ip].append(alert)
 
     def note_enforcement(self, source: IPv4Address, at: datetime) -> None:

@@ -7,7 +7,7 @@ import os
 import threading
 import time
 from collections.abc import Iterator
-from datetime import datetime, timedelta
+from datetime import UTC, datetime, timedelta
 from ipaddress import IPv4Address
 from pathlib import Path
 from typing import Annotated, Any, Literal
@@ -34,6 +34,7 @@ from afw.domain.policy import (
     PolicyIntent,
     PolicyKind,
     PolicyOrigin,
+    PolicyState,
     PolicyTarget,
     RateProfile,
 )
@@ -226,7 +227,8 @@ def create_app(c: Container) -> FastAPI:
     @app.get("/api/metrics", response_class=PlainTextResponse)
     def metrics(_: Viewer) -> PlainTextResponse:
         return PlainTextResponse(
-            render_metrics(c, _STARTED), media_type="text/plain; version=0.0.4; charset=utf-8"
+            render_metrics(c, _STARTED, app.state.tokens.days_left(datetime.now(UTC))),
+            media_type="text/plain; version=0.0.4; charset=utf-8",
         )
 
     @app.get("/api/whoami")
@@ -320,7 +322,7 @@ def create_app(c: Container) -> FastAPI:
             "timeline": list(ctl.timeline)[-180:],
             "active_policies": [p.model_dump(mode="json") for p in active],
             "pending_approval": len(
-                [p for p in c.policies_repo.recent(200) if p.state.value == "pending_approval"]
+                c.policies_repo.in_states(frozenset({PolicyState.PENDING_APPROVAL}))
             ),
             "telemetry": {**c.stats.snapshot(), "sensors": c.controller.sensor_health()},
             "telemetry_degraded": ctl.degraded(),
