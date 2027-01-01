@@ -78,3 +78,32 @@ comes from one step, *bookings -> booking refused* (an invalid date, answered 42
 the model had no way to say "a known step with an unusual outcome": it treated it as a step never seen at all. Attack sources
 scored at least 2.9 times the threshold and legitimate users at most 1.9 times, so the two groups do separate; the line was in
 the wrong place.
+
+## Version 2, predeclared 2027-01-01 before any fresh recording was made
+
+Every recording used above is now **development data**. What changed, and why:
+
+1. **A step is "where it goes" times "how it turned out"**, each falling back to overall habits when a page is rarely seen.
+   Still fitted on the original 108 users only, the traffic style that broke version 1 drops from 34 of 34 flagged to 0.
+2. **Request size is removed.** It raised the weakest attack's score, but it mostly measures the client's headers: it would
+   have told browsers from scripts, and flagged every real browser.
+3. **One model kind.** Isolation Forest and covariance were no better on the development attacks, so they are not kept.
+4. **The line** is 25 % above the highest-scoring legitimate user of the development recordings. No attack is used to place it.
+
+Frozen in `artifacts/evidence/session-detector-2027-01-01/v2/model.json`: 247 users below it (highest 2.75), line at 3.44,
+weakest attack at 5.39. That gap was seen while developing, so it proves nothing yet.
+
+**Fresh recording** (`scripts/award/session_record.py`): 48 new users with new seeds (24 mixed, 8 households, 8 of the first
+generation, 8 in the style version 1 had never met) at the same time as the dashboard's existing web attacks, one after the
+other, in monitor mode. Scored once.
+
+| # | Criterion | Pass when |
+|---|---|---|
+| V1 | Ordinary users | **0 of 48** flagged |
+| V2 | Attacks | every attacking source of all 8 types that form a session is flagged; distributed guessing is reported, expected missed |
+| V3 | Speed | median at most 30 s |
+| V4 | Worth having | the statistical detector, live on the same traffic, flags more users or misses more attacks |
+| V5 | Live, in auto mode, after wiring it in | ten further new users: **0** restricted; catalogue scraping, which only behaviour reveals, restricted within 60 s |
+
+V1 to V4 must pass before it is wired in, V5 before it may act by itself. The limits under "What a pass allows" are unchanged.
+**What this cannot show:** the users are simulated, and 0 of 48 still allows a true rate of up to 7 % (95 %). It is a lab result.

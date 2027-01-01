@@ -1,10 +1,10 @@
-"""Session detector study (docs/engineering/SESSION_DETECTOR.md). Two stages, run in this order:
+"""Session detector study (docs/engineering/SESSION_DETECTOR.md), version 2. In this order:
 
-  choose DATASETS OUT_DIR             fit on benign users, compare the candidates on validation
-                                      users and development attacks, freeze the winner
-  score  OUT_DIR DATASETS [DATASETS]  score the frozen winner ONCE on the held-out recordings
+  freeze DATASETS [DATASETS] OUT_DIR    fit on benign users, draw the line above every development
+                                        user, report how far attacks lie beyond it
+  score  OUT_DIR DATASETS LABEL         score the frozen model ONCE on fresh recordings
 
-The held-out recordings are named only in the second stage, which refuses to run twice.
+Version 1 (three model kinds, three session lengths) is in Git: commit aac54ba.
 """
 
 from __future__ import annotations
@@ -20,18 +20,16 @@ from functools import partial
 from pathlib import Path
 from typing import Any
 
-import joblib
 import numpy as np
 
 from afw.domain.events import HttpObservation
 from afw.ml.datasets import DatasetStore, LabelIndex, Role
 from afw.ml.session import (
-    FEATURE_ORDER,
     MAX_REQUESTS,
     MIN_REQUESTS,
+    SESSION_S,
     Navigation,
     SessionModel,
-    SessionModelKind,
     session_row,
 )
 from afw.ml.supervised import wilson
@@ -51,9 +49,8 @@ HELD_ATTACKS = (
     "demo-catalog-scraping-*",
     "demo-distributed-guessing-*",
 )
-LENGTHS = (60, 120, 300)
 HOP = timedelta(seconds=5)
-MAX_VALIDATION_FLAGGED = 1
+MARGIN = 1.25  # the line is this far above the highest-scoring legitimate user
 
 
 @dataclass
@@ -140,53 +137,38 @@ def load_all(ex: ProcessPoolExecutor, paths: list[Path]) -> list[Source]:
     return [s for group in ex.map(load, paths) for s in group]
 
 
-def choose(root: Path, out: Path) -> None:
+def freeze(roots: list[Path], out: Path) -> None:
     out.mkdir(parents=True, exist_ok=True)
-    table: list[dict[str, Any]] = []
-    best: tuple[tuple[float, ...], SessionModel] | None = None
-    with ProcessPoolExecutor(10) as ex:
-        fit = load_all(ex, [root / d for d in FIT])
-        val = load_all(ex, [root / d for d in VALIDATION])
-        dev = [s for s in load_all(ex, find([root], DEVELOPMENT)) if s.role == "attack"]
+    with ProcessPoolExecutor(12) as ex:
+        fit = load_all(ex, find(roots, FIT))
+        rest = load_all(ex, find(roots, VALIDATION + DEVELOPMENT + HELD_BENIGN + HELD_ATTACKS))
         nav = Navigation().fit(s.obs for s in fit)
-        for length in LENGTHS:
-            job = partial(rows_of, nav, length)
-            fit_rows = [r for rows in ex.map(job, fit, chunksize=2) for _, r in rows]
-            val_rows = list(ex.map(job, val, chunksize=2))
-            dev_rows = list(ex.map(job, dev, chunksize=2))
-            for simplicity, kind in enumerate(SessionModelKind):
-                model = SessionModel(kind, length)
-                model.nav = nav
-                model.fit(np.array(fit_rows))
-                peaks = sorted((peak(model, r) for r in val_rows), reverse=True)
-                model.threshold = peaks[MAX_VALIDATION_FLAGGED]
-                times = [flagged_after(model, s, r) for s, r in zip(dev, dev_rows, strict=True)]
-                found = [t for t in times if t is not None]
-                margin = min(peak(model, r) for r in dev_rows) / model.threshold
-                table.append(
-                    {
-                        "model": kind.value,
-                        "session_s": length,
-                        "threshold": round(model.threshold, 4),
-                        "validation_users_flagged": sum(p > model.threshold for p in peaks),
-                        "validation_users": len(peaks),
-                        "development_attacks_flagged": len(found),
-                        "development_attacks": len(dev),
-                        "median_seconds": float(np.median(found)) if found else None,
-                        "weakest_attack_over_threshold": round(margin, 2),
-                    }
-                )
-                print(table[-1], flush=True)
-                key = (float(len(found)), -float(simplicity), -float(length))
-                if best is None or key > best[0]:
-                    best = (key, model)
-    assert best is not None
-    joblib.dump(best[1], out / "frozen.joblib")
-    chosen = {"model": best[1].kind.value, "session_s": best[1].length_s}
-    (out / "choose.json").write_text(
-        json.dumps({"chosen": chosen, "candidates": table}, indent=2) + "\n"
-    )
-    print("frozen:", chosen)
+        job = partial(rows_of, nav, SESSION_S)
+        fit_rows = [r for rows in ex.map(job, fit, chunksize=2) for _, r in rows]
+        model = SessionModel.fit(nav, np.array(fit_rows))
+        peaks = [
+            (peak(model, rows), s)
+            for s, rows in zip(rest, ex.map(job, rest, chunksize=2), strict=True)
+            if len(rows) >= 2
+        ]
+    users = [p for p, s in peaks if s.role == "benign"]
+    model.threshold = round(MARGIN * max(users), 4)
+    attacks: dict[str, list[float]] = defaultdict(list)
+    for p, s in peaks:
+        if s.role == "attack":
+            attacks[str(s.attack_type)].append(round(p, 2))
+    report = {
+        "fitted_users": len(fit),
+        "fitted_sessions": len(fit_rows),
+        "users_behind_the_line": len(users),
+        "highest_user": round(max(users), 3),
+        "threshold": model.threshold,
+        "lowest_attack": min(min(v) for v in attacks.values()),
+        "attack_peaks": {k: sorted(v) for k, v in sorted(attacks.items())},
+    }
+    (out / "model.json").write_text(json.dumps(model.to_json(), indent=1) + "\n")
+    (out / "freeze.json").write_text(json.dumps(report, indent=2) + "\n")
+    print(json.dumps(report, indent=2))
 
 
 def without_waf(s: Source) -> Source:
@@ -210,13 +192,13 @@ def judge(model: SessionModel, s: Source) -> dict[str, Any]:
     }
 
 
-def score(out: Path, roots: list[Path]) -> None:
-    result = out / "held-out.json"
+def score(out: Path, root: Path, label: str) -> None:
+    result = out / f"{label}.json"
     if result.exists():
-        raise SystemExit("the held-out recordings have already been scored; they are scored once")
-    model: SessionModel = joblib.load(out / "frozen.joblib")
+        raise SystemExit("these recordings have already been scored; they are scored once")
+    model = SessionModel.from_json(json.loads((out / "model.json").read_text()))
     with ProcessPoolExecutor(10) as ex:
-        sources = load_all(ex, find(roots, HELD_BENIGN + HELD_ATTACKS))
+        sources = load_all(ex, find([root], (label,)))
         rows = list(ex.map(partial(judge, model), sources, chunksize=2))
         bare = [without_waf(s) for s in sources if s.role == "attack"]
         bare_rows = list(ex.map(partial(judge, model), bare, chunksize=2))
@@ -244,9 +226,7 @@ def score(out: Path, roots: list[Path]) -> None:
         }
 
     summary = {
-        "model": model.kind.value,
-        "session_s": model.length_s,
-        "features": list(FEATURE_ORDER),
+        "threshold": model.threshold,
         "legitimate_users": len(users),
         "legitimate_users_judged": sum(r["judged"] for r in users),
         "legitimate_users_flagged": len(wrong),
@@ -261,7 +241,7 @@ def score(out: Path, roots: list[Path]) -> None:
 
 
 if __name__ == "__main__":
-    if sys.argv[1] == "choose":
-        choose(Path(sys.argv[2]), Path(sys.argv[3]))
+    if sys.argv[1] == "freeze":
+        freeze([Path(p) for p in sys.argv[2:-1]], Path(sys.argv[-1]))
     else:
-        score(Path(sys.argv[2]), [Path(p) for p in sys.argv[3:]])
+        score(Path(sys.argv[2]), Path(sys.argv[3]), sys.argv[4])
