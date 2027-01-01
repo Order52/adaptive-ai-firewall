@@ -86,9 +86,11 @@ def _call(cfg: DemoConfig, remote_command: str) -> DemoResult:
 def start(cfg: DemoConfig, scenario_id: str) -> DemoResult:
     if not cfg.enabled:
         raise DemoDisabled("the dashboard demo feature is disabled (demo.enabled: false)")
-    if scenario_id not in cfg.scenarios:
+    # The command is built from the configured name, never from the text of the request.
+    allowed = next((s for s in cfg.scenarios if s == scenario_id), None)
+    if allowed is None:
         raise DemoRefused(f"{scenario_id!r} is not an allowed demo scenario")
-    return _call(cfg, f"start {scenario_id}")
+    return _call(cfg, f"start {allowed}")
 
 
 def status(cfg: DemoConfig) -> DemoResult:

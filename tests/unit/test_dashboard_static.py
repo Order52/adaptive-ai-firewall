@@ -15,8 +15,8 @@ def _read(name: str) -> str:
 def test_shell_loads_only_local_assets_and_no_inline_script():
     html = _read("index.html")
     # script-src 'self': no inline scripts, no handlers, nothing fetched from another origin
-    assert re.search(r"<script(?![^>]*\bsrc=)[^>]*>", html) is None
-    assert re.search(r"\son[a-z]+\s*=", html) is None
+    assert re.search(r"<script(?![^>]*\bsrc=)[^>]*>", html, re.IGNORECASE) is None
+    assert re.search(r"\son[a-z]+\s*=", html, re.IGNORECASE) is None
     assert not re.findall(r"""(?:src|href)=["']https?://""", html)
     for asset in re.findall(r'src="/static/([^"]+)"', html):
         assert (STATIC / asset).exists(), asset

@@ -36,6 +36,8 @@ versioning: [SemVer](https://semver.org/). Detailed milestone history is in
   only proposed no longer counts as an earlier offence.
 - **Lab start-up.** VMs boot in about 6 s instead of over 2 minutes. Automatic updates of the host no longer restart GNS3 (run
   `sudo bash lab/host/automation/install.sh` once). An open browser no longer delays stopping the controller by 30 s.
+- **CodeQL findings.** Every TLS connection states TLS 1.2 as its minimum, and the demo command is built from the configured scenario
+  name, never from the request's text (which already had to match it exactly).
 - **Log replays.** After a power cut a sensor no longer sends its whole log again, and if one does, old records cannot push out the
   requests happening now or pause automatic protection.
 - **A person's no holds.** After someone refuses or revokes a restriction, the AI can only propose it again for 15 minutes; before,

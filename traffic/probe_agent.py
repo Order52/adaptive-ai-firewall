@@ -75,6 +75,7 @@ def local_addresses() -> set[str]:
 
 def probe(source: str) -> dict[str, object]:
     ctx = ssl.create_default_context(cafile=CA)
+    ctx.minimum_version = ssl.TLSVersion.TLSv1_2
     sock = socket.create_connection(
         (TARGET, TARGET_PORT), timeout=TIMEOUT_S, source_address=(source, 0)
     )

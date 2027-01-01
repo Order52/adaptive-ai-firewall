@@ -84,6 +84,7 @@ REVIEWS = REVIEWS_SETTING == "1"
 VALID_USERS = [(f"user{n}", f"pw-{n}") for n in range(1, 51)]
 
 _ctx = ssl.create_default_context(cafile=CA)
+_ctx.minimum_version = ssl.TLSVersion.TLSv1_2
 
 
 def _request(
@@ -525,7 +526,9 @@ def _visit(source: str, ip: str, name: str, tls: bool) -> None:
     )
     try:
         if tls:
-            sock = ssl.create_default_context().wrap_socket(sock, server_hostname=name)
+            ctx = ssl.create_default_context()
+            ctx.minimum_version = ssl.TLSVersion.TLSv1_2
+            sock = ctx.wrap_socket(sock, server_hostname=name)
         sock.sendall(f"HEAD / HTTP/1.1\r\nHost: {name}\r\nConnection: close\r\n\r\n".encode())
         sock.recv(512)
     finally:

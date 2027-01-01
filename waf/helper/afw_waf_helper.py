@@ -252,6 +252,7 @@ def save_state(st: dict) -> None:
 
 def selftest(rev: int) -> dict:
     ctx = ssl.create_default_context(cafile=CA)
+    ctx.minimum_version = ssl.TLSVersion.TLSv1_2
     out = {"expected_revision": rev}
     for _ in range(10):
         try:
@@ -427,6 +428,7 @@ def main() -> None:
     threading.Thread(target=watch_lease, daemon=True).start()
     httpd = ThreadingHTTPServer((LISTEN, PORT), Handler)
     tls = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+    tls.minimum_version = ssl.TLSVersion.TLSv1_2
     tls.load_cert_chain(CERT, KEY)
     httpd.socket = tls.wrap_socket(httpd.socket, server_side=True)
     httpd.serve_forever()

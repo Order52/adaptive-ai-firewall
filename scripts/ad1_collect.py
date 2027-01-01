@@ -37,6 +37,7 @@ def main() -> None:
     ap.add_argument("--interval", type=float, default=60)
     a = ap.parse_args()
     ctx = ssl.create_default_context(cafile=str(CA))
+    ctx.minimum_version = ssl.TLSVersion.TLSv1_2
     token = TOKEN.read_text().strip()
     seen: set[tuple[str, str]] = set()
     if a.out.exists():
