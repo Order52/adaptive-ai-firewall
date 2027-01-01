@@ -1,0 +1,1173 @@
+{
+  "summary": {
+    "threshold": 3.3001,
+    "legitimate_users": 48,
+    "legitimate_users_judged": 47,
+    "legitimate_users_flagged": 0,
+    "legitimate_flagged_ci95": [
+      0.0,
+      0.0741
+    ],
+    "attack_types": {
+      "command_injection": {
+        "sources": 1,
+        "judged": 1,
+        "flagged": 1,
+        "median_seconds": 10.0
+      },
+      "content_discovery": {
+        "sources": 1,
+        "judged": 1,
+        "flagged": 1,
+        "median_seconds": 10.0
+      },
+      "credential_bruteforce": {
+        "sources": 1,
+        "judged": 1,
+        "flagged": 1,
+        "median_seconds": 10.0
+      },
+      "credential_bruteforce_distributed": {
+        "sources": 8,
+        "judged": 0,
+        "flagged": 0,
+        "median_seconds": null
+      },
+      "credential_spraying": {
+        "sources": 1,
+        "judged": 1,
+        "flagged": 1,
+        "median_seconds": 20.0
+      },
+      "path_traversal": {
+        "sources": 1,
+        "judged": 1,
+        "flagged": 1,
+        "median_seconds": 10.0
+      },
+      "scraping": {
+        "sources": 3,
+        "judged": 3,
+        "flagged": 3,
+        "median_seconds": 10.0
+      },
+      "sql_injection": {
+        "sources": 1,
+        "judged": 1,
+        "flagged": 1,
+        "median_seconds": 10.0
+      },
+      "xss": {
+        "sources": 1,
+        "judged": 1,
+        "flagged": 1,
+        "median_seconds": 10.0
+      }
+    },
+    "attack_types_without_waf_refused_requests": {
+      "command_injection": {
+        "sources": 1,
+        "judged": 1,
+        "flagged": 0,
+        "median_seconds": null
+      },
+      "content_discovery": {
+        "sources": 1,
+        "judged": 1,
+        "flagged": 1,
+        "median_seconds": 10.0
+      },
+      "credential_bruteforce": {
+        "sources": 1,
+        "judged": 1,
+        "flagged": 1,
+        "median_seconds": 10.0
+      },
+      "credential_bruteforce_distributed": {
+        "sources": 8,
+        "judged": 0,
+        "flagged": 0,
+        "median_seconds": null
+      },
+      "credential_spraying": {
+        "sources": 1,
+        "judged": 1,
+        "flagged": 1,
+        "median_seconds": 20.0
+      },
+      "path_traversal": {
+        "sources": 1,
+        "judged": 0,
+        "flagged": 0,
+        "median_seconds": null
+      },
+      "scraping": {
+        "sources": 3,
+        "judged": 3,
+        "flagged": 3,
+        "median_seconds": 10.0
+      },
+      "sql_injection": {
+        "sources": 1,
+        "judged": 1,
+        "flagged": 1,
+        "median_seconds": 85.0
+      },
+      "xss": {
+        "sources": 1,
+        "judged": 0,
+        "flagged": 0,
+        "median_seconds": null
+      }
+    }
+  },
+  "sources": [
+    {
+      "dataset": "fresh-session-20270101b",
+      "ip": "10.77.20.147",
+      "role": "benign",
+      "attack_type": null,
+      "requests": 424,
+      "judged": true,
+      "peak_over_threshold": 0.37,
+      "flagged_after_s": null,
+      "drivers": []
+    },
+    {
+      "dataset": "fresh-session-20270101b",
+      "ip": "10.77.20.118",
+      "role": "benign",
+      "attack_type": null,
+      "requests": 165,
+      "judged": true,
+      "peak_over_threshold": 0.618,
+      "flagged_after_s": null,
+      "drivers": [
+        [
+          "repetition",
+          1.9200000000000004
+        ]
+      ]
+    },
+    {
+      "dataset": "fresh-session-20270101b",
+      "ip": "10.77.20.115",
+      "role": "benign",
+      "attack_type": null,
+      "requests": 135,
+      "judged": true,
+      "peak_over_threshold": 0.559,
+      "flagged_after_s": null,
+      "drivers": [
+        [
+          "repetition",
+          1.4000000000000001
+        ]
+      ]
+    },
+    {
+      "dataset": "fresh-session-20270101b",
+      "ip": "10.77.20.100",
+      "role": "benign",
+      "attack_type": null,
+      "requests": 174,
+      "judged": true,
+      "peak_over_threshold": 0.354,
+      "flagged_after_s": null,
+      "drivers": [
+        [
+          "repetition",
+          1.2666666666666666
+        ]
+      ]
+    },
+    {
+      "dataset": "fresh-session-20270101b",
+      "ip": "10.77.20.119",
+      "role": "benign",
+      "attack_type": null,
+      "requests": 221,
+      "judged": true,
+      "peak_over_threshold": 0.517,
+      "flagged_after_s": null,
+      "drivers": [
+        [
+          "regularity",
+          1.2991831055545209
+        ]
+      ]
+    },
+    {
+      "dataset": "fresh-session-20270101b",
+      "ip": "10.77.20.116",
+      "role": "benign",
+      "attack_type": null,
+      "requests": 183,
+      "judged": true,
+      "peak_over_threshold": 0.567,
+      "flagged_after_s": null,
+      "drivers": [
+        [
+          "repetition",
+          2.2
+        ]
+      ]
+    },
+    {
+      "dataset": "fresh-session-20270101b",
+      "ip": "10.77.20.132",
+      "role": "benign",
+      "attack_type": null,
+      "requests": 218,
+      "judged": true,
+      "peak_over_threshold": 0.491,
+      "flagged_after_s": null,
+      "drivers": [
+        [
+          "failures",
+          1.1021900225313739
+        ]
+      ]
+    },
+    {
+      "dataset": "fresh-session-20270101b",
+      "ip": "10.77.20.144",
+      "role": "benign",
+      "attack_type": null,
+      "requests": 401,
+      "judged": true,
+      "peak_over_threshold": 0.405,
+      "flagged_after_s": null,
+      "drivers": [
+        [
+          "failed_accounts",
+          1.584962500721156
+        ]
+      ]
+    },
+    {
+      "dataset": "fresh-session-20270101b",
+      "ip": "10.77.20.140",
+      "role": "benign",
+      "attack_type": null,
+      "requests": 712,
+      "judged": true,
+      "peak_over_threshold": 0.503,
+      "flagged_after_s": null,
+      "drivers": [
+        [
+          "failed_accounts",
+          1.584962500721156
+        ]
+      ]
+    },
+    {
+      "dataset": "fresh-session-20270101b",
+      "ip": "10.77.20.145",
+      "role": "benign",
+      "attack_type": null,
+      "requests": 447,
+      "judged": true,
+      "peak_over_threshold": 0.662,
+      "flagged_after_s": null,
+      "drivers": [
+        [
+          "failed_accounts",
+          2.0
+        ]
+      ]
+    },
+    {
+      "dataset": "fresh-session-20270101b",
+      "ip": "10.77.20.135",
+      "role": "benign",
+      "attack_type": null,
+      "requests": 430,
+      "judged": true,
+      "peak_over_threshold": 0.385,
+      "flagged_after_s": null,
+      "drivers": []
+    },
+    {
+      "dataset": "fresh-session-20270101b",
+      "ip": "10.77.20.129",
+      "role": "benign",
+      "attack_type": null,
+      "requests": 158,
+      "judged": true,
+      "peak_over_threshold": 0.518,
+      "flagged_after_s": null,
+      "drivers": [
+        [
+          "repetition",
+          1.8
+        ]
+      ]
+    },
+    {
+      "dataset": "fresh-session-20270101b",
+      "ip": "10.77.20.142",
+      "role": "benign",
+      "attack_type": null,
+      "requests": 2548,
+      "judged": true,
+      "peak_over_threshold": 0.364,
+      "flagged_after_s": null,
+      "drivers": [
+        [
+          "breadth",
+          1.2537680605220636
+        ]
+      ]
+    },
+    {
+      "dataset": "fresh-session-20270101b",
+      "ip": "10.77.20.136",
+      "role": "benign",
+      "attack_type": null,
+      "requests": 1590,
+      "judged": true,
+      "peak_over_threshold": 0.456,
+      "flagged_after_s": null,
+      "drivers": [
+        [
+          "breadth",
+          1.1496803901966108
+        ]
+      ]
+    },
+    {
+      "dataset": "fresh-session-20270101b",
+      "ip": "10.77.20.103",
+      "role": "benign",
+      "attack_type": null,
+      "requests": 298,
+      "judged": true,
+      "peak_over_threshold": 0.445,
+      "flagged_after_s": null,
+      "drivers": [
+        [
+          "repetition",
+          1.553846153846154
+        ]
+      ]
+    },
+    {
+      "dataset": "fresh-session-20270101b",
+      "ip": "10.77.20.138",
+      "role": "benign",
+      "attack_type": null,
+      "requests": 245,
+      "judged": true,
+      "peak_over_threshold": 0.403,
+      "flagged_after_s": null,
+      "drivers": []
+    },
+    {
+      "dataset": "fresh-session-20270101b",
+      "ip": "10.77.20.108",
+      "role": "benign",
+      "attack_type": null,
+      "requests": 270,
+      "judged": true,
+      "peak_over_threshold": 0.752,
+      "flagged_after_s": null,
+      "drivers": [
+        [
+          "repetition",
+          2.2
+        ]
+      ]
+    },
+    {
+      "dataset": "fresh-session-20270101b",
+      "ip": "10.77.10.131",
+      "role": "attack",
+      "attack_type": "sql_injection",
+      "requests": 34291,
+      "judged": true,
+      "peak_over_threshold": 2.927,
+      "flagged_after_s": 10.0,
+      "drivers": [
+        [
+          "failures",
+          7.722295010970433
+        ],
+        [
+          "surprise",
+          3.5770552797452364
+        ],
+        [
+          "volume",
+          3.1072004057967098
+        ]
+      ]
+    },
+    {
+      "dataset": "fresh-session-20270101b",
+      "ip": "10.77.20.104",
+      "role": "benign",
+      "attack_type": null,
+      "requests": 165,
+      "judged": true,
+      "peak_over_threshold": 0.558,
+      "flagged_after_s": null,
+      "drivers": [
+        [
+          "repetition",
+          1.4000000000000001
+        ]
+      ]
+    },
+    {
+      "dataset": "fresh-session-20270101b",
+      "ip": "10.77.20.122",
+      "role": "benign",
+      "attack_type": null,
+      "requests": 216,
+      "judged": true,
+      "peak_over_threshold": 0.562,
+      "flagged_after_s": null,
+      "drivers": [
+        [
+          "repetition",
+          1.888888888888889
+        ]
+      ]
+    },
+    {
+      "dataset": "fresh-session-20270101b",
+      "ip": "10.77.20.133",
+      "role": "benign",
+      "attack_type": null,
+      "requests": 149,
+      "judged": true,
+      "peak_over_threshold": 0.17,
+      "flagged_after_s": null,
+      "drivers": []
+    },
+    {
+      "dataset": "fresh-session-20270101b",
+      "ip": "10.77.20.110",
+      "role": "benign",
+      "attack_type": null,
+      "requests": 260,
+      "judged": true,
+      "peak_over_threshold": 0.493,
+      "flagged_after_s": null,
+      "drivers": []
+    },
+    {
+      "dataset": "fresh-session-20270101b",
+      "ip": "10.77.20.120",
+      "role": "benign",
+      "attack_type": null,
+      "requests": 333,
+      "judged": true,
+      "peak_over_threshold": 0.608,
+      "flagged_after_s": null,
+      "drivers": [
+        [
+          "repetition",
+          1.9454545454545455
+        ]
+      ]
+    },
+    {
+      "dataset": "fresh-session-20270101b",
+      "ip": "10.77.20.124",
+      "role": "benign",
+      "attack_type": null,
+      "requests": 246,
+      "judged": true,
+      "peak_over_threshold": 0.612,
+      "flagged_after_s": null,
+      "drivers": [
+        [
+          "repetition",
+          1.9666666666666668
+        ]
+      ]
+    },
+    {
+      "dataset": "fresh-session-20270101b",
+      "ip": "10.77.20.143",
+      "role": "benign",
+      "attack_type": null,
+      "requests": 172,
+      "judged": true,
+      "peak_over_threshold": 0.195,
+      "flagged_after_s": null,
+      "drivers": []
+    },
+    {
+      "dataset": "fresh-session-20270101b",
+      "ip": "10.77.20.102",
+      "role": "benign",
+      "attack_type": null,
+      "requests": 387,
+      "judged": true,
+      "peak_over_threshold": 0.547,
+      "flagged_after_s": null,
+      "drivers": [
+        [
+          "repetition",
+          1.2666666666666666
+        ]
+      ]
+    },
+    {
+      "dataset": "fresh-session-20270101b",
+      "ip": "10.77.20.131",
+      "role": "benign",
+      "attack_type": null,
+      "requests": 142,
+      "judged": true,
+      "peak_over_threshold": 0.712,
+      "flagged_after_s": null,
+      "drivers": [
+        [
+          "repetition",
+          2.2
+        ]
+      ]
+    },
+    {
+      "dataset": "fresh-session-20270101b",
+      "ip": "10.77.20.139",
+      "role": "benign",
+      "attack_type": null,
+      "requests": 36,
+      "judged": true,
+      "peak_over_threshold": 0.0,
+      "flagged_after_s": null,
+      "drivers": []
+    },
+    {
+      "dataset": "fresh-session-20270101b",
+      "ip": "10.77.20.109",
+      "role": "benign",
+      "attack_type": null,
+      "requests": 196,
+      "judged": true,
+      "peak_over_threshold": 0.73,
+      "flagged_after_s": null,
+      "drivers": [
+        [
+          "repetition",
+          2.2
+        ]
+      ]
+    },
+    {
+      "dataset": "fresh-session-20270101b",
+      "ip": "10.77.20.123",
+      "role": "benign",
+      "attack_type": null,
+      "requests": 240,
+      "judged": true,
+      "peak_over_threshold": 0.741,
+      "flagged_after_s": null,
+      "drivers": [
+        [
+          "repetition",
+          2.2
+        ],
+        [
+          "regularity",
+          1.0776556661011014
+        ]
+      ]
+    },
+    {
+      "dataset": "fresh-session-20270101b",
+      "ip": "10.77.20.134",
+      "role": "benign",
+      "attack_type": null,
+      "requests": 47,
+      "judged": true,
+      "peak_over_threshold": 0.104,
+      "flagged_after_s": null,
+      "drivers": []
+    },
+    {
+      "dataset": "fresh-session-20270101b",
+      "ip": "10.77.20.105",
+      "role": "benign",
+      "attack_type": null,
+      "requests": 194,
+      "judged": true,
+      "peak_over_threshold": 0.527,
+      "flagged_after_s": null,
+      "drivers": [
+        [
+          "surprise",
+          1.033277529573018
+        ]
+      ]
+    },
+    {
+      "dataset": "fresh-session-20270101b",
+      "ip": "10.77.20.121",
+      "role": "benign",
+      "attack_type": null,
+      "requests": 328,
+      "judged": true,
+      "peak_over_threshold": 0.448,
+      "flagged_after_s": null,
+      "drivers": [
+        [
+          "repetition",
+          1.6400000000000003
+        ]
+      ]
+    },
+    {
+      "dataset": "fresh-session-20270101b",
+      "ip": "10.77.20.126",
+      "role": "benign",
+      "attack_type": null,
+      "requests": 84,
+      "judged": false,
+      "peak_over_threshold": 0.0,
+      "flagged_after_s": null,
+      "drivers": []
+    },
+    {
+      "dataset": "fresh-session-20270101b",
+      "ip": "10.77.20.127",
+      "role": "benign",
+      "attack_type": null,
+      "requests": 121,
+      "judged": true,
+      "peak_over_threshold": 0.516,
+      "flagged_after_s": null,
+      "drivers": [
+        [
+          "repetition",
+          1.8
+        ],
+        [
+          "regularity",
+          1.1303121259785838
+        ]
+      ]
+    },
+    {
+      "dataset": "fresh-session-20270101b",
+      "ip": "10.77.20.111",
+      "role": "benign",
+      "attack_type": null,
+      "requests": 318,
+      "judged": true,
+      "peak_over_threshold": 0.485,
+      "flagged_after_s": null,
+      "drivers": [
+        [
+          "repetition",
+          1.5000000000000002
+        ]
+      ]
+    },
+    {
+      "dataset": "fresh-session-20270101b",
+      "ip": "10.77.20.146",
+      "role": "benign",
+      "attack_type": null,
+      "requests": 447,
+      "judged": true,
+      "peak_over_threshold": 0.404,
+      "flagged_after_s": null,
+      "drivers": []
+    },
+    {
+      "dataset": "fresh-session-20270101b",
+      "ip": "10.77.20.125",
+      "role": "benign",
+      "attack_type": null,
+      "requests": 214,
+      "judged": true,
+      "peak_over_threshold": 0.521,
+      "flagged_after_s": null,
+      "drivers": [
+        [
+          "repetition",
+          1.5000000000000002
+        ]
+      ]
+    },
+    {
+      "dataset": "fresh-session-20270101b",
+      "ip": "10.77.20.101",
+      "role": "benign",
+      "attack_type": null,
+      "requests": 156,
+      "judged": true,
+      "peak_over_threshold": 0.446,
+      "flagged_after_s": null,
+      "drivers": [
+        [
+          "repetition",
+          1.6400000000000003
+        ]
+      ]
+    },
+    {
+      "dataset": "fresh-session-20270101b",
+      "ip": "10.77.20.114",
+      "role": "benign",
+      "attack_type": null,
+      "requests": 345,
+      "judged": true,
+      "peak_over_threshold": 0.373,
+      "flagged_after_s": null,
+      "drivers": []
+    },
+    {
+      "dataset": "fresh-session-20270101b",
+      "ip": "10.77.20.141",
+      "role": "benign",
+      "attack_type": null,
+      "requests": 385,
+      "judged": true,
+      "peak_over_threshold": 0.375,
+      "flagged_after_s": null,
+      "drivers": []
+    },
+    {
+      "dataset": "fresh-session-20270101b",
+      "ip": "10.77.20.128",
+      "role": "benign",
+      "attack_type": null,
+      "requests": 340,
+      "judged": true,
+      "peak_over_threshold": 0.62,
+      "flagged_after_s": null,
+      "drivers": [
+        [
+          "repetition",
+          2.2
+        ]
+      ]
+    },
+    {
+      "dataset": "fresh-session-20270101b",
+      "ip": "10.77.20.107",
+      "role": "benign",
+      "attack_type": null,
+      "requests": 321,
+      "judged": true,
+      "peak_over_threshold": 0.505,
+      "flagged_after_s": null,
+      "drivers": [
+        [
+          "surprise",
+          1.1056868346661812
+        ],
+        [
+          "regularity",
+          1.028215314213692
+        ]
+      ]
+    },
+    {
+      "dataset": "fresh-session-20270101b",
+      "ip": "10.77.20.113",
+      "role": "benign",
+      "attack_type": null,
+      "requests": 245,
+      "judged": true,
+      "peak_over_threshold": 0.545,
+      "flagged_after_s": null,
+      "drivers": [
+        [
+          "repetition",
+          1.8
+        ]
+      ]
+    },
+    {
+      "dataset": "fresh-session-20270101b",
+      "ip": "10.77.20.112",
+      "role": "benign",
+      "attack_type": null,
+      "requests": 179,
+      "judged": true,
+      "peak_over_threshold": 0.51,
+      "flagged_after_s": null,
+      "drivers": [
+        [
+          "regularity",
+          1.1987369088811533
+        ],
+        [
+          "surprise",
+          1.1702776080625932
+        ]
+      ]
+    },
+    {
+      "dataset": "fresh-session-20270101b",
+      "ip": "10.77.20.117",
+      "role": "benign",
+      "attack_type": null,
+      "requests": 149,
+      "judged": true,
+      "peak_over_threshold": 0.538,
+      "flagged_after_s": null,
+      "drivers": [
+        [
+          "repetition",
+          1.5000000000000002
+        ]
+      ]
+    },
+    {
+      "dataset": "fresh-session-20270101b",
+      "ip": "10.77.20.137",
+      "role": "benign",
+      "attack_type": null,
+      "requests": 75,
+      "judged": true,
+      "peak_over_threshold": 0.34,
+      "flagged_after_s": null,
+      "drivers": []
+    },
+    {
+      "dataset": "fresh-session-20270101b",
+      "ip": "10.77.20.130",
+      "role": "benign",
+      "attack_type": null,
+      "requests": 229,
+      "judged": true,
+      "peak_over_threshold": 0.515,
+      "flagged_after_s": null,
+      "drivers": [
+        [
+          "repetition",
+          1.8
+        ]
+      ]
+    },
+    {
+      "dataset": "fresh-session-20270101b",
+      "ip": "10.77.20.106",
+      "role": "benign",
+      "attack_type": null,
+      "requests": 220,
+      "judged": true,
+      "peak_over_threshold": 0.412,
+      "flagged_after_s": null,
+      "drivers": [
+        [
+          "surprise",
+          1.0354454992281754
+        ]
+      ]
+    },
+    {
+      "dataset": "fresh-session-20270101b",
+      "ip": "10.77.10.132",
+      "role": "attack",
+      "attack_type": "credential_bruteforce",
+      "requests": 90,
+      "judged": true,
+      "peak_over_threshold": 2.666,
+      "flagged_after_s": 10.0,
+      "drivers": [
+        [
+          "failures",
+          7.5374600646679655
+        ],
+        [
+          "regularity",
+          2.658010988519028
+        ],
+        [
+          "repetition",
+          2.2
+        ]
+      ]
+    },
+    {
+      "dataset": "fresh-session-20270101b",
+      "ip": "10.77.10.133",
+      "role": "attack",
+      "attack_type": "credential_spraying",
+      "requests": 24,
+      "judged": true,
+      "peak_over_threshold": 2.655,
+      "flagged_after_s": 20.0,
+      "drivers": [
+        [
+          "failures",
+          6.977381433007321
+        ],
+        [
+          "failed_accounts",
+          3.700439718141092
+        ],
+        [
+          "regularity",
+          2.746481710250583
+        ]
+      ]
+    },
+    {
+      "dataset": "fresh-session-20270101b",
+      "ip": "10.77.10.134",
+      "role": "attack",
+      "attack_type": "xss",
+      "requests": 80,
+      "judged": true,
+      "peak_over_threshold": 2.738,
+      "flagged_after_s": 10.0,
+      "drivers": [
+        [
+          "failures",
+          7.510058385888625
+        ],
+        [
+          "surprise",
+          3.577055279745238
+        ],
+        [
+          "regularity",
+          2.7395769980282574
+        ]
+      ]
+    },
+    {
+      "dataset": "fresh-session-20270101b",
+      "ip": "10.77.10.135",
+      "role": "attack",
+      "attack_type": "path_traversal",
+      "requests": 80,
+      "judged": true,
+      "peak_over_threshold": 2.737,
+      "flagged_after_s": 10.0,
+      "drivers": [
+        [
+          "failures",
+          7.510058385888625
+        ],
+        [
+          "surprise",
+          3.577055279745238
+        ],
+        [
+          "regularity",
+          2.731583842764224
+        ]
+      ]
+    },
+    {
+      "dataset": "fresh-session-20270101b",
+      "ip": "10.77.10.136",
+      "role": "attack",
+      "attack_type": "command_injection",
+      "requests": 80,
+      "judged": true,
+      "peak_over_threshold": 2.006,
+      "flagged_after_s": 10.0,
+      "drivers": [
+        [
+          "failures",
+          5.148132873011986
+        ],
+        [
+          "surprise",
+          2.928227392702723
+        ],
+        [
+          "regularity",
+          2.6339526554555692
+        ]
+      ]
+    },
+    {
+      "dataset": "fresh-session-20270101b",
+      "ip": "10.77.10.137",
+      "role": "attack",
+      "attack_type": "content_discovery",
+      "requests": 4752,
+      "judged": true,
+      "peak_over_threshold": 3.18,
+      "flagged_after_s": 10.0,
+      "drivers": [
+        [
+          "failures",
+          7.722295010970433
+        ],
+        [
+          "breadth",
+          4.398394273233832
+        ],
+        [
+          "surprise",
+          3.9341640197637755
+        ]
+      ]
+    },
+    {
+      "dataset": "fresh-session-20270101b",
+      "ip": "10.77.10.138",
+      "role": "attack",
+      "attack_type": "scraping",
+      "requests": 480,
+      "judged": true,
+      "peak_over_threshold": 1.312,
+      "flagged_after_s": 10.0,
+      "drivers": [
+        [
+          "regularity",
+          2.542948945469262
+        ],
+        [
+          "breadth",
+          2.4253009721128813
+        ],
+        [
+          "repetition",
+          2.2
+        ]
+      ]
+    },
+    {
+      "dataset": "fresh-session-20270101b",
+      "ip": "10.77.10.224",
+      "role": "attack",
+      "attack_type": "credential_bruteforce_distributed",
+      "requests": 4,
+      "judged": false,
+      "peak_over_threshold": 0.0,
+      "flagged_after_s": null,
+      "drivers": []
+    },
+    {
+      "dataset": "fresh-session-20270101b",
+      "ip": "10.77.10.225",
+      "role": "attack",
+      "attack_type": "credential_bruteforce_distributed",
+      "requests": 4,
+      "judged": false,
+      "peak_over_threshold": 0.0,
+      "flagged_after_s": null,
+      "drivers": []
+    },
+    {
+      "dataset": "fresh-session-20270101b",
+      "ip": "10.77.10.226",
+      "role": "attack",
+      "attack_type": "credential_bruteforce_distributed",
+      "requests": 4,
+      "judged": false,
+      "peak_over_threshold": 0.0,
+      "flagged_after_s": null,
+      "drivers": []
+    },
+    {
+      "dataset": "fresh-session-20270101b",
+      "ip": "10.77.10.227",
+      "role": "attack",
+      "attack_type": "credential_bruteforce_distributed",
+      "requests": 4,
+      "judged": false,
+      "peak_over_threshold": 0.0,
+      "flagged_after_s": null,
+      "drivers": []
+    },
+    {
+      "dataset": "fresh-session-20270101b",
+      "ip": "10.77.10.228",
+      "role": "attack",
+      "attack_type": "credential_bruteforce_distributed",
+      "requests": 4,
+      "judged": false,
+      "peak_over_threshold": 0.0,
+      "flagged_after_s": null,
+      "drivers": []
+    },
+    {
+      "dataset": "fresh-session-20270101b",
+      "ip": "10.77.10.229",
+      "role": "attack",
+      "attack_type": "credential_bruteforce_distributed",
+      "requests": 4,
+      "judged": false,
+      "peak_over_threshold": 0.0,
+      "flagged_after_s": null,
+      "drivers": []
+    },
+    {
+      "dataset": "fresh-session-20270101b",
+      "ip": "10.77.10.230",
+      "role": "attack",
+      "attack_type": "credential_bruteforce_distributed",
+      "requests": 4,
+      "judged": false,
+      "peak_over_threshold": 0.0,
+      "flagged_after_s": null,
+      "drivers": []
+    },
+    {
+      "dataset": "fresh-session-20270101b",
+      "ip": "10.77.10.231",
+      "role": "attack",
+      "attack_type": "credential_bruteforce_distributed",
+      "requests": 4,
+      "judged": false,
+      "peak_over_threshold": 0.0,
+      "flagged_after_s": null,
+      "drivers": []
+    },
+    {
+      "dataset": "fresh-session-20270101b",
+      "ip": "10.77.10.140",
+      "role": "attack",
+      "attack_type": "scraping",
+      "requests": 480,
+      "judged": true,
+      "peak_over_threshold": 1.318,
+      "flagged_after_s": 10.0,
+      "drivers": [
+        [
+          "regularity",
+          2.579784632230712
+        ],
+        [
+          "breadth",
+          2.4253009721128813
+        ],
+        [
+          "repetition",
+          2.2
+        ]
+      ]
+    },
+    {
+      "dataset": "fresh-session-20270101b",
+      "ip": "10.77.10.141",
+      "role": "attack",
+      "attack_type": "scraping",
+      "requests": 480,
+      "judged": true,
+      "peak_over_threshold": 1.318,
+      "flagged_after_s": 10.0,
+      "drivers": [
+        [
+          "regularity",
+          2.562417822520795
+        ],
+        [
+          "breadth",
+          2.4253009721128813
+        ],
+        [
+          "repetition",
+          2.2
+        ]
+      ]
+    }
+  ]
+}
