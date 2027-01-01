@@ -44,6 +44,9 @@ Run 4 repeats it from a new address, otherwise unchanged.
 waits for a person, and the script took the waiting rate limit for the case it was looking for. It now starts only with healthy
 evidence and accepts only a waiting *block*.
 
+**F4, run 5: passes** (`repeat-run5.json`). Three port scans from a new address: blocked 120 s, then 240 s; at the third, the 480 s
+block waited for a person and a 300 s block was in force in the same second. No user was restricted.
+
 **F5 and F6, run 1: both failed** (`replay-run1.json`).
 
 - F5: all 60 requests were recorded, 44 with their application record. 1,260 lines from FW01 were dropped while APP01's old log
