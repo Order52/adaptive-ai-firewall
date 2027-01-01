@@ -1,0 +1,129 @@
+"""The check that runs before rsyslog on the sensors keeps the log complete after a power cut."""
+
+from __future__ import annotations
+
+import importlib.util
+import json
+from importlib.machinery import SourceFileLoader
+from pathlib import Path
+
+import pytest
+
+SCRIPT = (
+    Path(__file__).resolve().parents[2] / "lab/ansible/roles/sensor_tls/files/afw-log-sender-check"
+)
+INDEX = """<OPB:1:qqueue:1:
++iQueueSize:2:{digits}:{size}:
+>End
+.
+<Obj:1:strm:1:
++iCurrFNum:2:1:{write}:
++pszFName:1:11:afw_waf_fwd:
++iCurrOffs:2:1:5:
+>End
+.
+<Obj:1:strm:1:
++iCurrFNum:2:1:{read}:
++pszFName:1:11:afw_waf_fwd:
++iCurrOffs:2:1:0:
+>End
+.
+"""
+
+
+@pytest.fixture
+def check(monkeypatch):
+    loader = SourceFileLoader("afw_log_sender_check", str(SCRIPT))
+    spec = importlib.util.spec_from_loader(loader.name, loader)
+    module = importlib.util.module_from_spec(spec)
+    loader.exec_module(module)
+    monkeypatch.setattr(module, "RESEND", 100)
+    return lambda spool, what="start": module.main(what, spool, spool)
+
+
+def queue(spool: Path, size: int, write: int, read: int, files: range, text: str = "lines") -> None:
+    (spool / "afw_waf_fwd.qi").write_text(
+        INDEX.format(digits=len(str(size)), size=size, write=write, read=read)
+    )
+    for n in files:
+        (spool / f"afw_waf_fwd.{n:08d}").write_text(text)
+    (spool / "imfile-state:1:a").write_text("position")
+
+
+@pytest.mark.parametrize(
+    ("write", "text"),
+    [(7, ""), (8, "lines")],
+    ids=["files empty, as found on WAF01", "last file missing"],
+)
+def test_a_damaged_queue_is_set_aside_completely(check, tmp_path, write, text):
+    queue(tmp_path, 5499, write=write, read=1, files=range(1, 8), text=text)
+    check(tmp_path)
+    assert not list(tmp_path.glob("afw_waf_fwd.*"))
+    assert len(list(tmp_path.glob("damaged/*/afw_waf_fwd.*"))) == 8  # kept, not deleted
+    assert (tmp_path / "imfile-state:1:a").exists()
+
+
+@pytest.mark.parametrize(("size", "files"), [(5499, range(1, 9)), (0, range(0))])
+def test_a_usable_queue_is_left_alone(check, tmp_path, size, files):
+    queue(tmp_path, size, write=8, read=1, files=files)
+    before = sorted(tmp_path.glob("*fwd*"))
+    check(tmp_path)
+    assert sorted(tmp_path.glob("*fwd*")) == before
+
+
+def test_a_cut_off_index_is_damaged(check, tmp_path):
+    (tmp_path / "afw_waf_fwd.qi").write_text("<OPB:1:qq")
+    check(tmp_path)
+    assert not (tmp_path / "afw_waf_fwd.qi").exists()
+
+
+LINE = "a request of 20 byte\n"
+
+
+def log(folder: Path, lines: int, position: int) -> Path:
+    path = folder / "waf-access.log"
+    path.write_text(LINE * lines)
+    state = folder / f"imfile-state:{path.stat().st_ino}:0123"
+    state.write_text(json.dumps({"filename": str(path), "prev_was_nl": 0, "curr_offs": position}))
+    return state
+
+
+def position(state: Path) -> int:
+    return json.loads(state.read_text())["curr_offs"]
+
+
+def test_after_a_power_cut_the_end_of_the_log_is_sent_again_from_a_whole_line(check, tmp_path):
+    state = log(tmp_path, lines=50, position=50 * 21)
+    check(tmp_path)
+    assert 50 * 21 - 100 <= position(state) < 50 * 21 and position(state) % 21 == 0
+
+
+def test_after_a_clean_stop_nothing_is_sent_again(check, tmp_path):
+    state = log(tmp_path, lines=50, position=50 * 21)
+    check(tmp_path, "stop")
+    check(tmp_path)
+    assert position(state) == 50 * 21
+    check(tmp_path)  # the mark counts once: this start follows a power cut
+    assert position(state) < 50 * 21
+
+
+def test_a_crash_is_not_a_clean_stop(check, tmp_path, monkeypatch):
+    state = log(tmp_path, lines=50, position=50 * 21)
+    monkeypatch.setenv("SERVICE_RESULT", "signal")
+    check(tmp_path, "stop")
+    check(tmp_path)
+    assert position(state) < 50 * 21
+
+
+def test_a_log_that_lost_its_end_is_not_sent_from_the_start(check, tmp_path):
+    state = log(tmp_path, lines=40, position=50 * 21)  # the position survived, ten lines did not
+    check(tmp_path)
+    assert 40 * 21 - 100 <= position(state) < 40 * 21
+
+
+def test_short_logs_and_unusable_positions(check, tmp_path):
+    state = log(tmp_path, lines=2, position=42)
+    (tmp_path / "imfile-state:1:broken").write_text("")
+    check(tmp_path)
+    assert position(state) == 0
+    assert (tmp_path / "imfile-state:1:broken").read_text() == ""

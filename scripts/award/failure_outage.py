@@ -28,6 +28,12 @@ VISIT = (
 )
 
 
+QUEUE = (
+    "sudo sh -c 'ls -l /var/spool/rsyslog | grep fwd; "
+    "grep -h iQueueSize /var/spool/rsyslog/*.qi; true'"
+)
+
+
 def main(out: Path) -> int:
     with client() as c:
         if get(c, "/api/health")["telemetry_degraded"]:
@@ -40,11 +46,13 @@ def main(out: Path) -> int:
             for line in ssh("usr01", VISIT).splitlines():
                 number, code = line.split()
                 sent += int(number) if code == "200" else 0
-        time.sleep(45)  # Linux writes files to disk within about 30 s
+        time.sleep(20)  # the sensors write files to disk within about 10 s
+        before = ssh("waf01", QUEUE).splitlines()
         with contextlib.suppress(RuntimeError, subprocess.TimeoutExpired):
             ssh("waf01", POWER_CUT)  # a reset machine ends the connection
         time.sleep(25)
         restarted = ssh("waf01", BOOT_ID) != boot
+        after = ssh("waf01", QUEUE).splitlines()
     finally:
         ssh("ctrl01", "sudo systemctl start afw-controller")
     ready = wait_ready()
@@ -60,6 +68,8 @@ def main(out: Path) -> int:
         "controller_ready_s": ready,
         "evidence_healthy": healthy,
         "controller_counts": change,
+        "waiting_files_before_the_cut": before,
+        "waiting_files_after_the_cut": after,
     }
     result["pass"] = bool(
         sent >= REQUESTS * 0.95 and restarted and healthy and sent - recorded <= MAY_LOSE

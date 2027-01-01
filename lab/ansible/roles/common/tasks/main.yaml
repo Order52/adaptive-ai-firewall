@@ -1,5 +1,21 @@
 - name: Boot without waiting for a card that does not exist
   ansible.builtin.import_tasks: network_online.yaml
+- name: Write changed files to disk within about 5 s (the image waits up to a minute, lost in a power cut)
+  ansible.builtin.copy:
+    dest: /etc/sysctl.d/60-afw-disk.conf
+    mode: "0644"
+    content: |
+      # Managed by Ansible (AFW)
+      vm.dirty_expire_centisecs = 500
+      vm.dirty_writeback_centisecs = 100
+  register: afw_disk
+- name: The same for the file system's journal
+  ansible.builtin.replace: {path: /etc/fstab, regexp: 'commit=30\b', replace: 'commit=5'}
+  register: afw_fstab
+- name: Apply both now
+  ansible.builtin.shell: sysctl -q -p /etc/sysctl.d/60-afw-disk.conf && mount -o remount,commit=5 /
+  when: afw_disk.changed or afw_fstab.changed
+  changed_when: true
 - name: Time from the zone gateway (FW01 runs NTP)
   ansible.builtin.copy:
     dest: /etc/chrony/sources.d/afw.sources

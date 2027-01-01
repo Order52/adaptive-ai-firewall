@@ -26,18 +26,19 @@
   when: afw_apparmor.changed
   changed_when: true
   notify: restart rsyslog
-- name: Check of the saved log queue (a power cut can damage it)
-  ansible.builtin.copy: {src: afw-log-queue-check, dest: /usr/local/sbin/afw-log-queue-check, mode: "0755"}
+- name: Check of the log sender (a power cut can damage or lose what it had waiting)
+  ansible.builtin.copy: {src: afw-log-sender-check, dest: /usr/local/sbin/afw-log-sender-check, mode: "0755"}
 - name: Drop-in folder for rsyslog
   ansible.builtin.file: {path: /etc/systemd/system/rsyslog.service.d, state: directory, mode: "0755"}
-- name: Run the check before every start of rsyslog
+- name: Run the check around every start and stop of rsyslog
   ansible.builtin.copy:
     dest: /etc/systemd/system/rsyslog.service.d/20-afw-queue.conf
     mode: "0644"
     content: |
       # Managed by Ansible (AFW). "-": rsyslog starts whatever the check says.
       [Service]
-      ExecStartPre=-/usr/local/sbin/afw-log-queue-check
+      ExecStartPre=-/usr/local/sbin/afw-log-sender-check start
+      ExecStopPost=-/usr/local/sbin/afw-log-sender-check stop
   register: afw_queue_check
   notify: restart rsyslog
 - name: Load the drop-in
