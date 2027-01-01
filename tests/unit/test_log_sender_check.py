@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import importlib.util
 import json
+import os
 from importlib.machinery import SourceFileLoader
 from pathlib import Path
 
@@ -127,3 +128,25 @@ def test_short_logs_and_unusable_positions(check, tmp_path):
     check(tmp_path)
     assert position(state) == 0
     assert (tmp_path / "imfile-state:1:broken").read_text() == ""
+
+
+def test_a_leftover_from_an_interrupted_check_does_not_stop_the_next_one(check, tmp_path):
+    state = log(tmp_path, lines=50, position=50 * 21)
+    leftover = tmp_path / "afw-new-position"
+    leftover.write_text("half")
+    leftover.chmod(0o400)
+    check(tmp_path)
+    assert position(state) < 50 * 21 and not leftover.exists()
+    assert state.stat().st_mode & 0o777 == 0o600
+
+
+def test_only_the_newest_position_of_a_log_is_changed_and_the_journal_says_so(
+    check, tmp_path, capsys
+):
+    state = log(tmp_path, lines=50, position=50 * 21)
+    old = state.with_name(state.name.replace("0123", "9999"))
+    old.write_text(json.dumps({"filename": str(tmp_path / "waf-access.log"), "curr_offs": 7}))
+    os.utime(old, (1, 1))
+    check(tmp_path)
+    assert position(state) < 50 * 21 and position(old) == 7
+    assert "waf-access.log is sent again from byte" in capsys.readouterr().err

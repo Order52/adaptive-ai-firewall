@@ -21,7 +21,11 @@ from pathlib import Path
 
 SPOOL = Path("/var/spool/rsyslog")
 LOGS = Path("/var/log/afw")
-RESEND = 10_000_000
+RESEND = 2_000_000  # about 7,000 requests; more would keep the controller catching up for long
+
+
+def say(text: str) -> None:
+    print(text, file=sys.stderr)  # rsyslog.service discards standard output
 
 
 def damaged(index: Path) -> bool:
@@ -50,16 +54,23 @@ def set_damaged_queues_aside(spool: Path) -> None:
         parts = [p for p in spool.glob(f"{index.stem}.*") if p.is_file()]
         for part in parts:
             part.rename(aside / part.name)
-        print(f"damaged log queue {index.stem}: {len(parts)} files moved to {aside}")
+        say(f"damaged log queue {index.stem}: {len(parts)} files moved to {aside}")
 
 
 def resend_last_part(spool: Path, logs: Path) -> None:
-    for state in spool.glob("imfile-state:*"):
+    done = set()
+    newest_first = sorted(
+        spool.glob("imfile-state:*"), key=lambda p: p.stat().st_mtime_ns, reverse=True
+    )
+    for state in newest_first:
         try:
             saved = json.loads(state.read_text())
             log, position = Path(saved["filename"]), int(saved["curr_offs"])
             if log.parent != logs or log.stat().st_ino != int(state.name.split(":")[1]):
                 continue  # another log, or one that no longer exists under this name
+            if log in done:
+                continue  # left over from a rotated log whose number was used again
+            done.add(log)
         except (ValueError, KeyError, OSError):
             continue  # unusable: rsyslog then sends this log from the start
         with log.open("rb") as f:
@@ -70,11 +81,15 @@ def resend_last_part(spool: Path, logs: Path) -> None:
                 start = f.tell()
         owner = state.stat()
         new = state.with_name("afw-new-position")
-        new.write_text(json.dumps({"filename": str(log), "curr_offs": start, "strt_offs": start}))
+        new.unlink(missing_ok=True)
+        # Created with its final mode: this service may give a file away, but then not change it.
+        with os.fdopen(os.open(new, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600), "w") as out:
+            json.dump({"filename": str(log), "curr_offs": start, "strt_offs": start}, out)
+            out.flush()
+            os.fsync(out.fileno())
         os.chown(new, owner.st_uid, owner.st_gid)
-        new.chmod(0o600)
         new.replace(state)
-        print(f"not stopped cleanly: {log.name} is sent again from byte {start} (was {position})")
+        say(f"not stopped cleanly: {log.name} is sent again from byte {start} (was {position})")
 
 
 def main(what: str, spool: Path = SPOOL, logs: Path = LOGS) -> None:
@@ -97,4 +112,4 @@ if __name__ == "__main__":
     try:
         main(sys.argv[1])
     except OSError as e:
-        print(f"log sender check failed: {e}", file=sys.stderr)
+        say(f"log sender check failed: {e}")
