@@ -60,3 +60,21 @@ The threshold is set on validation users so that **at most 1 of 48** is ever fla
 short, self-expiring and through the unchanged validator. It never leads to a block by itself. If any criterion fails, the
 detector stays watch-only and the failure stays in this document. Nothing is re-tuned on held-out data; a change means a new
 section and fresh recordings.
+
+## Result of version 1, 2027-01-01: SD1 failed
+
+Evidence: `artifacts/evidence/session-detector-2027-01-01/`. All nine candidates flagged 15 of 15 development attacks, so the
+choice rule took the simplest: one-sided deviations over 60 s.
+
+| # | Measured on the held-out recordings (scored once) | Result |
+|---|---|---|
+| SD1 | **44 of 182** legitimate users flagged (24 %, CI 19-31 %); the limit was 2 % | **FAIL** |
+| SD2 | 7 of 7 attack types, every source flagged (19 of 19); distributed guessing 0 of 16, as expected | PASS |
+| SD3 | With WAF-refused requests removed, every source that still had a session was flagged (8 of 8); cross-site scripting and file theft had none left | reported |
+| SD4 | Median 10 s | PASS |
+
+So version 1 is not used. The cause is specific: 34 of the 44 are all the users of one traffic style, and their surprise
+comes from one step, *bookings -> booking refused* (an invalid date, answered 422). Training users never made that mistake, and
+the model had no way to say "a known step with an unusual outcome": it treated it as a step never seen at all. Attack sources
+scored at least 2.9 times the threshold and legitimate users at most 1.9 times, so the two groups do separate; the line was in
+the wrong place.

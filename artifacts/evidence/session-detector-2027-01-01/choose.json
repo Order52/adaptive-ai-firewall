@@ -1,0 +1,107 @@
+{
+  "chosen": {
+    "model": "deviation",
+    "session_s": 60
+  },
+  "candidates": [
+    {
+      "model": "deviation",
+      "session_s": 60,
+      "threshold": 2.2936,
+      "validation_users_flagged": 1,
+      "validation_users": 48,
+      "development_attacks_flagged": 15,
+      "development_attacks": 15,
+      "median_seconds": 10.0,
+      "weakest_attack_over_threshold": 4.16
+    },
+    {
+      "model": "isolation_forest",
+      "session_s": 60,
+      "threshold": 0.6575,
+      "validation_users_flagged": 1,
+      "validation_users": 48,
+      "development_attacks_flagged": 15,
+      "development_attacks": 15,
+      "median_seconds": 10.0,
+      "weakest_attack_over_threshold": 1.14
+    },
+    {
+      "model": "covariance",
+      "session_s": 60,
+      "threshold": 9.5065,
+      "validation_users_flagged": 1,
+      "validation_users": 48,
+      "development_attacks_flagged": 15,
+      "development_attacks": 15,
+      "median_seconds": 10.0,
+      "weakest_attack_over_threshold": 7.17
+    },
+    {
+      "model": "deviation",
+      "session_s": 120,
+      "threshold": 2.6541,
+      "validation_users_flagged": 1,
+      "validation_users": 48,
+      "development_attacks_flagged": 15,
+      "development_attacks": 15,
+      "median_seconds": 10.0,
+      "weakest_attack_over_threshold": 3.63
+    },
+    {
+      "model": "isolation_forest",
+      "session_s": 120,
+      "threshold": 0.631,
+      "validation_users_flagged": 1,
+      "validation_users": 48,
+      "development_attacks_flagged": 15,
+      "development_attacks": 15,
+      "median_seconds": 10.0,
+      "weakest_attack_over_threshold": 1.18
+    },
+    {
+      "model": "covariance",
+      "session_s": 120,
+      "threshold": 15.5414,
+      "validation_users_flagged": 1,
+      "validation_users": 48,
+      "development_attacks_flagged": 15,
+      "development_attacks": 15,
+      "median_seconds": 10.0,
+      "weakest_attack_over_threshold": 4.37
+    },
+    {
+      "model": "deviation",
+      "session_s": 300,
+      "threshold": 2.6389,
+      "validation_users_flagged": 1,
+      "validation_users": 48,
+      "development_attacks_flagged": 15,
+      "development_attacks": 15,
+      "median_seconds": 10.0,
+      "weakest_attack_over_threshold": 3.55
+    },
+    {
+      "model": "isolation_forest",
+      "session_s": 300,
+      "threshold": 0.6217,
+      "validation_users_flagged": 1,
+      "validation_users": 48,
+      "development_attacks_flagged": 15,
+      "development_attacks": 15,
+      "median_seconds": 10.0,
+      "weakest_attack_over_threshold": 1.19
+    },
+    {
+      "model": "covariance",
+      "session_s": 300,
+      "threshold": 11.6682,
+      "validation_users_flagged": 1,
+      "validation_users": 48,
+      "development_attacks_flagged": 15,
+      "development_attacks": 15,
+      "median_seconds": 10.0,
+      "weakest_attack_over_threshold": 5.64
+    }
+  ]
+}
