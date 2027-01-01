@@ -371,3 +371,9 @@ def test_switched_off_the_controller_behaves_as_if_it_were_not_there(settings, l
         return seen, [p.kind for p in box.policy_service.repo.recent()]
 
     assert (run(True, "with") == run(False, "without")) is not on
+
+
+def test_the_dashboard_has_words_for_every_feature():
+    js = (ROOT / "src/afw/dashboard/static/live.js").read_text(encoding="utf-8")
+    words = js.split("const SESSION_WORDS = {")[1].split("};")[0]
+    assert [f for f in FEATURE_ORDER if f"{f}: " not in words] == []

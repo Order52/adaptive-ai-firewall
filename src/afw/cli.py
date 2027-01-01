@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import gc
 import json
 import logging
 import sys
@@ -174,8 +175,13 @@ def serve(
         log.info("serving HTTPS on %s:%s (cert %s)", host, port, cert)
     else:
         log.warning("serving plain HTTP on %s:%s (no TLS cert configured)", host, port)
+    api = create_app(c)
+    # What is loaded by now stays for good. Without this, every full garbage collection scans all of
+    # it again and a request waits about 90 ms on CTRL01.
+    gc.collect()
+    gc.freeze()
     uvicorn.run(
-        create_app(c),
+        api,
         host=host,
         port=port,
         log_level="warning",

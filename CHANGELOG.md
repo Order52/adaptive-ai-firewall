@@ -28,6 +28,7 @@ versioning: [SemVer](https://semver.org/). Detailed milestone history is in
 - Default detection strategy is now `statistical` (`initial_strategy`, ADR-045); `ml` stays selectable.
 
 ### Fixed
+- Every 20th or so dashboard request waited about 90 ms for garbage collection of libraries that never go away.
 - The shared-address guard looked at an address's newest 5,000 requests, so one busy client could hide the other
   accounts behind it. Accounts are now counted in the database over the whole window.
 - **Live learning deadlock.** Any proposal tainted its source for 24 h, so a false positive on a

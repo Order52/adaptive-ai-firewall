@@ -34,6 +34,14 @@ a restore drill run daily. 615 unit and integration tests, 77.4 % coverage (floo
 nine presentation requirements passed on the deployed build (`artifacts/evidence/requirements-2026-12-31-run5/`).
 No detection gate changed.
 
+**Since 2027-01-01.** A session detector that learns only from legitimate users (ADR-056) passed its protocol at the third
+version: 0 of 48 fresh users flagged, every session-forming attack type flagged, and live, ten users against ten attacks, no user
+restricted and every attack contained. It is deployed but only observes until the owner allows it to act
+(`engineering/SESSION_DETECTOR.md`).
+645 unit and integration tests, 77.9 % coverage. All nine presentation requirements pass on this build
+(`artifacts/evidence/requirements-2027-01-01-run2/`). A first run failed the 100 ms limit at 117 ms: garbage-collection pauses, older
+than this change, now removed.
+
 **Since 2026-11-21 (first attack-side and live-adaptation measurements;
 `FINAL_YEAR_PLAN.md`, `artifacts/evidence/final-year-2026-11-21/`).**
 Correction: the team's brute-force (2026-11-07, 3 test + 1 validation) and SQL-injection

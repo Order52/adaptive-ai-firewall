@@ -170,3 +170,31 @@ and without the model and requires identical scores, policies and records. The s
 newest 5,000 requests only, so one busy client could hide the other people behind an address (this also affected the older block
 guard); the database now counts over the whole hour. Requests refused by our own rate limit no longer count as independent
 evidence, so a limit cannot renew itself. The model, its features, its line and the judging rule did not change.
+
+## Result of version 3, 2027-01-01: W1 to W5 passed
+
+Recording `fresh-session-20270101b`, scored once; live run `v3/live-ten-against-ten.json`.
+
+| # | Measured | Result |
+|---|---|---|
+| W1 | 0 of 48 users flagged, the 16 of the held-back style included; the highest reached 75 % of the line. One slow reader never made enough requests to be judged | PASS |
+| W2 | all 8 types, 10 of 10 sources; scraping 3 of 3 at 1.3 times the line. Distributed guessing 0 of 8, as expected | PASS |
+| W3 | median 10 s | PASS |
+| W4 | without the WAF-refused requests: scraping 3 of 3, both kinds of password guessing, content discovery, and SQL injection (85 s) still flagged. **Command injection is not**, and cross-site scripting and file theft form no session | published |
+| W5 | ten new users against ten attacks in auto mode: **0 of 10 users restricted**, 10 of 10 attacks contained (17 of 17 addresses). Scraping was limited after **11.5 s**, by behaviour alone | PASS |
+
+In W5 only scraping depended on this detector; the other nine were contained by the existing rules. On the recording, the
+statistical detector called 47 of the 48 users anomalous.
+
+**A legitimate script was limited, six times.** The measurement logs in every 3.3 s from `10.77.20.10` to check that users still
+get in. It is not one of the ten users, but it is harmless, and the detector took it for a machine, correctly. All its logins
+succeeded, because the limit is moderate. An uptime monitor or a partner's script would meet the same: it belongs on the protected
+list before the switch is used.
+
+**State.** Deployed and observing. `safety.session_rate_limit` is **false**: it was on only during W5. Turning it on lets behaviour
+alone slow a source down, which ADR-047 (owner-approved) rules out, so that is the owner's decision. Before going back to a build
+older than this one after it has been on, restore a backup: older code cannot read assessments that contain session evidence.
+
+**Limits.** Users are simulated and real people have not been measured; 0 of 48 still allows up to 7 %, somewhat more because
+the 4 `shared` users are one process. The attack types were known during development, though never used for fitting or for the
+line. Copying an ordinary visit at human speed evades it.

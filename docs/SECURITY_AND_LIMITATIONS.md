@@ -91,7 +91,9 @@ updates) are covered in `CI_CD.md`.
   misuse outside the login route.
 - **An attack that only looks unusual is watched, not blocked** (ADR-047). Blocking on behaviour
   alone restricted legitimate users in every recorded run, so a human decides. The catalogue
-  scraping demo shows exactly this.
+  scraping demo shows exactly this. The session detector (ADR-056) can slow such a source down, if the owner turns on
+  `safety.session_rate_limit`. Its known limits: harmless scripts and monitors look like machines and must be put on the
+  protected list first; an attacker who copies a normal visit at human speed is not seen; it has only met simulated users.
 - **Most recorded web attacks announced their tool.** In all 5 content-discovery datasets and 7 of 8
   SQL-injection datasets the WAF recognised the scanner's *name* (CRS rule 913100). One SQL-injection
   run without it still had 20,649 of 34,368 requests blocked. Since 2026-12-31 the demo attacks send a

@@ -33,6 +33,6 @@ for cross-site scripting, file theft, command injection and scraping must not be
   that were refused and the unusual behaviour agree.
 * **An attack with no signature is noticed, not stopped.** Scraping scored 25 and was watched. Behaviour alone never
   restricts anyone (ADR-047), because it also restricted legitimate users in recorded runs. An operator can act from the
-  same page.
+  same page. With the session detector allowed to act (ADR-056, off as deployed) it was slowed down after 11.5 s.
 * A rate limit slows an attacker; it does not remove them. The application must still be safe on its own.
 * Payloads come from a short fixed list. Someone writing their own could avoid more rules than these did.

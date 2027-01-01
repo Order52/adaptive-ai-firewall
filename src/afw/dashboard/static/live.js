@@ -412,10 +412,18 @@ const FEATURE_WORDS = {
   auth_fail_frac: ["failed logins", pct], distinct_usernames: ["account names tried", (v) => fmt(v, 0)], req_bytes_p95: ["large request size", (v) => `${fmt(v, 0)} bytes`],
   interarrival_cv: ["irregularity of timing", (v) => fmt(v, 2)],
 };
+const SESSION_WORDS = {
+  surprise: "the order of pages", pace: "how fast it clicks", volume: "how many requests", breadth: "how many different pages", repetition: "the same kind of page over and over",
+  failures: "how many requests are refused", failed_logins: "failed logins", failed_accounts: "how many accounts it tries", regularity: "timing as even as a machine's",
+};
+const sessionFact = (o) => {
+  const odd = Object.keys(SESSION_WORDS).filter((k) => o[k] > 1).sort((a, b) => o[b] - o[a]).map((k) => SESSION_WORDS[k]);
+  return `scores ${fmt(o.score, 1)}, the line is at ${fmt(o.threshold, 1)}.${odd.length ? ` Most unusual: ${odd.join(", ")}` : ""}`;
+};
 const EV_WORDS = {
   behavior_ml: ["Unlike normal users (machine learning)", (o) => o.score != null && `anomaly score ${fmt(o.score, 2)}, flagged from ${fmt(o.threshold, 2)}`],
   behavior_stat: ["Unlike normal users (statistics)", (o) => o.score != null && `deviation score ${fmt(o.score, 2)}, flagged from ${fmt(o.threshold, 2)}`],
-  session: ["Session unlike any user's", (o) => o.score != null && `scores ${fmt(o.score, 1)}, the line is at ${fmt(o.threshold, 1)}`],
+  session: ["Session unlike any user's", (o) => o.score != null && sessionFact(o)],
   waf: ["Web firewall rules tripped", (o) => o.blocked != null && `${fmt(o.blocked, 0)} request${o.blocked === 1 ? "" : "s"} blocked in this window`],
   auth: ["Failing logins", (o) => (o.failures_open != null ? `${fmt(o.failures_open, 0)} failed logins without success` : o.failures != null && `${fmt(o.failures, 0)} failed logins`)],
   ids: ["Network intrusion sensor alerts", (o) => o.alerts != null && `${fmt(o.alerts, 0)} alert${o.alerts === 1 ? "" : "s"}`],
@@ -506,7 +514,7 @@ async function restrict(ip, kindStr) {
 
 // ------------------------------------------------------------------ story: plain words, milestones, key figures
 // Every sentence is a template filled with recorded facts; nothing is generated or guessed.
-const CAT_WORDS = { session: "using the site unlike any real user", waf: "tripping web-application-firewall rules", auth: "failing logins over and over", ids: "being flagged by the network intrusion sensor", behavior_ml: "behaving unlike normal users (machine-learning check)", behavior_stat: "behaving unlike normal users (statistical check)", history: "having been restricted before", network_novelty: "showing unfamiliar network behaviour" };
+const CAT_WORDS = { waf: "tripping web-application-firewall rules", auth: "failing logins over and over", ids: "being flagged by the network intrusion sensor", behavior_ml: "behaving unlike normal users", behavior_stat: "behaving unlike normal users (statistical check)", history: "having been restricted before", network_novelty: "showing unfamiliar network behaviour" };
 const STAGES = [["detect", "Detected", "a risk score crossed the watch line"], ["explain", "Explained", "evidence and feature drivers recorded"], ["decide", "Decided", "the AI proposed a rate limit or block"], ["enforce", "Enforced", "a restriction was applied on the device"], ["verify", "Verified", "the device was read back and probed"], ["expire", "Expired", "the restriction lifted by itself"]];
 // The restriction still in force for a source that lifts last, or null.
 function inForceUntil(ip) {
