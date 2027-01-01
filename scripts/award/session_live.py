@@ -1,4 +1,4 @@
-"""V5 (docs/engineering/SESSION_DETECTOR.md): ten new users against ten attacks, live, in auto mode.
+"""W5 (docs/engineering/SESSION_DETECTOR.md): ten new users against ten attacks, live, in auto mode.
 
 Ten legitimate users browse throughout while ten attacks from the dashboard's own list run one after
 another. Records who was restricted, why, and how fast. Always restores monitor mode.
@@ -19,10 +19,11 @@ from measure_demo_attacks import measure  # isort: skip
 from verify_requirements import client, get, post  # isort: skip
 
 USERS = (
-    (5, "AFW_MODE=personas AFW_PERSONA_SET=v2"),
-    (2, "AFW_MODE=personas AFW_PERSONA_SET=v2 AFW_ARCHETYPES=household"),
-    (1, "AFW_MODE=personas AFW_PERSONA_SET=v1"),
-    (2, "AFW_MODE=shared"),
+    (3, "AFW_MODE=personas AFW_PERSONA_SET=v3"),
+    (3, "AFW_MODE=personas AFW_PERSONA_SET=v3 AFW_STYLE=compare"),
+    (2, "AFW_MODE=personas AFW_PERSONA_SET=v2"),
+    (1, "AFW_MODE=personas AFW_PERSONA_SET=v2 AFW_ARCHETYPES=household"),
+    (1, "AFW_MODE=shared"),
 )
 # Scraping first: only behaviour reveals it, so it must run while every user is surely active.
 ATTACKS = ("web-catalog-scraping", *(s for s in SCENARIOS if s != "web-catalog-scraping"))

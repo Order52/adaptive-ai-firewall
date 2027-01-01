@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import math
+import random
 import sys
 from datetime import datetime, timedelta
 from ipaddress import IPv4Address
@@ -108,6 +109,20 @@ def test_a_refused_booking_is_an_ordinary_mistake(model):
     assert replay(model, obs) == []
 
 
+@pytest.mark.parametrize("habit", ["back_to_list", "refilter_list", "only_cars"])
+def test_people_who_follow_no_script_are_left_alone(model, habit):
+    """Version 2 passed its own protocol and still flagged every one of these visitors."""
+    cars = "/cars/{car_id}"
+    for seed in range(8):
+        rng, at, route, obs = random.Random(seed), T0, "/", []
+        for i in range(40):
+            obs.append(req(i, at, route, path=route.replace("{car_id}", str(rng.randint(1, 40)))))
+            at += timedelta(seconds=rng.lognormvariate(1.3, 0.6))
+            back = cars if route == "/cars" else "/cars"
+            route = {"back_to_list": back, "refilter_list": "/cars", "only_cars": cars}[habit]
+        assert replay(model, obs) == []
+
+
 def test_slower_calmer_and_more_successful_is_never_suspicious(model):
     assert float(model.score(model.median - 5 * model.scale)[0]) == 0.0
 
@@ -204,7 +219,7 @@ def test_navigation_prefers_known_pages_over_unknown_ones():
 
 
 def test_deployed_model_is_the_one_that_was_evaluated():
-    frozen = ROOT / "artifacts/evidence/session-detector-2027-01-01/v2/model.json"
+    frozen = ROOT / "artifacts/evidence/session-detector-2027-01-01/v3/model.json"
     assert json.loads(MODEL.read_text()) == json.loads(frozen.read_text())
 
 

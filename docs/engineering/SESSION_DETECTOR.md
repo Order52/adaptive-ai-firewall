@@ -158,3 +158,8 @@ If the free browsers push the line above an attack, that is the result: it will 
 It may act by itself only if W1 to W5 all pass, within the limits under "What a pass allows". **Known limit:** whoever copies an
 ordinary visit, in order and at human speed, looks like a visitor. The users are still simulated, and real people have not been
 measured.
+
+**Frozen** in `v3/model.json` (copied to `config/session_model.json`) before the fresh recording: 156 users fitted, 319 below the
+line (highest 2.64), line at 3.30, weakest attack of the development recordings 4.34 (scraping). The out-of-order visitors that
+version 2 flagged 120 times out of 120 are flagged 0 times (`v3/out-of-order-check.txt`). The price is that the order of pages
+now says less: most of the separation comes from pace, repetition and failures.
