@@ -188,6 +188,8 @@ def serve(
         host=host,
         port=port,
         log_level="warning",
+        # An open dashboard must not keep a stopping controller alive (30 s were measured).
+        timeout_graceful_shutdown=3,
         ssl_certfile=cert,
         ssl_keyfile=key,
     )
