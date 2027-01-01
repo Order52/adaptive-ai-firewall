@@ -110,6 +110,14 @@ evidence healthy.
   does so on purpose. F8 therefore stays failed, and F10 replaces it. F10 was written after this result and before its own
   first run.
 
+**F7, run 3: passes** (`replay-run4.json`). Healthy again 24.1 s after 239,047 old lines began to arrive (135.5 s before); 60 of 60
+requests recorded, 58 with their application record.
+
+**F10, run 1: not a valid test** (`replay-run4.json`). The script reports a pass, but it began to watch only after the connection to the
+reset machine had timed out, so it never saw the recovery. It now watches from the moment of the cut. Written before run 2: F10
+also needs at least 1,000 repeated lines and a moment at which the controller says its evidence is incomplete, and F9 needs the
+journal of WAF01 to show that the log was sent again. Without that, run 4 of F9 had passed with a resend that did not work.
+
 ## A power cut nobody planned (2027-01-01, 06:36 and 06:38)
 
 Ubuntu's automatic update on the lab host replaced libc and other libraries. `needrestart` then restarted every service that used
