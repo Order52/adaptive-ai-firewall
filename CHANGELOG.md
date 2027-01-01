@@ -21,6 +21,7 @@ versioning: [SemVer](https://semver.org/). Detailed milestone history is in
 
 - Session detector (ADR-056): learns only from legitimate users and recognises sessions unlike any of theirs.
   Off unless `safety.session_rate_limit` is set; at most a short rate limit, never a block.
+  While it only observes, the *AI learning* tab and `GET /api/sessions` show what it found.
 
 ### Changed
 - An AI proposal recorded in monitor mode no longer stops a real restriction after switching to auto.

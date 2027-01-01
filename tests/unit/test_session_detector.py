@@ -377,3 +377,22 @@ def test_the_dashboard_has_words_for_every_feature():
     js = (ROOT / "src/afw/dashboard/static/live.js").read_text(encoding="utf-8")
     words = js.split("const SESSION_WORDS = {")[1].split("};")[0]
     assert [f for f in FEATURE_ORDER if f"{f}: " not in words] == []
+
+
+def test_the_operator_sees_who_crossed_the_line_even_while_it_only_observes(settings):
+    from afw.container import build_container
+
+    c = build_container(settings).controller
+    assert not c.cfg.safety.session_rate_limit
+    rest, at = scraper(), T0
+    while rest:
+        at += timedelta(seconds=5)
+        while rest and rest[0].observed_at < at:
+            c._accept(rest.pop(0))
+        c.tick(at)
+    (seen,) = c.session_sightings.values()
+    assert seen.source_ip == IP and seen.first_seen < seen.last_seen
+    assert seen.strongest.score > c.sessions.model.threshold
+    for i in range(300):  # bounded, newest kept
+        c._remember_session(IPv4Address(0x0A4D0A00 + i), finding(), at)
+    assert len(c.session_sightings) == 200 and IP not in c.session_sightings

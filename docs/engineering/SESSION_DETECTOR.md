@@ -191,7 +191,7 @@ get in. It is not one of the ten users, but it is harmless, and the detector too
 succeeded, because the limit is moderate. An uptime monitor or a partner's script would meet the same: it belongs on the protected
 list before the switch is used.
 
-**State.** Deployed and observing. `safety.session_rate_limit` is **false**: it was on only during W5. Turning it on lets behaviour
+**State.** Deployed and observing. The dashboard's *AI learning* tab lists every source that crossed the line (`GET /api/sessions`). `safety.session_rate_limit` is **false**: it was on only during W5. Turning it on lets behaviour
 alone slow a source down, which ADR-047 (owner-approved) rules out, so that is the owner's decision. Before going back to a build
 older than this one after it has been on, restore a backup: older code cannot read assessments that contain session evidence.
 

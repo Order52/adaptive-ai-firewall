@@ -36,7 +36,7 @@ from afw.features.network import NetworkWindows
 from afw.features.windows import SlidingWindows
 from afw.ml.inference import InferenceEngine, Strategy
 from afw.ml.network_detector import NetworkNovelty, NetworkVerdict
-from afw.ml.session import SessionFinding, SessionModel, SessionTracker
+from afw.ml.session import SessionFinding, SessionModel, SessionSighting, SessionTracker
 from afw.persistence.repositories import (
     SqlAdaptationRepository,
     SqlAnalysisRepository,
@@ -70,6 +70,8 @@ _NON_BEHAVIOUR = frozenset(
     {EvidenceCategory.WAF, EvidenceCategory.AUTH, EvidenceCategory.IDS, EvidenceCategory.HISTORY}
 )
 NET_PENDING_MAX = 50_000  # network events buffered between ticks (~1 s of a busy feed x 100)
+MAX_SIGHTINGS = 200
+SIGHTING_GAP = timedelta(minutes=5)  # quiet for longer: a new sighting
 IDS_ONLY_EVERY = timedelta(seconds=60)
 HEARTBEAT_STALE_S = (
     150  # sensors send one every 30 s  # re-assess an IDS-only source at most this often
@@ -165,6 +167,7 @@ class Controller:
         self.net_calibration_error: str | None = None
         self.sessions: SessionTracker | None = None  # ADR-056; None: no model installed
         self.session_error: str | None = None
+        self.session_sightings: dict[IPv4Address, SessionSighting] = {}  # newest last; in memory
 
     # ------------------------------------------------------------ model state
     def load_net_calibration(self, path: Path) -> None:
@@ -448,16 +451,25 @@ class Controller:
             return {}
         try:
             found = self.sessions.judge(now)
-            if self.cfg.safety.session_rate_limit:
-                return found
-            for ip, f in found.items():  # switched off: logged, and no decision or record changes
-                log.info("session_unlike_users", source=str(ip), score=f.score, drivers=f.drivers)
-            return {}
+            for ip, f in found.items():
+                self._remember_session(ip, f, now)
+            # switched off: shown to the operator, and no decision or stored record changes
+            return found if self.cfg.safety.session_rate_limit else {}
         except Exception as exc:
             self.sessions = None
             self.session_error = f"switched off after a fault: {exc}"
             log.exception("session_detector_failed")
             return {}
+
+    def _remember_session(self, ip: IPv4Address, f: SessionFinding, now: datetime) -> None:
+        seen = self.session_sightings.pop(ip, None)
+        if seen is None or now - seen.last_seen > SIGHTING_GAP:
+            seen = SessionSighting(ip, now, now, f)
+            log.info("session_unlike_users", source=str(ip), score=f.score, drivers=f.drivers)
+        strongest = f if f.score > seen.strongest.score else seen.strongest
+        self.session_sightings[ip] = SessionSighting(ip, seen.first_seen, now, strongest)
+        while len(self.session_sightings) > MAX_SIGHTINGS:
+            del self.session_sightings[next(iter(self.session_sightings))]  # least recently seen
 
     def _process_window(
         self,

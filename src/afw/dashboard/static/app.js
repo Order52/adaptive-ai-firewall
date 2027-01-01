@@ -253,6 +253,21 @@ const checks = (cs) => cs.map((c) => `<span class="check">${c.passed ? "pass" : 
 
 const nz = (o) => (o && Object.keys(o).length ? o : "none since controller start");
 
+async function renderSessions() {
+  let d;
+  try { d = await api("/api/sessions?limit=20"); } catch (e) { $("#sessions").innerHTML = `<div class="empty">Could not be loaded: ${esc(e.message)}</div>`; return; }
+  const state = {
+    observing: badge("var(--good)", "observing: shown here, nobody is restricted for it"),
+    acting: badge("var(--warning)", "acting: may slow a source down, never blocks"),
+    off: badge("var(--muted)", "off: no model installed"),
+  }[d.state] || badge("var(--critical)", `switched off by an error: ${esc(d.state)}`);
+  const rows = d.sightings.map((s) => `<tr><td class="mono">${esc(s.source_ip)}</td><td>${tShort(s.first_seen)}</td><td>${tShort(s.last_seen)}</td><td class="num">${fmt(s.score, 1)}</td>
+    <td>${esc(s.drivers.map((k) => SESSION_WORDS[k] || k).join(", "))}${s.repeats_other_evidence ? ` <span class="sub">(rests on refused requests or failed logins)</span>` : ""}</td></tr>`).join("");
+  $("#sessions").innerHTML = `<p>${state}${d.threshold ? ` <span class="sub">The line is at ${fmt(d.threshold, 1)}.</span>` : ""}</p>${rows
+    ? `<div class="table-wrap short"><table><thead><tr><th>Source</th><th>First seen</th><th>Last seen</th><th class="num">Highest score</th><th>Most unusual</th></tr></thead><tbody>${rows}</tbody></table></div>`
+    : `<div class="empty">No session has crossed the line since the last start.</div>`}`;
+}
+
 async function renderShadow() {
   let sh;
   try { sh = await api("/api/learning/shadow?limit=200"); } catch (_) { return; }
@@ -786,7 +801,7 @@ const liveShowing = () => { const t = document.querySelector('.tab[data-tab="liv
 async function slow(force) {
   if (document.hidden) return;
   if (liveShowing() && !force) { renderStatus(); return; }
-  renderStatus(); renderDetections(); renderConfig(); renderControls(); renderFirewall(); renderPolicies(); renderAdaptation(); renderShadow(); renderChallenger(); renderIdsOnly(); renderModels(); renderNetwork(); renderAuthCtl(); renderExperiments(); renderAudit(); renderDemo(); if (selected) renderBaseline(); }
+  renderStatus(); renderDetections(); renderConfig(); renderControls(); renderFirewall(); renderPolicies(); renderAdaptation(); renderShadow(); renderSessions(); renderChallenger(); renderIdsOnly(); renderModels(); renderNetwork(); renderAuthCtl(); renderExperiments(); renderAudit(); renderDemo(); if (selected) renderBaseline(); }
 
 loadRole().then(() => { refresh(); slow(); });
 setInterval(refresh, 2000);

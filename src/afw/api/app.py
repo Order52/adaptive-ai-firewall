@@ -788,6 +788,26 @@ def create_app(c: Container) -> FastAPI:
             ],
         }
 
+    @app.get("/api/sessions")
+    def sessions(_: Viewer, limit: int = Query(50, ge=1, le=200)) -> dict[str, Any]:
+        """Sources whose session is unlike any legitimate user's (ADR-056), since the last start."""
+        ctl = c.controller
+        return {
+            "state": ctl.session_state,
+            "threshold": ctl.sessions.model.threshold if ctl.sessions else None,
+            "sightings": [
+                {
+                    "source_ip": str(s.source_ip),
+                    "first_seen": s.first_seen.isoformat(),
+                    "last_seen": s.last_seen.isoformat(),
+                    "score": s.strongest.score,
+                    "drivers": [name for name, _ in s.strongest.drivers],
+                    "repeats_other_evidence": not s.strongest.independent,
+                }
+                for s in reversed(list(ctl.session_sightings.values())[-limit:])
+            ],
+        }
+
     @app.get("/api/learning/shadow")
     def shadow_learning(
         _: Viewer, app_id: str = "rental", limit: int = Query(200, ge=1, le=1000)

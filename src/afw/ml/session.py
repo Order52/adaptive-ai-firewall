@@ -215,6 +215,16 @@ class SessionFinding:
     independent: bool
 
 
+@dataclass(frozen=True)
+class SessionSighting:
+    """What the operator sees: one source's uninterrupted stay beyond the line."""
+
+    source_ip: IPv4Address
+    first_seen: datetime
+    last_seen: datetime
+    strongest: SessionFinding
+
+
 class SessionTracker:
     """Judges live sources. Bounded: newest requests per source, and least recently seen sources
     are forgotten first, so spraying addresses cannot exhaust memory."""
