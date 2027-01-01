@@ -210,3 +210,17 @@ during the dashboard's web attacks, which run one after another, in monitor mode
 | H2 | Attacks | every source that forms a session is flagged; distributed guessing reported |
 
 Whatever the result, the model, its line and the switch (`session_rate_limit: false`) stay as they are.
+
+**Result: H1 and H2 pass** (`hundred-users-20270101`, scored once).
+
+- **H1: 0 of 100 users flagged** in 38,216 requests (95 % interval 0 to 3.7 %). The closest user reached 78 % of the line; the
+  weakest attack that was flagged reached 131 %.
+- **H2: all 10 sources that form a session flagged**, median 10 s (password spraying 20 s), three scraping runs included. The 8
+  addresses of distributed guessing send too few requests to be judged.
+- Without the requests the WAF refuses, command injection is again not recognised, XSS and file theft form no session, and SQL
+  injection takes 85 s.
+
+What the whole controller decided meanwhile (monitor mode, so recorded and not applied; not a predeclared criterion): a restriction
+for **0 of the 100 users** and for **15 of the 18 attack addresses**, the distributed ones included (ADR-052). The other three are
+the scraping runs: this detector noticed them, and with the switch off they are only watched. The statistical detector put 80 of
+the 100 users on the watch list at some point, which changes nothing for them but is noise for the operator.

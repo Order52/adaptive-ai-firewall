@@ -35,8 +35,8 @@ nine presentation requirements passed on the deployed build (`artifacts/evidence
 No detection gate changed.
 
 **Since 2027-01-01.** A session detector that learns only from legitimate users (ADR-056) passed its protocol at the third
-version: 0 of 48 fresh users flagged, every session-forming attack type flagged, and live, ten users against ten attacks, no user
-restricted and every attack contained. It is deployed but only observes until the owner allows it to act
+version: 0 of 48 fresh users flagged, then 0 of 100 in a second recording, every session-forming attack type flagged both times,
+and live, ten users against ten attacks, no user restricted and every attack contained. It is deployed but only observes until the owner allows it to act
 (`engineering/SESSION_DETECTOR.md`).
 645 unit and integration tests, 77.9 % coverage. All nine presentation requirements pass on this build
 (`artifacts/evidence/requirements-2027-01-01-run2/`). A first run failed the 100 ms limit at 117 ms: garbage-collection pauses, older
