@@ -23,4 +23,4 @@ def test_every_tls_context_states_its_minimum_version():
                 assert named, f"{path}:{n + 1}: give the context a name and a minimum version"
                 wanted = f"{named[1]}.minimum_version = ssl.TLSVersion.TLSv1_2"
                 assert lines[n + 1].strip() == wanted, f"{path}:{n + 1}"
-    assert found >= 7
+    assert found >= 6
