@@ -198,3 +198,15 @@ older than this one after it has been on, restore a backup: older code cannot re
 **Limits.** Users are simulated and real people have not been measured; 0 of 48 still allows up to 7 %, somewhat more because
 the 4 `shared` users are one process. The attack types were known during development, though never used for fitting or for the
 line. Copying an ordinary visit at human speed evades it.
+
+## One hundred users, predeclared 2027-01-01 before the recording
+
+Version 3 as frozen, nothing changed. 100 new independent users (40 free, 30 comparing, 20 mixed, 10 households; new seeds) browse
+during the dashboard's web attacks, which run one after another, in monitor mode. Scored once.
+
+| # | Criterion | Pass when |
+|---|---|---|
+| H1 | Ordinary users | **0 of 100** flagged; any other number is reported as it is |
+| H2 | Attacks | every source that forms a session is flagged; distributed guessing reported |
+
+Whatever the result, the model, its line and the switch (`session_rate_limit: false`) stay as they are.

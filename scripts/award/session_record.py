@@ -4,6 +4,7 @@
 same host runner the dashboard uses. Monitor mode: nothing is enforced, so traffic is undisturbed.
 
 usage: uv run python scripts/award/session_record.py DATASET_ID SEED           users and attacks
+       uv run python scripts/award/session_record.py --hundred DATASET_ID SEED 100 users and attacks
        uv run python scripts/award/session_record.py --browse DATASET_ID SEED  free browsing only
 """
 
@@ -40,6 +41,12 @@ GROUPS = (  # users, generator settings (version 3; version 2 used those of comm
     (8, "AFW_MODE=personas AFW_PERSONA_SET=v2"),
     (4, "AFW_MODE=personas AFW_PERSONA_SET=v2 AFW_ARCHETYPES=household"),
     (4, "AFW_MODE=shared"),
+)
+HUNDRED = (  # 100 independent users (no "shared" group: that is one process)
+    (40, "AFW_MODE=personas AFW_PERSONA_SET=v3"),
+    (30, "AFW_MODE=personas AFW_PERSONA_SET=v3 AFW_STYLE=compare"),
+    (20, "AFW_MODE=personas AFW_PERSONA_SET=v2"),
+    (10, "AFW_MODE=personas AFW_PERSONA_SET=v2 AFW_ARCHETYPES=household"),
 )
 BROWSE_S = 600
 BROWSE = (("fit", 48), ("line", 24))  # free browsers to learn from, and to place the line with
@@ -146,9 +153,9 @@ def browse(dataset_id: str, seed: int) -> None:
         capture(f"{dataset_id}-{name}", seed, began, sources)
 
 
-def record(dataset_id: str, seed: int) -> None:
+def record(dataset_id: str, seed: int, groups: tuple[tuple[int, str], ...] = GROUPS) -> None:
     began = datetime.now(UTC)
-    sources = [{"ip": ip, "role": "benign"} for ip in start_users(seed)]
+    sources = [{"ip": ip, "role": "benign"} for ip in start_users(seed, groups)]
     # scraping is the one attack nothing else reveals, so it runs three times
     for s in (*SCENARIOS, "web-catalog-scraping", "web-catalog-scraping"):
         for ip in run(s):
@@ -164,5 +171,7 @@ if __name__ == "__main__":
             raise SystemExit("the recording needs monitor mode")
     if sys.argv[1] == "--browse":
         browse(sys.argv[2], int(sys.argv[3]))
+    elif sys.argv[1] == "--hundred":
+        record(sys.argv[2], int(sys.argv[3]), HUNDRED)
     else:
         record(sys.argv[1], int(sys.argv[2]))
