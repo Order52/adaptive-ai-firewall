@@ -28,6 +28,7 @@ from afw.domain.risk import (
     RiskBand,
     independence_key,
 )
+from afw.ml.session import SESSION_FEATURES, SessionFinding
 
 CAPS = {
     EvidenceCategory.BEHAVIOR_ML: 35.0,
@@ -37,7 +38,13 @@ CAPS = {
     EvidenceCategory.IDS: 25.0,
     EvidenceCategory.HISTORY: 15.0,
 }
-_BEHAVIOR = {EvidenceCategory.BEHAVIOR_ML, EvidenceCategory.BEHAVIOR_STAT}
+# SESSION has no cap because it is not added up: see ``_session``. All three describe behaviour,
+# so together they are one corroborating category, never two.
+_BEHAVIOR = {
+    EvidenceCategory.BEHAVIOR_ML,
+    EvidenceCategory.BEHAVIOR_STAT,
+    EvidenceCategory.SESSION,
+}
 
 
 def _severity(det: DetectionResult, quantile_span: float) -> float:
@@ -83,6 +90,7 @@ class CorrelationEngine:
         detections: Sequence[DetectionResult],
         now: datetime,
         degraded: bool = False,
+        session: SessionFinding | None = None,
     ) -> RiskAssessment:
         items: list[EvidenceItem] = []
         items += self._behavior(detections)
@@ -95,6 +103,11 @@ class CorrelationEngine:
         for it in items:
             totals[it.category] += it.points
         score = min(100.0, sum(min(v, CAPS[k]) for k, v in totals.items()))
+        if session is not None:
+            item = self._session(session, score)
+            items.append(item)
+            totals[item.category] = item.points
+            score += item.points
         cats = {k for k, v in totals.items() if v > 0 and k is not EvidenceCategory.HISTORY}
         others = cats - _BEHAVIOR
         # ADR-027: behaviour counts only if it is anomalous for reasons other than
@@ -238,6 +251,20 @@ class CorrelationEngine:
                 )
             )
         return out
+
+    def _session(self, s: SessionFinding, score: float) -> EvidenceItem:
+        """ADR-056. Lifts the score *to* the rate-limit line and never past it: a session unlike
+        any user's justifies slowing a source down, and says nothing more as it gets odder. One
+        that rests on refused requests or failed logins adds nothing: others judge those."""
+        why = "; ".join(f"{SESSION_FEATURES[f]} ({z:.1f}x)" for f, z in s.drivers)
+        return EvidenceItem(
+            category=EvidenceCategory.SESSION,
+            code="session_unlike_users",
+            points=round(max(0.0, self.cfg.rate_limit - score), 1) if s.independent else 0.0,
+            detail=f"session score {s.score:g}, the line is at {s.threshold:g}: {why}",
+            observed={"score": s.score, "threshold": s.threshold}
+            | {f: round(z, 1) for f, z in s.drivers},
+        )
 
     def _auth(self, fv: FeatureVector) -> list[EvidenceItem]:
         if self.auth is not None:

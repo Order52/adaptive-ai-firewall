@@ -20,6 +20,7 @@ from afw.domain.detection import DetectionResult
 class EvidenceCategory(StrEnum):
     BEHAVIOR_ML = "behavior_ml"
     BEHAVIOR_STAT = "behavior_stat"
+    SESSION = "session"
     WAF = "waf"
     AUTH = "auth"
     IDS = "ids"

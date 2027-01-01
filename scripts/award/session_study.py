@@ -17,6 +17,7 @@ from concurrent.futures import ProcessPoolExecutor
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 from functools import partial
+from itertools import pairwise
 from pathlib import Path
 from typing import Any
 
@@ -102,15 +103,17 @@ def rows_of(nav: Navigation, length_s: int, s: Source) -> list[tuple[datetime, l
     return sessions(s.obs, nav, length_s)
 
 
-def steady(scores: np.ndarray) -> np.ndarray:
-    """Two judgements in a row must agree: one odd moment is not a finding."""
-    return np.minimum(scores[1:], scores[:-1]) if len(scores) > 1 else np.empty(0)
+def steady(model: SessionModel, rows: list[tuple[datetime, list[float]]]) -> np.ndarray:
+    """Two judgements in a row must agree, within one session: one odd moment is not a finding."""
+    scores = model.score(np.array([r for _, r in rows]))
+    gaps = np.array([(b[0] - a[0]).total_seconds() for a, b in pairwise(rows)])
+    return np.where(gaps <= model.length_s, np.minimum(scores[1:], scores[:-1]), 0.0)
 
 
 def peak(model: SessionModel, rows: list[tuple[datetime, list[float]]]) -> float:
     if len(rows) < 2:
         return 0.0
-    return float(steady(model.score(np.array([r for _, r in rows]))).max())
+    return float(steady(model, rows).max())
 
 
 def flagged_after(
@@ -118,7 +121,7 @@ def flagged_after(
 ) -> float | None:
     if len(rows) < 2:
         return None
-    hits = np.flatnonzero(steady(model.score(np.array([r for _, r in rows]))) > model.threshold)
+    hits = np.flatnonzero(steady(model, rows) > model.threshold)
     if not len(hits):
         return None
     return (rows[int(hits[0]) + 1][0] - s.obs[0].observed_at).total_seconds()

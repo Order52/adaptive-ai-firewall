@@ -94,6 +94,13 @@ class SafetyConfig(_Cfg):
         "behaviour-only evidence observe-only (P6 amendment A2). Changing it on a live "
         "deployment needs human authorization",
     )
+    session_rate_limit: bool = Field(
+        default=False,
+        description="rate limit a source whose session is unlike any legitimate user's, with no "
+        "other evidence (ADR-056). Never a block, never on a shared address. False makes the "
+        "session detector observe-only. Changing it on a live deployment needs human "
+        "authorization",
+    )
     shared_address_min_accounts: int = Field(
         default=3,
         ge=2,

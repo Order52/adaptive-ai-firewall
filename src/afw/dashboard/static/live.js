@@ -415,6 +415,7 @@ const FEATURE_WORDS = {
 const EV_WORDS = {
   behavior_ml: ["Unlike normal users (machine learning)", (o) => o.score != null && `anomaly score ${fmt(o.score, 2)}, flagged from ${fmt(o.threshold, 2)}`],
   behavior_stat: ["Unlike normal users (statistics)", (o) => o.score != null && `deviation score ${fmt(o.score, 2)}, flagged from ${fmt(o.threshold, 2)}`],
+  session: ["Session unlike any user's", (o) => o.score != null && `scores ${fmt(o.score, 1)}, the line is at ${fmt(o.threshold, 1)}`],
   waf: ["Web firewall rules tripped", (o) => o.blocked != null && `${fmt(o.blocked, 0)} request${o.blocked === 1 ? "" : "s"} blocked in this window`],
   auth: ["Failing logins", (o) => (o.failures_open != null ? `${fmt(o.failures_open, 0)} failed logins without success` : o.failures != null && `${fmt(o.failures, 0)} failed logins`)],
   ids: ["Network intrusion sensor alerts", (o) => o.alerts != null && `${fmt(o.alerts, 0)} alert${o.alerts === 1 ? "" : "s"}`],
@@ -505,7 +506,7 @@ async function restrict(ip, kindStr) {
 
 // ------------------------------------------------------------------ story: plain words, milestones, key figures
 // Every sentence is a template filled with recorded facts; nothing is generated or guessed.
-const CAT_WORDS = { waf: "tripping web-application-firewall rules", auth: "failing logins over and over", ids: "being flagged by the network intrusion sensor", behavior_ml: "behaving unlike normal users (machine-learning check)", behavior_stat: "behaving unlike normal users (statistical check)", history: "having been restricted before", network_novelty: "showing unfamiliar network behaviour" };
+const CAT_WORDS = { session: "using the site unlike any real user", waf: "tripping web-application-firewall rules", auth: "failing logins over and over", ids: "being flagged by the network intrusion sensor", behavior_ml: "behaving unlike normal users (machine-learning check)", behavior_stat: "behaving unlike normal users (statistical check)", history: "having been restricted before", network_novelty: "showing unfamiliar network behaviour" };
 const STAGES = [["detect", "Detected", "a risk score crossed the watch line"], ["explain", "Explained", "evidence and feature drivers recorded"], ["decide", "Decided", "the AI proposed a rate limit or block"], ["enforce", "Enforced", "a restriction was applied on the device"], ["verify", "Verified", "the device was read back and probed"], ["expire", "Expired", "the restriction lifted by itself"]];
 // The restriction still in force for a source that lifts last, or null.
 function inForceUntil(ip) {

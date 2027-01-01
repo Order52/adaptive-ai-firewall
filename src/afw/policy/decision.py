@@ -106,7 +106,13 @@ class DecisionEngine:
         if login is not None and (auth_scoped or ra.view == "auth_only"):
             return self._login_ladder(ra, login, shared, codes, intent)
         agree_ok = detectors_agree and self.cfg.safety.behavior_only_rate_limit
-        if ra.score >= r.rate_limit and (not behavior_only or agree_ok):
+        # Session evidence acts only through its own switch. The other paths are judged on the score
+        # without it, or it could tip a source over the line while switched off. A mix of people
+        # behind one address does not look like one person, so a shared address never qualifies.
+        session = sum(e.points for e in ra.evidence if e.category is EvidenceCategory.SESSION)
+        session_ok = self.cfg.safety.session_rate_limit and session > 0 and not shared
+        others_ok = ra.score - session >= r.rate_limit and (not behavior_only or agree_ok)
+        if others_ok or (session_ok and ra.score >= r.rate_limit):
             profile = RateProfile.STRICT if ra.score >= r.block else RateProfile.MODERATE
             return intent(
                 PolicyKind.RATE_LIMIT,

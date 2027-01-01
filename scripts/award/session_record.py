@@ -58,11 +58,13 @@ def ssh(host: str, command: str, timeout: int = 60) -> str:
     ).stdout
 
 
-def start_users(seed: int) -> list[str]:
+def start_users(
+    seed: int, groups: tuple[tuple[int, str], ...] = GROUPS, first: int = FIRST_USER
+) -> list[str]:
     scp = ["scp", *SSH[1:], str(ROOT / "traffic/benign_personas.py")]
     subprocess.run([*scp, "usr01:/tmp/session_users.py"], check=True, capture_output=True)  # noqa: S603
-    users, lines, at = [], [], FIRST_USER
-    for i, (n, settings) in enumerate(GROUPS):
+    users, lines, at = [], [], first
+    for i, (n, settings) in enumerate(groups):
         ips = [f"10.77.20.{at + k}" for k in range(n)]
         at += n
         users += ips

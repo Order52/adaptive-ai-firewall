@@ -36,6 +36,7 @@ from afw.features.network import NetworkWindows
 from afw.features.windows import SlidingWindows
 from afw.ml.inference import InferenceEngine, Strategy
 from afw.ml.network_detector import NetworkNovelty, NetworkVerdict
+from afw.ml.session import SessionFinding, SessionModel, SessionTracker
 from afw.persistence.repositories import (
     SqlAdaptationRepository,
     SqlAnalysisRepository,
@@ -163,6 +164,8 @@ class Controller:
         self._started_at: float | None = None  # set by start(): heartbeats expected
         self.model_error: str | None = None  # trusted models could not be loaded
         self.net_calibration_error: str | None = None
+        self.sessions: SessionTracker | None = None  # ADR-056; None: no model installed
+        self.session_error: str | None = None
 
     # ------------------------------------------------------------ model state
     def load_net_calibration(self, path: Path) -> None:
@@ -176,6 +179,18 @@ class Controller:
         except (OSError, ValueError, KeyError, TypeError) as exc:
             self.net_calibration_error = str(exc)
             log.error("net_calibration_load_failed", path=str(path), error=str(exc))
+
+    def load_session_model(self, path: Path) -> None:
+        """Missing: the detector is off. Unusable: off too, and the reason is shown in health."""
+        if not path.exists():
+            return
+        try:
+            self.sessions = SessionTracker(SessionModel.from_json(json.loads(path.read_text())))
+            self.session_error = None
+        except (OSError, ValueError, KeyError, TypeError, AttributeError) as exc:
+            self.sessions = None
+            self.session_error = str(exc)
+            log.error("session_model_load_failed", path=str(path), error=str(exc))
 
     def reload(self) -> bool:
         try:
@@ -316,6 +331,8 @@ class Controller:
         """Every stored observation reaches the windows and the login tracker."""
         self.windows.add(o)
         self.auth.add(o)
+        if self.sessions is not None:
+            self.sessions.add(o)
 
     def degraded(self) -> bool:
         """Evidence is degraded if lines were dropped in the last 60 s, the WAF sensor
@@ -397,8 +414,10 @@ class Controller:
             self.last_tick = now
             vectors = self.windows.emit(now)
             degraded = self.degraded()
+            findings = self._judge_sessions(now)
             for fv in vectors:
-                out.append(self._process_window(fv, now, degraded))
+                finding = findings.get(fv.source_ip)
+                out.append(self._process_window(fv, now, degraded, finding))
             self._record_timeline(now, vectors, out)
             http_sources = {fv.source_ip for fv in vectors}
             out += self._ids_only(now, http_sources, degraded)
@@ -409,9 +428,27 @@ class Controller:
         self.tick_ms.append((time.perf_counter() - t0) * 1000)
         return out
 
-    def _process_window(self, fv: FeatureVector, now: datetime, degraded: bool) -> RiskAssessment:
+    def _judge_sessions(self, now: datetime) -> dict[IPv4Address, SessionFinding]:
+        """A fault in this optional detector must never cost the other detectors a tick."""
+        if self.sessions is None:
+            return {}
+        try:
+            return self.sessions.judge(now)
+        except Exception as exc:
+            self.sessions = None
+            self.session_error = f"switched off after a fault: {exc}"
+            log.exception("session_detector_failed")
+            return {}
+
+    def _process_window(
+        self,
+        fv: FeatureVector,
+        now: datetime,
+        degraded: bool,
+        finding: SessionFinding | None = None,
+    ) -> RiskAssessment:
         detections = self.inference.score(fv)
-        ra = self.correlation.assess(fv, detections, now, degraded=degraded)
+        ra = self.correlation.assess(fv, detections, now, degraded=degraded, session=finding)
         if self.lifecycle is not None:
             self.lifecycle.observe(fv.app_id, detections)  # probation counts only
         watched = self.policies.has_active(fv.source_ip, {PolicyKind.WATCH})
@@ -513,8 +550,10 @@ class Controller:
             failures_since=self.auth.failures_since(ra.source_ip, since, now) if since else 0,
             recent_repeats=repeats,
         )
-        if EvidenceCategory.AUTH in ra.corroborating_categories and not accounts:
-            accounts = accounts_behind(  # shared addresses never get an automatic login deny
+        by_session = any(e.category is EvidenceCategory.SESSION for e in ra.evidence)
+        if (EvidenceCategory.AUTH in ra.corroborating_categories or by_session) and not accounts:
+            # shared addresses never get an automatic login deny or a limit on their session alone
+            accounts = accounts_behind(
                 self.events.recent_observations(limit=5000, source_ip=ra.source_ip),
                 now,
                 timedelta(seconds=self.cfg.safety.shared_address_window_s),

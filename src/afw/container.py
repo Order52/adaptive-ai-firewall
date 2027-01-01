@@ -202,6 +202,7 @@ def build_container(
         lifecycle=challenger,
     )
     controller.load_net_calibration(net_calibration_path(Path(settings.data_dir)))
+    controller.load_session_model(settings.config.with_name("session_model.json"))
     return Container(
         settings=settings,
         cfg=cfg,

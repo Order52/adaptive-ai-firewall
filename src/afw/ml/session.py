@@ -10,15 +10,18 @@ client's headers, so it would tell browsers from scripts (docs/engineering/SESSI
 from __future__ import annotations
 
 import math
-from collections import Counter, defaultdict
+from collections import Counter, OrderedDict, defaultdict, deque
 from collections.abc import Iterable, Sequence
 from dataclasses import dataclass, field
+from datetime import datetime, timedelta
+from ipaddress import IPv4Address
 from itertools import pairwise
 from typing import Any
 
 import numpy as np
 
 from afw.domain.events import AuthOutcome, HttpObservation
+from afw.features.extract import is_waf_evidence
 from afw.ml.security_path import wilson_lower
 from afw.telemetry.routes import is_unknown
 
@@ -172,6 +175,13 @@ class SessionModel:
     def from_json(cls, d: dict[str, Any]) -> SessionModel:
         if d.get("format") != FORMAT or d.get("features") != list(FEATURE_ORDER):
             raise ValueError("this session model was made for other features; train it again")
+        n = len(FEATURE_ORDER)
+        if len(d["median"]) != n or len(d["scale"]) != n or not isinstance(d["session_s"], int):
+            raise ValueError("this session model is incomplete")
+        counts = [*d["visits"].values(), *d["refusals"].values()]
+        counts += [v for step in d["steps"].values() for v in step.values()]
+        if not all(isinstance(v, int) and v >= 0 for v in counts) or d["session_s"] <= 0:
+            raise ValueError("this session model has unusable counts")
         numbers = [*d["median"], *d["scale"], d["threshold"]]
         if not all(math.isfinite(x) for x in numbers) or min([*d["scale"], d["threshold"]]) <= 0:
             raise ValueError("this session model has an unusable threshold or scale")
@@ -181,3 +191,81 @@ class SessionModel:
             refusals=Counter(d["refusals"]),
         )
         return cls(nav, np.array(d["median"]), np.array(d["scale"]), d["threshold"], d["session_s"])
+
+
+@dataclass(frozen=True)
+class SessionFinding:
+    """Two judgements in a row put this source beyond the line."""
+
+    score: float
+    threshold: float
+    drivers: tuple[tuple[str, float], ...]
+    # Still beyond the line without the requests the WAF refused and the failed logins? If not,
+    # it says nothing that WAF or AUTH evidence has not already said (ADR-027).
+    independent: bool
+
+
+class SessionTracker:
+    """Judges live sources. Bounded: newest requests per source, and least recently seen sources
+    are forgotten first, so spraying addresses cannot exhaust memory."""
+
+    def __init__(self, model: SessionModel, max_sources: int = 1000) -> None:
+        self.model = model
+        self.max_sources = max_sources
+        self._recent: OrderedDict[IPv4Address, deque[HttpObservation]] = OrderedDict()
+        self._previous: dict[IPv4Address, tuple[datetime, float]] = {}
+        self._active: set[IPv4Address] = set()
+
+    def add(self, o: HttpObservation) -> None:
+        if o.client_ip not in self._recent:
+            if len(self._recent) >= self.max_sources:
+                oldest, _ = self._recent.popitem(last=False)
+                self._previous.pop(oldest, None)
+                self._active.discard(oldest)
+            self._recent[o.client_ip] = deque(maxlen=MAX_REQUESTS)
+        self._recent.move_to_end(o.client_ip)
+        self._recent[o.client_ip].append(o)
+        self._active.add(o.client_ip)
+
+    def judge(self, now: datetime) -> dict[IPv4Address, SessionFinding]:
+        """Findings for sources active since the last call."""
+        since = now - timedelta(seconds=self.model.length_s)
+        self._forget(since)
+        active, self._active = self._active, set()
+        out: dict[IPv4Address, SessionFinding] = {}
+        for ip in active:
+            obs = sorted(self._recent[ip], key=lambda o: o.observed_at)
+            if len(obs) < MIN_REQUESTS:
+                continue
+            row, score = self._score(obs)
+            at, before = self._previous.get(ip, (now, 0.0))
+            steady = min(score, before) if at >= since else 0.0
+            self._previous[ip] = (now, score)
+            if steady > self.model.threshold:
+                own = [
+                    o
+                    for o in obs
+                    if not is_waf_evidence(o) and o.auth_outcome is not AuthOutcome.FAILURE
+                ]
+                out[ip] = SessionFinding(
+                    score=round(steady, 2),
+                    threshold=self.model.threshold,
+                    drivers=tuple(self.model.drivers(row)),
+                    independent=len(own) == len(obs)
+                    or (len(own) >= MIN_REQUESTS and self._score(own)[1] > self.model.threshold),
+                )
+        return out
+
+    def _forget(self, since: datetime) -> None:
+        for ip in list(self._recent):
+            kept = [o for o in self._recent[ip] if o.observed_at >= since]
+            if kept:
+                self._recent[ip] = deque(kept, maxlen=MAX_REQUESTS)
+            else:
+                del self._recent[ip]
+                self._previous.pop(ip, None)
+                self._active.discard(ip)
+
+    def _score(self, obs: Sequence[HttpObservation]) -> tuple[np.ndarray, float]:
+        row = np.array(session_row(obs, self.model.nav))
+        return row, float(self.model.score(row)[0])
