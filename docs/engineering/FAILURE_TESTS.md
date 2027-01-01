@@ -54,6 +54,14 @@ evidence and accepts only a waiting *block*.
 - F6: 2,369 lines arrived against a limit of 2,000, but that counted every sensor's normal lines. Nothing was lost and evidence was
   healthy after 4 s. F8 counts old application records only.
 
+**F7 and F8, run 1: both pass** (`replay-run2.json`).
+
+- F7: 201,006 old lines; nothing dropped; 60 of 60 requests recorded, 43 with their application record (the others' arrived behind
+  the old lines). The controller reported incomplete evidence from the first second and was healthy after 114.5 s. That is close to
+  the limit of 120 s, and a longer log would take longer. Automatic action waits for a person during that time.
+- F8: 59 old lines instead of about 130,000, nothing dropped, healthy after 11 s. Two of ten requests got error 502 while APP01
+  restarted.
+
 ## A power cut nobody planned (2027-01-01, 06:36 and 06:38)
 
 Ubuntu's automatic update on the lab host replaced libc and other libraries. `needrestart` then restarted every service that used
