@@ -105,5 +105,5 @@
     mode: "0644"
     content: |
       # Managed by Ansible (AFW): imfile is loaded by 30-afw-*.conf; afw_fwd is the mTLS action.
-      input(type="imfile" File="/var/log/afw-hb/heartbeat.log" Tag="afw-heartbeat:" Ruleset="afw_fwd" reopenOnTruncate="on")
+      input(type="imfile" File="/var/log/afw-hb/heartbeat.log" Tag="afw-heartbeat:" Ruleset="afw_fwd" reopenOnTruncate="on" PersistStateInterval="10")
   notify: restart rsyslog

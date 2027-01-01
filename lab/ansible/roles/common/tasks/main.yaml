@@ -74,4 +74,5 @@
   ansible.builtin.systemd: {name: nftables, enabled: true, state: started}
 - ansible.builtin.meta: flush_handlers
 - name: Service name for clients (Host header / SNI)
-  ansible.builtin.lineinfile: {path: /etc/hosts, line: "{{ waf_ip }} rental.lab.afw"}
+  ansible.builtin.lineinfile: {path: "{{ item }}", line: "{{ waf_ip }} rental.lab.afw"}
+  loop: [/etc/hosts, /etc/cloud/templates/hosts.debian.tmpl]  # cloud-init rewrites the first from the second at boot

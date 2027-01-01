@@ -10,6 +10,10 @@ is gone? F1 to F3 use a person's own block and rate limit on an address nobody u
 | F2 | The controller is stopped while a 15-minute WAF rate limit is in force | The limit is gone from the WAF after 90 to 150 s; the request contracts are unchanged |
 | F3 | The controller is started again | Ready within 180 s; the limit is put back, and revoking removes it |
 | F4 | One address attacks three times in auto mode | The long block waits for approval **and** the address is blocked meanwhile for at most 300 s; no user is restricted |
+| F5 | APP01 forgets its reading position and sends the whole day's log again, while a user makes 60 requests | Evidence is never degraded, nothing is dropped, and every request is recorded with its application record |
+| F6 | APP01's power is cut (reset without writing to disk) | Fewer than 2,000 lines arrive, nothing is pushed out of the joining table, and evidence is healthy after 150 s |
+
+F5 and F6 (`scripts/award/failure_replay.py`) were added the same day, after the power cut below and before their first run.
 
 A failed run stays in the evidence folder; a fix gets a new run.
 
@@ -33,6 +37,10 @@ then is unchanged. (A first start of run 3 with the old script was stopped after
 **F4, run 3: cut off by a real failure.** The address had earned a 120 s and a 240 s block when the whole lab lost power (below).
 Run 4 repeats it from a new address, otherwise unchanged.
 
+**F4, run 4: not a test of F4.** It started two minutes after the restart below, while evidence was degraded. Every restriction then
+waits for a person, and the script took the waiting rate limit for the case it was looking for. It now starts only with healthy
+evidence and accepts only a waiting *block*.
+
 ## A power cut nobody planned (2027-01-01, 06:36 and 06:38)
 
 Ubuntu's automatic update on the lab host replaced libc and other libraries. `needrestart` then restarted every service that used
@@ -44,3 +52,8 @@ them, GNS3 included, which cut the power to all VMs, twice within three minutes.
 - **Found on the way:** every VM waited two minutes at every boot for a network card that does not exist (netplan writes the card's
   boot-time name `eth0`; it is called `ens3` a moment later). Fixed in the `common` role. All seven VMs rebooted together: booted in
   4 to 6 s each, the controller ready after 12 s, everything reachable after 15 s.
+- **Automatic action paused after the restart.** APP01's log sender saved its reading position only on a clean stop. After the cut it
+  sent about 130,000 old lines again; 61,891 entries were pushed out of the joining table, the controller correctly called its evidence
+  degraded, and automatic action waited for a person. The sender now saves its position every 100 lines, and old records wait in a
+  table of their own, where they cannot push out requests happening now.
+- **The site's name was lost at every boot** on the client VMs, because cloud-init rewrites `/etc/hosts`. Fixed in the `common` role.

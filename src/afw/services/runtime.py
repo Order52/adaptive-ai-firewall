@@ -71,6 +71,7 @@ _NON_BEHAVIOUR = frozenset(
 )
 NET_PENDING_MAX = 50_000  # network events buffered between ticks (~1 s of a busy feed x 100)
 CLOCK_STEP = timedelta(seconds=2)
+LATE_AFTER = timedelta(seconds=60)  # older web records come from a replay or a backlog
 MAX_SIGHTINGS = 200
 SIGHTING_GAP = timedelta(minutes=5)  # quiet for longer: a new sighting
 IDS_ONLY_EVERY = timedelta(seconds=60)
@@ -272,13 +273,15 @@ class Controller:
                     rec = parse_waf_access(payload, sender).model_copy(
                         update={**authed, "received_at": self.clock()}
                     )
-                    self.correlator.add_access(rec)
+                    self.correlator.add_access(rec, late=self._late(rec.observed_at))
                     self.stats.seen("waf")
                 case "afw-waf-audit":
-                    self.correlator.add_audit(parse_waf_audit(payload).model_copy(update=authed))
+                    audit = parse_waf_audit(payload).model_copy(update=authed)
+                    self.correlator.add_audit(audit, late=self._late(audit.observed_at))
                     self.stats.seen("waf_audit")
                 case "afw-app":
-                    self.correlator.add_app(parse_app(payload).model_copy(update=authed))
+                    app = parse_app(payload).model_copy(update=authed)
+                    self.correlator.add_app(app, late=self._late(app.observed_at))
                     self.stats.seen("app")
                 case "suricata" if is_network_event(payload):
                     ev = parse_suricata_net(payload, sensor_id=str(sender)).model_copy(
@@ -352,6 +355,9 @@ class Controller:
         self.auth.add(o)
         if self.sessions is not None:
             self.sessions.add(o)
+
+    def _late(self, observed_at: datetime) -> bool:
+        return self.clock() - observed_at > LATE_AFTER
 
     def degraded(self) -> bool:
         """Evidence is degraded if lines were dropped in the last 60 s, the WAF sensor

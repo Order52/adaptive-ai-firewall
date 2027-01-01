@@ -1,7 +1,9 @@
 # Managed by Ansible (AFW): WAF access + ModSecurity audit -> CTRL01 telemetry receiver
 module(load="imfile")
-input(type="imfile" File="/var/log/afw/waf-access.log" Tag="afw-waf-access:" Ruleset="afw_fwd" reopenOnTruncate="on")
-input(type="imfile" File="/var/log/afw/waf-audit.log" Tag="afw-waf-audit:" Ruleset="afw_fwd" reopenOnTruncate="on")
+# PersistStateInterval: save the reading position every 100 lines. By default it is saved only on a
+# clean stop, and after a power cut the whole log is sent again.
+input(type="imfile" File="/var/log/afw/waf-access.log" Tag="afw-waf-access:" Ruleset="afw_fwd" reopenOnTruncate="on" PersistStateInterval="100")
+input(type="imfile" File="/var/log/afw/waf-audit.log" Tag="afw-waf-audit:" Ruleset="afw_fwd" reopenOnTruncate="on" PersistStateInterval="100")
 ruleset(name="afw_fwd") {
   # RELP over mutually authenticated TLS to CTRL01 (server identity pinned by name,
   # ADR-038): CTRL01 acknowledges each line once queued; unacknowledged lines are
@@ -13,6 +15,6 @@ ruleset(name="afw_fwd") {
          tls.myPrivKey="/etc/afw/telemetry/client.key"
          template="RSYSLOG_TraditionalForwardFormat"
          queue.type="LinkedList" queue.size="20000" queue.filename="afw_waf_fwd"
-         queue.saveOnShutdown="on" queue.maxDiskSpace="100m"
+         queue.saveOnShutdown="on" queue.checkpointInterval="100" queue.maxDiskSpace="100m"
          action.resumeRetryCount="-1" action.resumeInterval="10")
 }

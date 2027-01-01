@@ -182,3 +182,38 @@ def test_route_matcher_coarsens_unknown_paths():
     assert m.match("/cars/7?x=1") == "/cars/{car_id}"
     unknown = m.match("/admin/12345/secret/x")
     assert is_unknown(unknown) and unknown == "?/admin/{id}/secret"
+
+
+def test_a_replayed_log_does_not_push_out_requests_happening_now():
+    c = make_correlator()
+    c.max_pending = 3
+    c.add_access(parse_waf_access(classify(access_line())[1]), now=0.0)
+    for i in range(50):  # a sender repeats its old log after a power cut
+        c.add_app(parse_app(classify(app_line(rid=f"{i:032x}"))[1]), now=0.1, late=True)
+    c.add_app(parse_app(classify(app_line())[1]), now=0.2)
+    (o,) = c.flush(now=1.1)
+    assert o.app_joined and o.auth_outcome is AuthOutcome.FAILURE
+    counts = c.stats.snapshot()["counts"]
+    assert counts["replay_overflow"] == 47 and "join_overflow" not in counts
+    assert c.pending <= 3
+
+
+def test_losing_an_old_waf_record_still_counts_as_lost_evidence():
+    c = make_correlator()
+    c.max_pending = 1
+    for rid in ("a" * 32, "b" * 32):
+        c.add_access(parse_waf_access(classify(access_line(rid=rid))[1]), now=0.0, late=True)
+    assert c.stats.snapshot()["counts"]["join_overflow"] == 1
+
+
+def test_a_backlog_is_still_joined_in_either_order():
+    c = make_correlator()
+    c.add_app(parse_app(classify(app_line())[1]), now=0.0, late=True)
+    c.add_access(parse_waf_access(classify(access_line())[1]), now=0.1, late=True)
+    rid = "c" * 32
+    c.add_access(parse_waf_access(classify(access_line(rid=rid))[1]), now=0.1)
+    c.add_app(
+        parse_app(classify(app_line(rid=rid))[1]), now=0.2, late=True
+    )  # a wrong clock on APP01
+    obs = c.flush(now=1.2)
+    assert len(obs) == 2 and all(o.app_joined for o in obs)

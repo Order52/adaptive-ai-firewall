@@ -1,6 +1,8 @@
 # Managed by Ansible (AFW): application events -> CTRL01 telemetry receiver
 module(load="imfile")
-input(type="imfile" File="/var/log/afw/app-events.log" Tag="afw-app:" Ruleset="afw_fwd" reopenOnTruncate="on")
+# PersistStateInterval: save the reading position every 100 lines. By default it is saved only on a
+# clean stop, and after a power cut the whole log is sent again.
+input(type="imfile" File="/var/log/afw/app-events.log" Tag="afw-app:" Ruleset="afw_fwd" reopenOnTruncate="on" PersistStateInterval="100")
 ruleset(name="afw_fwd") {
   # RELP over mutually authenticated TLS to CTRL01 (server identity pinned by name,
   # ADR-038): CTRL01 acknowledges each line once queued; unacknowledged lines are
@@ -12,6 +14,6 @@ ruleset(name="afw_fwd") {
          tls.myPrivKey="/etc/afw/telemetry/client.key"
          template="RSYSLOG_TraditionalForwardFormat"
          queue.type="LinkedList" queue.size="20000" queue.filename="afw_app_fwd"
-         queue.saveOnShutdown="on" queue.maxDiskSpace="100m"
+         queue.saveOnShutdown="on" queue.checkpointInterval="100" queue.maxDiskSpace="100m"
          action.resumeRetryCount="-1" action.resumeInterval="10")
 }

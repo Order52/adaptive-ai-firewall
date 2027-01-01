@@ -60,6 +60,9 @@ def main(out: Path, octet: int, scenario: str) -> int:
         ]
 
     with client() as c:
+        if get(c, "/api/health")["telemetry_degraded"]:  # then every restriction waits for a person
+            print("evidence is degraded: not started")
+            return 2
         post(c, "/api/mode", {"mode": "auto"})
         try:
             for _ in range(MAX_ATTACKS):
@@ -68,7 +71,10 @@ def main(out: Path, octet: int, scenario: str) -> int:
                 runs.append({k: r[k] for k in ("contained", "legitimate_sources_restricted")})
                 runs[-1]["decisions"] = [brief(p) for p in mine(c)]
                 out.write_text(json.dumps({"source": ip, "runs": runs}, indent=2) + "\n")
-                if any(d["waited_for_approval"] for d in runs[-1]["decisions"]):
+                if any(
+                    d["waited_for_approval"] and d["kind"] == "source_block"
+                    for d in runs[-1]["decisions"]
+                ):
                     break
                 while ip in restricted(c):  # so that every attack meets an open door
                     time.sleep(5)

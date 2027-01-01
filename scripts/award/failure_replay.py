@@ -1,0 +1,123 @@
+"""F5 and F6 (docs/engineering/FAILURE_TESTS.md): what happens when APP01 sends its log again?
+F5 makes it repeat the whole day's log; F6 cuts its power (reset without writing anything to disk).
+USR01 makes ordinary requests meanwhile. No attack is involved.
+
+usage: uv run python scripts/award/failure_replay.py OUT.json [URL]
+"""
+
+from __future__ import annotations
+
+import json
+import subprocess
+import sys
+import threading
+import time
+from pathlib import Path
+from typing import Any
+
+import httpx
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from failure_live import ssh  # isort: skip
+from verify_requirements import client, get  # isort: skip
+
+USR = "10.77.20.10"
+COUNTED = ("join_overflow", "queue_drop", "replay_overflow", "orphan_app", "received", "duplicate")
+VISITS = (
+    "for i in $(seq {n}); do curl -s -m 5 -o /dev/null -w '%{{http_code}} ' --interface {usr} "
+    "--cacert /etc/afw/tls/lab-ca.pem {url}; sleep 2; done"
+)
+FORGET = (
+    "sudo sh -c 'systemctl stop rsyslog; rm -f /var/spool/rsyslog/imfile-state:*; "
+    "systemctl start rsyslog'"
+)
+POWER_CUT = "sudo sh -c 'echo 1 > /proc/sys/kernel/sysrq; echo b > /proc/sysrq-trigger'"
+SEEN = """sudo python3 -c "
+import json,sqlite3
+d=sqlite3.connect('file:/var/lib/afw/afw.sqlite3?mode=ro',uri=True)
+q='select body from observations where client_ip=? and observed_at>=?'
+r=[json.loads(b)['app_joined'] for (b,) in d.execute(q,('{usr}','{since}'))]
+print(len(r),sum(r))" """
+
+
+def counts(c: httpx.Client) -> dict[str, int]:
+    now = get(c, "/api/overview")["telemetry"]["counts"]
+    return {k: int(now.get(k, 0)) for k in COUNTED}
+
+
+def utc() -> str:
+    return time.strftime("%Y-%m-%d %H:%M:%S", time.gmtime())
+
+
+def watch(c: httpx.Client, seconds: float) -> list[dict[str, Any]]:
+    """Every second: is the evidence degraded?"""
+    out, start = [], time.monotonic()
+    while (at := time.monotonic() - start) < seconds:
+        out.append({"at_s": round(at, 1), "degraded": get(c, "/api/health")["telemetry_degraded"]})
+        time.sleep(1)
+    return out
+
+
+def run(c: httpx.Client, url: str, command: str, seconds: float, visits: int) -> dict[str, Any]:
+    before, since, codes = counts(c), utc(), [""]
+    lines = int(ssh("app01", "sudo wc -l < /var/log/afw/app-events.log").split()[-1])
+
+    def visit() -> None:
+        for _ in range(visits // 10):  # short pieces: ssh() waits at most 60 s
+            codes[0] += ssh("usr01", VISITS.format(n=10, usr=USR, url=url))
+
+    people = threading.Thread(target=visit)
+    people.start()
+    try:
+        ssh("app01", command)
+    except (RuntimeError, subprocess.TimeoutExpired):  # a reset machine ends the connection
+        if command != POWER_CUT:
+            raise
+    samples = watch(c, seconds)
+    people.join()
+    time.sleep(5)
+    after = counts(c)
+    recorded, joined = map(int, ssh("ctrl01", SEEN.format(usr=USR, since=since)).split()[-2:])
+    return {
+        "lines_in_log": lines,
+        "ordinary_requests": {"sent": len(codes[0].split()), "codes": codes[0].split()},
+        "recorded": recorded,
+        "recorded_with_application_record": joined,
+        "change": {k: after[k] - before[k] for k in COUNTED},
+        "degraded_seconds": [s["at_s"] for s in samples if s["degraded"]],
+        "samples": len(samples),
+    }
+
+
+def main(out: Path, url: str) -> int:
+    with client() as c:
+        if get(c, "/api/health")["telemetry_degraded"]:
+            print("telemetry is degraded before the test: not started")
+            return 2
+        f5 = run(c, url, FORGET, 150, 60)
+        ch, sent = f5["change"], f5["ordinary_requests"]["sent"]
+        f5["pass"] = bool(
+            ch["received"] >= f5["lines_in_log"] * 0.9  # the log really was repeated
+            and not f5["degraded_seconds"]
+            and ch["join_overflow"] == ch["queue_drop"] == 0
+            and sent >= 50
+            and f5["recorded_with_application_record"] == sent
+        )
+        print(json.dumps(f5))
+        f6 = run(c, url, POWER_CUT, 180, 10)
+        f6["pass"] = bool(
+            f6["change"]["received"] < 2000
+            and f6["change"]["join_overflow"] == 0
+            and not [s for s in f6["degraded_seconds"] if s > 150]
+        )
+    result = {"F5_log_repeated": f5, "F6_power_cut": f6}
+    out.parent.mkdir(parents=True, exist_ok=True)
+    out.write_text(json.dumps(result, indent=2) + "\n")
+    print(json.dumps(result, indent=2))
+    return 0 if f5["pass"] and f6["pass"] else 1
+
+
+if __name__ == "__main__":
+    url = sys.argv[2] if len(sys.argv) > 2 else "https://10.77.30.10/cars"
+    sys.exit(main(Path(sys.argv[1]).resolve(), url))
