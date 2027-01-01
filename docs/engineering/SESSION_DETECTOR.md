@@ -163,3 +163,10 @@ measured.
 line (highest 2.64), line at 3.30, weakest attack of the development recordings 4.34 (scraping). The out-of-order visitors that
 version 2 flagged 120 times out of 120 are flagged 0 times (`v3/out-of-order-check.txt`). The price is that the order of pages
 now says less: most of the separation comes from pace, repetition and failures.
+
+**A second code review, before the fresh recording was scored,** reproduced further faults in the wiring, all fixed with tests.
+Switched off, it still raised scores and created watch entries; now it only writes a log line, and a test replays a scraper with
+and without the model and requires identical scores, policies and records. The shared-address guard counted accounts in the
+newest 5,000 requests only, so one busy client could hide the other people behind an address (this also affected the older block
+guard); the database now counts over the whole hour. Requests refused by our own rate limit no longer count as independent
+evidence, so a limit cannot renew itself. The model, its features, its line and the judging rule did not change.

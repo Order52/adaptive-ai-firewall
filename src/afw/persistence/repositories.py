@@ -11,13 +11,13 @@ from ipaddress import IPv4Address
 from typing import Any, TypeVar
 
 from pydantic import BaseModel
-from sqlalchemy import Connection, Engine, Table, delete, desc, insert, select, union, update
+from sqlalchemy import Connection, Engine, Table, delete, desc, func, insert, select, union, update
 from sqlalchemy.exc import IntegrityError
 
 from afw.domain.adaptation import CandidateEvaluation, DriftReport, Feedback
 from afw.domain.common import utcnow
 from afw.domain.detection import DetectionResult, ModelRecord, ModelStatus
-from afw.domain.events import HttpObservation, IdsAlert
+from afw.domain.events import AuthOutcome, HttpObservation, IdsAlert
 from afw.domain.features import FeatureVector
 from afw.domain.learning import (
     ChallengerCheckpoint,
@@ -182,6 +182,23 @@ class SqlEventRepository(_Repo):
         )
         with self.engine.connect() as c:
             return _load(HttpObservation, c.execute(q).all())
+
+    def accounts_behind(self, source_ip: IPv4Address, since: datetime, until: datetime) -> int:
+        """Distinct accounts that logged in successfully from one address. Counted over the whole
+        window, however busy the address: a limit on rows would let one client hide the others."""
+        account = func.json_extract(t.observations.c.body, "$.username_hash")
+        q = (
+            select(func.count(account.distinct()))
+            .where(t.observations.c.client_ip == str(source_ip))
+            .where(t.observations.c.observed_at >= utc_naive(since))
+            .where(t.observations.c.observed_at <= utc_naive(until))
+            .where(
+                func.json_extract(t.observations.c.body, "$.auth_outcome")
+                == AuthOutcome.SUCCESS.value
+            )
+        )
+        with self.engine.connect() as c:
+            return int(c.execute(q).scalar_one())
 
     def recent_sources(self, since: datetime) -> list[IPv4Address]:
         """Distinct HTTP client and IDS source addresses seen since ``since``."""

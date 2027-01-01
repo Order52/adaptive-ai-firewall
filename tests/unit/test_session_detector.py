@@ -179,6 +179,16 @@ def test_evidence_others_already_counted_is_not_independent(model):
     assert found and not any(f.independent for f in found)
 
 
+def test_our_own_rate_limit_is_not_evidence_against_the_source(model):
+    """A source we slow down collects 429s. They must not renew the limit that caused them."""
+    limited = [
+        o.model_copy(update={"status": 429} if i % 4 else {"reached_backend": True})
+        for i, o in enumerate(person(visits=8))
+    ]
+    found = replay(model, limited)
+    assert found and not any(f.independent for f in found)
+
+
 def test_memory_is_bounded(model):
     tracker = SessionTracker(model, max_sources=50)
     for i in range(200):
@@ -204,6 +214,11 @@ def test_model_survives_json_and_refuses_what_it_cannot_use(model):
         {"median": [0.0]},
         {"session_s": "60"},
         {"visits": {"GET /": "many"}},
+        {"visits": {}},
+        {"refusals": {"GET /": 10**9}},
+        {"session_s": True},
+        {"session_s": 10**9},
+        {"threshold": 1e9},
     ):
         with pytest.raises(ValueError):
             SessionModel.from_json({**d, **bad})
@@ -332,3 +347,27 @@ def test_a_fault_in_it_never_stops_the_controller(settings, monkeypatch):
     monkeypatch.setattr(c.sessions, "judge", lambda now: 1 / 0)
     c.tick(T0)
     assert c.sessions is None and "fault" in str(c.session_error)
+
+
+@pytest.mark.parametrize("on", [False, True])
+def test_switched_off_the_controller_behaves_as_if_it_were_not_there(settings, lab_cfg, on):
+    """Score, band, policies and stored rows: with the switch off, nothing may differ."""
+    from afw.container import build_container
+
+    def run(installed: bool, name: str) -> tuple[list, list]:
+        box = build_container(settings.model_copy(update={"data_dir": settings.data_dir / name}))
+        c = box.controller
+        safety = c.cfg.safety.model_copy(update={"session_rate_limit": on})
+        c.cfg = c.decisions.cfg = c.cfg.model_copy(update={"safety": safety})
+        if not installed:
+            c.sessions = None
+        rest, at = scraper(), T0
+        while rest:
+            at += timedelta(seconds=5)
+            while rest and rest[0].observed_at < at:
+                c._accept(rest.pop(0))
+            c.tick(at)
+        seen = [(a.score, a.band, len(a.evidence)) for a in box.analysis.recent_assessments()]
+        return seen, [p.kind for p in box.policy_service.repo.recent()]
+
+    assert (run(True, "with") == run(False, "without")) is not on

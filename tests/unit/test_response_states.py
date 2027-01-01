@@ -12,11 +12,12 @@ from test_decision_behavior_only import AUTH, ML, STAT, ra
 from afw.domain.events import AuthOutcome, HttpObservation
 from afw.domain.policy import OperatingMode, PolicyKind, RateProfile
 from afw.domain.risk import EvidenceCategory
+from afw.persistence.db import make_engine, upgrade
+from afw.persistence.repositories import SqlEventRepository
 from afw.policy.decision import DecisionEngine
 from afw.policy.response import (
     SHARED_ADDRESS_GUARD,
     ResponseState,
-    accounts_behind,
     response_state,
 )
 from afw.policy.validator import PolicyValidator
@@ -86,7 +87,7 @@ def obs(i: int, user: str | None, outcome: AuthOutcome | None, age_s: float) -> 
     )
 
 
-def test_accounts_behind_counts_recent_successful_distinct_accounts():
+def test_accounts_behind_counts_recent_successful_distinct_accounts(tmp_path):
     hour = dt.timedelta(hours=1)
     ok, bad = AuthOutcome.SUCCESS, AuthOutcome.FAILURE
     evs = [
@@ -97,4 +98,12 @@ def test_accounts_behind_counts_recent_successful_distinct_accounts():
         obs(5, "u4", ok, 7200),  # too old
         obs(6, None, ok, 50),
     ]
-    assert accounts_behind(evs, T0, hour) == 2
+    url = f"sqlite:///{tmp_path / 'a.db'}"
+    upgrade(url)
+    events = SqlEventRepository(make_engine(url))
+    events.add_observations(evs)
+    ip = evs[0].client_ip
+    assert events.accounts_behind(ip, T0 - hour, T0) == 2
+    # one busy client must not push the other people's logins out of sight
+    events.add_observations([obs(100 + i, None, None, 1) for i in range(5100)])
+    assert events.accounts_behind(ip, T0 - hour, T0) == 2

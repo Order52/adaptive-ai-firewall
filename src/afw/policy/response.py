@@ -27,12 +27,9 @@ puts the decision in front of a human, which is the intended failure mode.
 
 from __future__ import annotations
 
-from collections.abc import Iterable
-from datetime import datetime, timedelta
 from enum import StrEnum
 
 from afw.config import LabConfig
-from afw.domain.events import AuthOutcome, HttpObservation
 from afw.domain.risk import EvidenceCategory, RiskAssessment
 
 SHARED_ADDRESS_GUARD = "shared_address_guard"
@@ -61,16 +58,3 @@ def response_state(ra: RiskAssessment, cfg: LabConfig) -> ResponseState:
     if corroborated and ra.score >= r.block:
         return ResponseState.STRONGLY_SUPPORTED
     return ResponseState.SUSPICIOUS
-
-
-def accounts_behind(source_obs: Iterable[HttpObservation], now: datetime, window: timedelta) -> int:
-    """Distinct accounts that logged in successfully from one address within ``window``."""
-    return len(
-        {
-            o.username_hash
-            for o in source_obs
-            if o.auth_outcome is AuthOutcome.SUCCESS
-            and o.username_hash
-            and now - window <= o.observed_at <= now
-        }
-    )

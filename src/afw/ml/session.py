@@ -176,14 +176,24 @@ class SessionModel:
         if d.get("format") != FORMAT or d.get("features") != list(FEATURE_ORDER):
             raise ValueError("this session model was made for other features; train it again")
         n = len(FEATURE_ORDER)
-        if len(d["median"]) != n or len(d["scale"]) != n or not isinstance(d["session_s"], int):
+        if len(d["median"]) != n or len(d["scale"]) != n:
             raise ValueError("this session model is incomplete")
         counts = [*d["visits"].values(), *d["refusals"].values()]
         counts += [v for step in d["steps"].values() for v in step.values()]
-        if not all(isinstance(v, int) and v >= 0 for v in counts) or d["session_s"] <= 0:
+        if (
+            not all(type(v) is int and 0 <= v < 2**53 for v in counts)
+            or any(n > d["visits"].get(k, 0) for k, n in d["refusals"].items())
+            or not sum(d["visits"].values())
+        ):
             raise ValueError("this session model has unusable counts")
+        if type(d["session_s"]) is not int or not 10 <= d["session_s"] <= NEW_VISIT_S:
+            raise ValueError("this session model has an unusable session length")
         numbers = [*d["median"], *d["scale"], d["threshold"]]
-        if not all(math.isfinite(x) for x in numbers) or min([*d["scale"], d["threshold"]]) <= 0:
+        positive = [*d["scale"], d["threshold"]]
+        if (
+            not all(math.isfinite(x) for x in numbers)
+            or not 0 < min(positive) <= max(positive) < 1e3
+        ):
             raise ValueError("this session model has an unusable threshold or scale")
         nav = Navigation(
             steps={k: Counter(v) for k, v in d["steps"].items()},
@@ -200,8 +210,8 @@ class SessionFinding:
     score: float
     threshold: float
     drivers: tuple[tuple[str, float], ...]
-    # Still beyond the line without the requests the WAF refused and the failed logins? If not,
-    # it says nothing that WAF or AUTH evidence has not already said (ADR-027).
+    # Still beyond the line without failed logins and requests refused on the way, by the WAF or by
+    # our own rate limit? If not, it only repeats WAF or AUTH evidence (ADR-027), or our own action.
     independent: bool
 
 
@@ -245,7 +255,9 @@ class SessionTracker:
                 own = [
                     o
                     for o in obs
-                    if not is_waf_evidence(o) and o.auth_outcome is not AuthOutcome.FAILURE
+                    if not is_waf_evidence(o)
+                    and o.auth_outcome is not AuthOutcome.FAILURE
+                    and not (o.status in (403, 429) and not o.reached_backend)
                 ]
                 out[ip] = SessionFinding(
                     score=round(steady, 2),

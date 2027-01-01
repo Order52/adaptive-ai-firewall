@@ -19,12 +19,17 @@ versioning: [SemVer](https://semver.org/). Detailed milestone history is in
 - `scripts/preflight.sh`: one read-only command that says whether the lab is ready to present.
 - `lab/host/automation`: lab auto-start at boot, daily verified backups, country-database refresh.
 
+- Session detector (ADR-056): learns only from legitimate users and recognises sessions unlike any of theirs.
+  Off unless `safety.session_rate_limit` is set; at most a short rate limit, never a block.
+
 ### Changed
 - An AI proposal recorded in monitor mode no longer stops a real restriction after switching to auto.
 - The demo status is cached for 1.5 s, so open dashboards do not each cost an SSH login.
 - Default detection strategy is now `statistical` (`initial_strategy`, ADR-045); `ml` stays selectable.
 
 ### Fixed
+- The shared-address guard looked at an address's newest 5,000 requests, so one busy client could hide the other
+  accounts behind it. Accounts are now counted in the database over the whole window.
 - **Live learning deadlock.** Any proposal tainted its source for 24 h, so a false positive on a
   new legitimate user stopped the learning that would have fixed it (the live learner learned 0
   windows). A source is now tainted by a policy only while that policy really changes its

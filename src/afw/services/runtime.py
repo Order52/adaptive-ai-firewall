@@ -43,7 +43,6 @@ from afw.persistence.repositories import (
     SqlEventRepository,
 )
 from afw.policy.decision import DecisionEngine, LoginContext
-from afw.policy.response import accounts_behind
 from afw.policy.service import PolicyService
 from afw.profiling.adaptation import DriftMonitor, PersistentReputation, SourceReputation
 from afw.services.challenger import ChallengerLifecycle
@@ -180,6 +179,14 @@ class Controller:
             self.net_calibration_error = str(exc)
             log.error("net_calibration_load_failed", path=str(path), error=str(exc))
 
+    @property
+    def session_state(self) -> str:
+        if self.session_error is not None:
+            return self.session_error
+        if self.sessions is None:
+            return "off"
+        return "acting" if self.cfg.safety.session_rate_limit else "observing"
+
     def load_session_model(self, path: Path) -> None:
         """Missing: the detector is off. Unusable: off too, and the reason is shown in health."""
         if not path.exists():
@@ -187,7 +194,14 @@ class Controller:
         try:
             self.sessions = SessionTracker(SessionModel.from_json(json.loads(path.read_text())))
             self.session_error = None
-        except (OSError, ValueError, KeyError, TypeError, AttributeError) as exc:
+        except (
+            OSError,
+            ArithmeticError,
+            LookupError,
+            ValueError,
+            TypeError,
+            AttributeError,
+        ) as exc:
             self.sessions = None
             self.session_error = str(exc)
             log.error("session_model_load_failed", path=str(path), error=str(exc))
@@ -433,7 +447,12 @@ class Controller:
         if self.sessions is None:
             return {}
         try:
-            return self.sessions.judge(now)
+            found = self.sessions.judge(now)
+            if self.cfg.safety.session_rate_limit:
+                return found
+            for ip, f in found.items():  # switched off: logged, and no decision or record changes
+                log.info("session_unlike_users", source=str(ip), score=f.score, drivers=f.drivers)
+            return {}
         except Exception as exc:
             self.sessions = None
             self.session_error = f"switched off after a fault: {exc}"
@@ -538,26 +557,21 @@ class Controller:
             return  # already maximally contained for this service
         prior = self.correlation.prior_enforcements(ra.source_ip, timedelta(hours=6), now)
         accounts = 0
-        if ra.score >= self.cfg.risk.block:  # only a block can be downgraded
-            accounts = accounts_behind(
-                self.events.recent_observations(limit=5000, source_ip=ra.source_ip),
-                now,
-                timedelta(seconds=self.cfg.safety.shared_address_window_s),
-            )
+        # Only these can be held back because the address is shared: a block, a login deny, and a
+        # limit that rests on the session alone.
+        if (
+            ra.score >= self.cfg.risk.block
+            or EvidenceCategory.AUTH in ra.corroborating_categories
+            or any(e.category is EvidenceCategory.SESSION and e.points > 0 for e in ra.evidence)
+        ):
+            window = timedelta(seconds=self.cfg.safety.shared_address_window_s)
+            accounts = self.events.accounts_behind(ra.source_ip, now - window, now)
         active, since, repeats = self.policies.login_controls_of(ra.source_ip, now)
         login = LoginContext(
             active=active,
             failures_since=self.auth.failures_since(ra.source_ip, since, now) if since else 0,
             recent_repeats=repeats,
         )
-        by_session = any(e.category is EvidenceCategory.SESSION for e in ra.evidence)
-        if (EvidenceCategory.AUTH in ra.corroborating_categories or by_session) and not accounts:
-            # shared addresses never get an automatic login deny or a limit on their session alone
-            accounts = accounts_behind(
-                self.events.recent_observations(limit=5000, source_ip=ra.source_ip),
-                now,
-                timedelta(seconds=self.cfg.safety.shared_address_window_s),
-            )
         intent = self.decisions.decide(ra, prior, now, accounts, login)
         if intent is None:
             return

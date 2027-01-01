@@ -638,7 +638,7 @@ function computeStatus(o, h, dets) {
   if (!be("opnsense").reachable) bad.push("FW01 firewall API is not reachable"); else good.push("FW01 firewall reachable");
   if (!be("waf").reachable) bad.push("WAF is not reachable"); else good.push("WAF reachable");
   if (h.model_error) bad.push("Model error: " + h.model_error);
-  if (h.session_detector && h.session_detector !== "on") bad.push("Session detector: " + h.session_detector);
+  if (h.session_detector && !["off", "observing", "acting"].includes(h.session_detector)) bad.push("Session detector: " + h.session_detector);
   const stale = Object.entries((o.telemetry || {}).sensors || {}).filter(([, v]) => v.stale).map(([k]) => k);
   if (stale.length) bad.push(`Sensor${stale.length > 1 ? "s" : ""} silent: ${stale.join(", ")}`); else {
     const waiting = Object.entries((o.telemetry || {}).sensors || {}).filter(([, v]) => v.heartbeat_age_s === null).map(([k]) => k);
