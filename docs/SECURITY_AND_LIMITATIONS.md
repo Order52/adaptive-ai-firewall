@@ -44,6 +44,8 @@ updates) are covered in `CI_CD.md`.
 
 ## Limitations (honest)
 
+- **While a sensor catches up, automatic action waits for a person.** A web log of 200,000 old lines took 114 s (F7 in
+  `engineering/FAILURE_TESTS.md`). Blocks already in force are not affected.
 - **Attack-side results cover scripted lab scenarios only**
   (`artifacts/evidence/award-2026-12-08/README.md`, `AWARD_READINESS.md` §1). Brute force and
   SQL injection pass D1-D3 under the deployed ADR-047 configuration (D3 series run back-to-back
