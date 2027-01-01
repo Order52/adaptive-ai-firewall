@@ -118,6 +118,16 @@ reset machine had timed out, so it never saw the recovery. It now watches from t
 also needs at least 1,000 repeated lines and a moment at which the controller says its evidence is incomplete, and F9 needs the
 journal of WAF01 to show that the log was sent again. Without that, run 4 of F9 had passed with a resend that did not work.
 
+**F9, run 8: passes** (`outage-run8.json`), on the version after the second review below: 3,000 of 3,000 recorded, evidence healthy,
+both logs of WAF01 sent again.
+
+**F7, run 4, and F10, run 2: both pass** (`replay-run5.json`), on the same version.
+
+- F7: 242,115 old lines, evidence incomplete from the first second and healthy after 35.1 s; 60 of 60 requests recorded, 57 with
+  their application record.
+- F10: 48,068 old lines after the power cut, incomplete from 7.0 to 19.1 s, 10 of 10 requests recorded, 8 with their application
+  record (the other two got no answer from APP01 while it started).
+
 ## A power cut nobody planned (2027-01-01, 06:36 and 06:38)
 
 Ubuntu's automatic update on the lab host replaced libc and other libraries. `needrestart` then restarted every service that used
@@ -150,3 +160,17 @@ Eight findings, all reproduced or checked in the code, and fixed with a test (`t
 - A power cut while CTRL01 is down could lose up to 18,000 lines that waited in the sensor's memory. They now go to disk from 500 on.
 - Two tests passed without the code they were meant to protect; F8 could have passed without a power cut; F7's report left out the
   97,238 evicted old lines.
+
+## Second independent review: sending the log again (2027-01-01)
+
+Eight findings, two of them serious. All are fixed, each with a test that fails without the fix where code was changed.
+
+- **Failed logins did not count while a sensor was behind.** The two halves of a request waited one second for each other. With one
+  sensor 3 s behind, 20 failed logins counted as none. A request is still assessed after a second; if the application's half
+  comes later, its login result is added then, once. The stored request itself keeps no login result.
+- **If setting a damaged queue aside failed, the log was not sent again.** A full disk was enough. The two steps no longer depend on
+  each other, and only the two newest damaged queues are kept.
+- F9 and F10 could pass without the log being sent again (tightened above). A gap in the middle of a queue, and files without their
+  index, were not recognised as damage. Root gave the new position file to the user `syslog` by path, which that user could have
+  redirected. Three safeguards had no test. Two statements in the documents were wrong.
+- **Remains:** the 10 MB hold about 37,000 ordinary requests, but far fewer if someone sends very long ones on purpose.

@@ -44,7 +44,7 @@ updates) are covered in `CI_CD.md`.
 
 ## Limitations (honest)
 
-- **While a sensor catches up, automatic action waits for a person.** A web log of 200,000 old lines took 114 s (F7 in
+- **While a sensor catches up, automatic action waits for a person.** A web log of 242,000 old lines took 35 s, a power cut 19 s (F7 and F10 in
   `engineering/FAILURE_TESTS.md`). Blocks already in force are not affected.
 - **Attack-side results cover scripted lab scenarios only**
   (`artifacts/evidence/award-2026-12-08/README.md`, `AWARD_READINESS.md` §1). Brute force and

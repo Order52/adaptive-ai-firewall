@@ -34,6 +34,7 @@ versioning: [SemVer](https://semver.org/). Detailed milestone history is in
   offender is blocked while its longer block waits for approval, and attacker 11 in a minute as soon as the minute is over.
   Slow devices no longer hold up detection. Proposals refused at the active limit no longer pile up. A login control that was
   only proposed no longer counts as an earlier offence.
+- **Failed logins did not count while a sensor was behind.** The application's half of a request may now arrive up to a minute late.
 - **Log lines lost in a power cut.** If WAF01 or APP01 lost power while CTRL01 was down, up to all waiting requests were lost (F9).
   After a stop that was not clean, they now send the last 10 MB of each web log again, set a damaged queue aside and write files to
   disk within about 5 s. The controller stores a repeated request once and no longer drops an old one whose other half is missing.
