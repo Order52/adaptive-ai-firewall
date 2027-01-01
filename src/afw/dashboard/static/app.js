@@ -176,7 +176,7 @@ async function renderPolicies() {
     const target = t.source_ip || t.route || `${t.country_code} ${t.direction}${t.simulated ? " (SIMULATED)" : ""}`;
     const v = p.verification || {};
     const ver = Object.keys(v).length ? Object.entries(v).map(([k, x]) => `${esc(k)}=${esc(x)}`).join("<br>") : "–";
-    return `<tr><td>${tShort(p.updated_at)}</td><td>${esc(p.intent.kind)}${p.intent.rate_profile ? ` (${esc(p.intent.rate_profile)})` : ""}</td><td class="mono">${esc(target)}</td>
+    return `<tr><td>${tShort(p.updated_at)}</td><td>${esc(p.intent.kind)}${p.intent.rate_profile ? ` (${esc(p.intent.rate_profile)})` : ""}${(p.intent.reason_codes || []).includes("interim_until_approved") ? `<br><span class="muted">temporary, until you decide on the longer block</span>` : ""}</td><td class="mono">${esc(target)}</td>
       <td>${badge(STATE[p.state] || "var(--neutral)", p.state)}</td><td>${esc(p.intent.origin)} / ${esc(p.mode_at_creation)}</td>
       <td class="mono">${ver}</td><td>${p.expires_at ? tShort(p.expires_at) : "–"}</td>
       <td class="acts"><button type="button" data-explain="${esc(p.policy_id)}">Explain</button>${canOperate() && p.state === "pending_approval" ? ` <button type="button" class="primary" data-act="approve" data-id="${esc(p.policy_id)}">Approve</button> <button type="button" data-act="reject" data-id="${esc(p.policy_id)}">Reject</button>` : ""}${canOperate() && ["enforced", "applied_unverified", "applying"].includes(p.state) ? ` <button type="button" data-act="revoke" data-id="${esc(p.policy_id)}">Revoke</button>` : ""}</td></tr>`;

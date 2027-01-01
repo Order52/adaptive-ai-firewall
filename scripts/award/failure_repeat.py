@@ -4,7 +4,7 @@ auto mode. What happens to it while its longer block waits for a person?
 Uses the dashboard's own attack; only its choice of a fresh address is overridden. Restores monitor
 mode, the address counter, and ends what is left.
 
-usage: uv run python scripts/award/failure_repeat.py OUT.json LAST_OCTET
+usage: uv run python scripts/award/failure_repeat.py OUT.json LAST_OCTET SCENARIO
 """
 
 from __future__ import annotations
@@ -25,6 +25,10 @@ NEXT = Path.home() / ".config/afw/demo/next_atk"
 INTERIM = "interim_until_approved"
 
 
+def blocked(c: Any) -> set[str]:
+    return {ip for b in get(c, "/api/health")["backends"] for ip in b.get("blocked_sources") or []}
+
+
 def brief(p: dict[str, Any]) -> dict[str, Any]:
     i = p["intent"]
     applied = [h["at"] for h in p["history"] if h["to_state"] == "enforced"]
@@ -40,7 +44,7 @@ def brief(p: dict[str, Any]) -> dict[str, Any]:
     }
 
 
-def main(out: Path, octet: int) -> int:
+def main(out: Path, octet: int, scenario: str) -> int:
     ip, counter, began = f"10.77.10.{octet}", NEXT.read_text(), time.time()
     runs: list[dict[str, Any]] = []
 
@@ -58,7 +62,7 @@ def main(out: Path, octet: int) -> int:
         try:
             for _ in range(3):
                 NEXT.write_text(f"{octet}\n")
-                r = measure(c, "web-xss-probe")
+                r = measure(c, scenario)
                 runs.append({k: r[k] for k in ("contained", "legitimate_sources_restricted")})
                 runs[-1]["decisions"] = [brief(p) for p in mine(c)]
                 out.write_text(json.dumps({"source": ip, "runs": runs}, indent=2) + "\n")
@@ -78,12 +82,11 @@ def main(out: Path, octet: int) -> int:
     last = runs[-1]["decisions"]
     waits = [d for d in last if d["kind"] == "source_block" and d["waited_for_approval"]]
     stood_in = [d for d in last if d["stands_in"] and d["applied"]]
+    applied_blocks = [d for d in last if d["applied"] and d["kind"] == "source_block"]
     ok = (
         bool(waits)
         and bool(stood_in)
-        and all(
-            d["duration_s"] <= 300 for d in last if d["applied"] and d["kind"] == "source_block"
-        )
+        and all(d["duration_s"] <= 300 for d in applied_blocks)
         and not any(r["legitimate_sources_restricted"] for r in runs)
     )
     out.write_text(json.dumps({"source": ip, "runs": runs, "pass": ok}, indent=2) + "\n")
@@ -92,4 +95,4 @@ def main(out: Path, octet: int) -> int:
 
 
 if __name__ == "__main__":
-    sys.exit(main(Path(sys.argv[1]).resolve(), int(sys.argv[2])))
+    sys.exit(main(Path(sys.argv[1]).resolve(), int(sys.argv[2]), sys.argv[3]))

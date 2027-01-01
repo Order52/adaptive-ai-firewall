@@ -379,6 +379,7 @@ function verdictFor(ip, lad) {
   const notes = (target.validation_notes || []).filter(Boolean);
   let cls, head;
   if (v.last === "rejected") { cls = "no"; head = `Refused by the safety validator: ${esc(notes[0] || "see history")}.`; }
+  else if (v.applied && (target.intent.reason_codes || []).includes("interim_until_approved")) { cls = "ok"; head = "Applied for a short time by the AI. This address came back, so a longer block is waiting for your approval; rejecting it ends this one too."; }
   else if (v.applied) { cls = "ok"; head = `Allowed by the validator and applied${target.approved_by ? `, approved by ${esc(target.approved_by)}` : ""}.`; }
   else if (target.mode_at_creation === "monitor" && target.intent.origin === "ai") { cls = "hold"; head = "Allowed by the validator but held back: monitor mode records the AI's proposal without applying it."; }
   else { cls = "hold"; head = `Validated, state ${esc(v.last)}.`; }

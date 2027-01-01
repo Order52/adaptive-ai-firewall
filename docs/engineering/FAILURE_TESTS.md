@@ -12,3 +12,15 @@ is gone? F1 to F3 use a person's own block and rate limit on an address nobody u
 | F4 | One address attacks three times in auto mode | The long block waits for approval **and** the address is blocked meanwhile for at most 300 s; no user is restricted |
 
 A failed run stays in the evidence folder; a fix gets a new run.
+
+## Runs
+
+**F1 to F3, run 1: F2 failed.** The limit ended after 150.6 s. The WAF let go 121.5 s after the controller's last contact, but
+over TLS a connected client kept the stopping controller working for 30 s. It now waits at most 3 s.
+
+**F1 to F3, run 2: all pass.** The block was present in 40 of 40 checks; the limit ended after 133.4 s with the contracts
+unchanged; the controller was ready after 6 s and put the limit back.
+
+**F4, run 1: not a test of F4.** The XSS attack earned a 120 s rate limit, never a block, so no longer block could wait for anyone
+(the second attack fell inside the first limit, the third was limited again). Of the dashboard's attacks only the port scan earned
+an automatic block in earlier runs. Run 2 therefore uses it; the criterion is unchanged (written before run 2).
