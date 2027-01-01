@@ -312,8 +312,8 @@ sequence, with timings and read-back proof, and restores monitor mode even if it
   proof, so a person decides.
 
 Notes: the first attack by any address is contained automatically; a repeat attack by the same address
-within hours is escalated and needs your approval (that is the safety design; the demo runner therefore
-uses a fresh attacker address each time). After Abort, ATK01 needs 2 to 5 minutes to boot before a second
+within hours earns a longer block that needs your approval; until then it is blocked for 300 s (ADR-057). The
+demo runner uses a fresh attacker address each time. After Abort, ATK01 needs 2 to 5 minutes to boot before a second
 demo; the dashboard shows "starting" meanwhile.
 
 ## Demo-day checklist

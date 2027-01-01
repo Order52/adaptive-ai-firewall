@@ -28,7 +28,8 @@ updates) are covered in `CI_CD.md`.
 - Evidence from a stale sensor (no heartbeat for 150 s) is marked degraded and
   automatic enforcement pauses (ADR-031). IDS-only evidence never exceeds WATCH.
 - Dead-controller fail-safe: FW01 flushes dynamic blocks within ~120 s without
-  heartbeats (ADR-009).
+  heartbeats (ADR-009), and the WAF helper drops its source restrictions after 120 s without the
+  controller (ADR-057). Only restrictions on sources end; the request contracts stay.
 
 ## API and host protection (Phase 3 review, `SECURITY_CHECKLIST.md`)
 
