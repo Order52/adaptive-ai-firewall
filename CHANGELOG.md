@@ -34,6 +34,8 @@ versioning: [SemVer](https://semver.org/). Detailed milestone history is in
   offender is blocked while its longer block waits for approval, and attacker 11 in a minute as soon as the minute is over.
   Slow devices no longer hold up detection. Proposals refused at the active limit no longer pile up. A login control that was
   only proposed no longer counts as an earlier offence.
+- **A person's no holds.** After someone refuses or revokes a restriction, the AI can only propose it again for 15 minutes; before,
+  it could come back within seconds.
 - `readyz` also fails when analysis or reconciliation has stopped or policy records cannot be written; preflight checks every
   lab certificate.
 - Every 20th or so dashboard request waited about 90 ms for garbage collection of libraries that never go away.

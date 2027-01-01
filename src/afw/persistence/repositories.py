@@ -579,8 +579,12 @@ class SqlPolicyRepository(_Repo):
             rows = _load(Policy, c.execute(q).all())
         return rows[0] if rows else None
 
-    def in_states(self, states: frozenset[PolicyState]) -> list[Policy]:
+    def in_states(
+        self, states: frozenset[PolicyState], since: datetime | None = None
+    ) -> list[Policy]:
         q = select(t.policies.c.body).where(t.policies.c.state.in_([s.value for s in states]))
+        if since is not None:
+            q = q.where(t.policies.c.updated_at >= utc_naive(since))
         with self.engine.connect() as c:
             return _load(Policy, c.execute(q).all())
 

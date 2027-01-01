@@ -398,6 +398,8 @@ class Controller:
         t0 = time.perf_counter()
         now = now or self.clock()
         obs = self.correlator.flush()
+        if self.last_tick is not None and now < self.last_tick - CLOCK_STEP:
+            self._clock_set_back(self.last_tick, now)
         protected = [p.network for p in self.cfg.safety.protected]
         for e in self._flush_net():
             if any(e.client_ip in n for n in protected):
@@ -426,21 +428,11 @@ class Controller:
             for o in accepted:
                 self._accept(o)
         out: list[RiskAssessment] = []
-        if self.last_tick is not None and now < self.last_tick - CLOCK_STEP:
-            # Set back (time sync after boot, a restored snapshot): start the windows again rather
-            # than wait, blind, until the old time is reached.
-            log.warning("clock_set_back", seconds=(self.last_tick - now).total_seconds())
-            self.stats.inc("clock_set_back")
-            self.last_tick = None
-            self.windows.clear()
-            if self.sessions is not None:
-                self.sessions = SessionTracker(self.sessions.model)
         if (
             self.last_tick is None
             or (now - self.last_tick).total_seconds() >= self.cfg.window.hop_s
         ):
             self.last_tick = now
-            self.last_tick_mono = time.monotonic()
             vectors = self.windows.emit(now)
             degraded = self.degraded()
             findings = self._judge_sessions(now)
@@ -455,7 +447,21 @@ class Controller:
             if self.lifecycle is not None and self.lifecycle.check(self.app_id, now):
                 self.reload()  # probation breached: the parent champion is active again
         self.tick_ms.append((time.perf_counter() - t0) * 1000)
+        self.last_tick_mono = time.monotonic()  # a round that failed does not count
         return out
+
+    def _clock_set_back(self, before: datetime, now: datetime) -> None:
+        """Time sync after boot, or a restored snapshot: start the windows again rather than wait,
+        blind, until the old time is reached."""
+        log.warning("clock_set_back", seconds=(before - now).total_seconds())
+        self.stats.inc("clock_set_back")
+        self.last_tick = None
+        self.windows.clear()
+        self.net_windows.clear()
+        self._ids_only_at.clear()
+        self.correlation.clock_set_back(now)
+        if self.sessions is not None:
+            self.sessions = SessionTracker(self.sessions.model)
 
     def _judge_sessions(self, now: datetime) -> dict[IPv4Address, SessionFinding]:
         """A fault in this optional detector must never cost the other detectors a tick."""

@@ -59,7 +59,7 @@ RATES = {"strict": ("1r/s", 5), "moderate": ("5r/s", 10)}
 LOGIN_ROUTES = [r for r in os.environ.get("AFW_LOGIN_ROUTES", "/login").split(",") if r]
 LOGIN_RATE, LOGIN_BURST = "3r/m", 4  # A3_AUTH_CONTROLS.md §2.2
 LOGIN_LEVELS = {"throttle", "deny"}
-LOCK = threading.Lock()
+LOCK = threading.RLock()
 LEASE_S = float(os.environ.get("AFW_LEASE_S", "120"))
 last_put = time.monotonic()  # a restarted helper gives the controller a full lease to appear
 
@@ -226,9 +226,28 @@ def docker(*args: str) -> subprocess.CompletedProcess[str]:
 
 
 def load_state() -> dict:
-    if STATE_FILE.exists():
-        return json.loads(STATE_FILE.read_text())
-    return {"revision": 0, "desired": {"denied_sources": [], "rate_limited": {}, "contracts": []}}
+    """``confirmed`` is false when nginx may be serving something else than ``desired``."""
+    empty = {"denied_sources": [], "rate_limited": {}, "contracts": []}
+    if not STATE_FILE.exists():
+        return {"revision": 0, "desired": empty}
+    try:
+        st = json.loads(STATE_FILE.read_text())
+        return st if "desired" in st and "revision" in st else {}["incomplete"]
+    except (ValueError, KeyError, TypeError):
+        # Damaged: what is in force is unknown. A number never used before, so that nothing old can
+        # be mistaken for it.
+        return {
+            "revision": int(time.time()),
+            "desired": empty,
+            "confirmed": False,
+            "damaged": True,
+        }
+
+
+def save_state(st: dict) -> None:
+    tmp = STATE_FILE.with_name(".state.json.tmp")
+    tmp.write_text(json.dumps(st))
+    tmp.replace(STATE_FILE)  # a full disk leaves the old file whole
 
 
 def selftest(rev: int) -> dict:
@@ -263,10 +282,14 @@ def apply(desired: dict) -> tuple[int, dict]:
     with LOCK:
         cur = load_state()
         # A stored revision that nginx is not serving (e.g. stale reload) is re-applied.
-        unchanged = cur["desired"] == desired and cur["revision"] > 0
+        unchanged = cur["desired"] == desired and cur["revision"] > 0 and not cur.get("damaged")
         if unchanged and selftest(cur["revision"])["revision_active"]:
+            if not cur.get("confirmed", True):
+                save_state(cur | {"confirmed": True})
             return 200, {"ok": True, "revision": cur["revision"], "changed": False}
         rev = cur["revision"] + 1
+        # Before nginx sees it: whatever happens next, it is known what may be in force.
+        save_state({"revision": rev, "desired": desired, "confirmed": False})
         backup = POLICY_DIR.parent / "policy.prev"
         if backup.exists():
             shutil.rmtree(backup)
@@ -279,6 +302,7 @@ def apply(desired: dict) -> tuple[int, dict]:
         if test.returncode != 0:
             shutil.rmtree(POLICY_DIR)
             shutil.copytree(backup, POLICY_DIR)
+            save_state(cur)
             return 422, {
                 "ok": False,
                 "error": "nginx -t failed; previous policy restored",
@@ -303,18 +327,23 @@ def apply(desired: dict) -> tuple[int, dict]:
                 "selftest": st,
                 "revision": rev,
             }
-        STATE_FILE.write_text(json.dumps({"revision": rev, "desired": desired, "selftest": st}))
+        save_state({"revision": rev, "desired": desired, "selftest": st, "confirmed": True})
         return 200, {"ok": True, "revision": rev, "changed": True, "selftest": st}
 
 
 def end_lease(now: float) -> bool:
     """Drop restrictions on sources if the controller has been silent too long."""
-    if now - last_put <= LEASE_S:
-        return False
-    held = load_state()["desired"]
-    if not (held["denied_sources"] or held["rate_limited"] or held.get("login_controls")):
-        return False
-    code, body = apply({"denied_sources": [], "rate_limited": {}, "contracts": held["contracts"]})
+    with LOCK:  # the controller may come back at this very moment
+        if now - last_put <= LEASE_S:
+            return False
+        st = load_state()
+        held = st["desired"]
+        restricts = held["denied_sources"] or held["rate_limited"] or held.get("login_controls")
+        if not restricts and st.get("confirmed", True):
+            return False
+        code, body = apply(
+            {"denied_sources": [], "rate_limited": {}, "contracts": held["contracts"]}
+        )
     sys.stderr.write(f"afw-waf-helper lease ended, restrictions dropped: {code} {body}\n")
     return code == 200
 
@@ -376,8 +405,9 @@ class Handler(BaseHTTPRequestHandler):
         except (Invalid, ValueError, KeyError, TypeError) as e:
             return self._send(400, {"ok": False, "error": f"invalid desired state: {e}"})
         global last_put
-        last_put = time.monotonic()
-        code, body = apply(desired)
+        with LOCK:
+            last_put = time.monotonic()
+            code, body = apply(desired)
         self._send(code, body)
 
     def log_message(self, fmt: str, *args: object) -> None:
@@ -392,10 +422,7 @@ def ensure_initial() -> None:
             (POLICY_DIR / name).write_text(text)
 
 
-if __name__ == "__main__":
-    if len(sys.argv) > 1 and sys.argv[1] == "init":
-        ensure_initial()
-        sys.exit(0)
+def main() -> None:
     ensure_initial()
     threading.Thread(target=watch_lease, daemon=True).start()
     httpd = ThreadingHTTPServer((LISTEN, PORT), Handler)
@@ -403,3 +430,10 @@ if __name__ == "__main__":
     tls.load_cert_chain(CERT, KEY)
     httpd.socket = tls.wrap_socket(httpd.socket, server_side=True)
     httpd.serve_forever()
+
+
+if __name__ == "__main__":
+    if len(sys.argv) > 1 and sys.argv[1] == "init":
+        ensure_initial()
+        sys.exit(0)
+    main()

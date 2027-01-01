@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import itertools
 import threading
 import time
 from datetime import timedelta
@@ -197,6 +198,24 @@ def test_a_clock_set_back_does_not_prolong_a_block(two, clock, monkeypatch):
     assert not fw.state.blocked_sources
 
 
+def test_after_a_restart_with_the_clock_set_back_a_block_ends_within_its_duration(
+    two, clock, monkeypatch
+):
+    old, fw, waf = two
+    mono = [1000.0]
+    monkeypatch.setattr("afw.policy.service.time.monotonic", lambda: mono[0])
+    old.submit(intent())
+    clock.advance(-3600)
+    svc = PolicyService(
+        old.repo, old.validator, [fw, waf], old.settings, old.audit, old.probe, old.clock
+    )
+    svc.reconcile()
+    assert fw.state.blocked_sources
+    mono[0] += 121
+    svc.reconcile()
+    assert not fw.state.blocked_sources
+
+
 def test_a_clock_set_back_does_not_hold_the_action_limit_shut(lab_cfg, clock):
     v = PolicyValidator(lab_cfg)
     for _ in range(lab_cfg.safety.max_auto_actions_per_minute):
@@ -331,24 +350,343 @@ def test_a_login_control_that_was_only_proposed_is_no_earlier_offence(two, clock
     assert svc.login_controls_of(IP, clock())[2] == 1
 
 
+# ------------------------------------------------------------------ a person's no
+def long():
+    return intent(duration=480, level=2)
+
+
+def decide(svc, clock, what, after=5):
+    """What the controller does at its next decision."""
+    clock.advance(after)
+    if not svc.has_active(IP, {K.SOURCE_BLOCK}):
+        svc.submit(what)
+
+
+def test_revoking_an_approved_block_ends_the_one_that_stood_in_too(two, clock):
+    svc, fw, _ = two
+    p = svc.submit(long())
+    svc.approve(p.policy_id, "person")
+    assert svc.revoke(p.policy_id, "person", "false alarm").state is S.ROLLED_BACK
+    assert not fw.state.blocked_sources
+    decide(svc, clock, long())
+    assert not fw.state.blocked_sources
+
+
+def test_a_block_a_person_ended_is_only_proposed_again(two, clock):
+    svc, fw, _ = two
+    first = svc.submit(intent())
+    svc.revoke(first.policy_id, "person")
+    decide(svc, clock, intent())
+    assert not fw.state.blocked_sources
+    (waiting,) = svc.repo.in_states(frozenset({S.PENDING_APPROVAL}))  # still visible to a person
+    assert svc.approve(waiting.policy_id, "person").state is S.ENFORCED
+
+
+def test_a_refusal_holds_for_shorter_blocks_and_then_wears_off(two, clock):
+    svc, fw, _ = two
+    p = svc.submit(long())
+    svc.reject(p.policy_id, "person", "no")
+    decide(svc, clock, long())
+    decide(svc, clock, intent(duration=240, level=1))
+    decide(svc, clock, intent())
+    assert not fw.state.blocked_sources
+    svc.submit(intent("10.77.10.50"))  # another source is another matter
+    assert fw.state.blocked_sources == {IPv4Address("10.77.10.50")}
+    decide(svc, clock, intent(), after=15 * 60)
+    assert IP in fw.state.blocked_sources
+
+
+def test_a_refusal_ends_a_block_the_device_had_refused_at_first(two, clock):
+    svc, fw, _ = two
+    fw.fail_next = 1
+    p = svc.submit(long())
+    svc.reject(p.policy_id, "person", "no")
+    for _ in range(3):
+        clock.advance(5)
+        svc.reconcile()
+    assert not fw.state.blocked_sources and not svc.active()
+
+
+@pytest.mark.parametrize("how", ["reject", "revoke"])
+def test_a_refusal_ends_a_block_that_is_just_being_applied(two, how):
+    svc, fw, _ = two
+    svc.background = True  # nothing has been applied yet when the person answers
+    p = svc.submit(long())
+    svc._settle = lambda: None  # as if it had been submitted a moment after this step
+    assert getattr(svc, how)(p.policy_id, "person", "no").state is S.REJECTED
+    svc.reconcile()
+    assert not fw.state.blocked_sources and not svc.active()
+
+
+def test_a_cycle_does_not_overwrite_what_a_person_did_meanwhile(two):
+    svc, _, _ = two
+    svc.background = True
+    p = svc.submit(intent())
+
+    def revoked_during_the_probe(source):
+        q = svc.repo.get(p.policy_id).with_state(S.ROLLBACK_PENDING, "person", svc.clock(), "")
+        svc.repo.save(q)
+        return True
+
+    svc.probe.source_blocked = revoked_during_the_probe
+    svc.reconcile()
+    assert svc.repo.get(p.policy_id).state is S.ROLLBACK_PENDING
+
+
+# ------------------------------------------------------------------ probes
+@pytest.mark.parametrize("blocks", [5, 20])
+def test_silent_probe_agents_do_not_stop_the_heartbeat(two, clock, monkeypatch, blocks):
+    svc, fw, _ = two
+    mono, beats = [1000.0], []
+    monkeypatch.setattr("afw.policy.service.time.monotonic", lambda: mono[0])
+
+    def silent(*_):
+        mono[0] += 6
+
+    svc.probe.source_blocked = svc.probe.legitimate_ok = silent
+    fw.heartbeat = lambda: beats.append(mono[0])
+    svc.background = True
+    asked = set()
+    for i in range(blocks):
+        if i == 10:
+            clock.advance(61)
+        asked.add(svc.submit(intent(f"10.77.10.{100 + i}", duration=300)).policy_id)
+    for _ in range(12):
+        svc.reconcile()
+        mono[0] += 5
+    assert max(b - a for a, b in itertools.pairwise(beats)) <= 30
+    assert all(svc._probed[i] > 0 for i in asked)  # each gets its turn
+
+
 # ------------------------------------------------------------------ WAF without its controller
-def test_the_waf_drops_restrictions_when_the_controller_is_gone(helper, monkeypatch):  # noqa: F811
-    contract = {"route": "/login", "revision": 3}
-    held = EMPTY | {
-        "denied_sources": [ATTACKER],
-        "rate_limited": {"10.77.10.9": "strict"},
-        "login_controls": {"10.77.10.8": "deny"},
-        "contracts": [contract],
-    }
-    applied = []
-    monkeypatch.setattr(helper, "load_state", lambda: {"revision": 5, "desired": held})
-    monkeypatch.setattr(helper, "apply", lambda d: (applied.append(d), (200, {}))[1])
+CONTRACT = {
+    "type": "contract",
+    "route": "/login",
+    "allowed_methods": ["POST"],
+    "allowed_content_types": [],
+    "max_body_bytes": 1000,
+    "revision": 1,
+}
+DENY = EMPTY | {"denied_sources": [ATTACKER], "contracts": [CONTRACT]}
+
+
+@pytest.fixture
+def waf_helper(helper, tmp_path, monkeypatch):  # noqa: F811
+    """The real helper, with nginx and its self-test replaced."""
+    import subprocess
+
+    monkeypatch.setattr(helper, "POLICY_DIR", tmp_path / "policy")
+    monkeypatch.setattr(helper, "STATE_FILE", tmp_path / "state.json")
+    monkeypatch.setattr(helper, "docker", lambda *a: subprocess.CompletedProcess(a, 0, "", ""))
+    monkeypatch.setattr(helper, "backend_ok", lambda: True)
+    monkeypatch.setattr(helper, "selftest", lambda rev: {"revision_active": True})
     monkeypatch.setattr(helper, "last_put", 1000.0)
-    assert not helper.end_lease(1000.0 + helper.LEASE_S) and not applied
-    assert helper.end_lease(1001.0 + helper.LEASE_S)
-    assert applied == [EMPTY | {"contracts": [contract]}]
-    held = EMPTY | {"contracts": [contract]}
-    assert not helper.end_lease(9999.0) and len(applied) == 1  # nothing left to drop
+    helper.ensure_initial()
+    return helper
+
+
+def denies(h) -> bool:
+    return f"{ATTACKER}/32 1;" in (h.POLICY_DIR / "http.conf").read_text()
+
+
+def test_the_waf_drops_restrictions_when_the_controller_is_gone(waf_helper):
+    h = waf_helper
+    assert h.apply(h.validate(DENY))[0] == 200 and denies(h)
+    assert not h.end_lease(1000.0 + h.LEASE_S) and denies(h)
+    assert h.end_lease(1001.0 + h.LEASE_S) and not denies(h)
+    desired = h.load_state()["desired"]
+    assert desired["denied_sources"] == [] and desired["contracts"][0]["route"] == "/login"
+    assert not h.end_lease(9999.0)  # nothing left to drop
+
+
+def test_the_lease_also_ends_what_was_never_confirmed(waf_helper, monkeypatch):
+    h = waf_helper
+    h.apply(h.validate(EMPTY))
+    with monkeypatch.context() as m:
+        m.setattr(h, "selftest", lambda rev: {"revision_active": False})
+        assert h.apply(h.validate(DENY))[0] == 500
+    assert denies(h)
+    assert h.end_lease(9999.0) and not denies(h)
+
+
+def test_a_late_confirmation_is_remembered(waf_helper, monkeypatch):
+    h = waf_helper
+    with monkeypatch.context() as m:
+        m.setattr(h, "selftest", lambda rev: {"revision_active": False})
+        h.apply(h.validate(EMPTY))
+    assert not h.load_state()["confirmed"]
+    assert h.apply(h.validate(EMPTY)) == (200, {"ok": True, "revision": 1, "changed": False})
+    assert h.load_state()["confirmed"] and not h.end_lease(9999.0)
+
+
+def test_a_damaged_state_file_does_not_keep_a_restriction(waf_helper):
+    h = waf_helper
+    h.apply(h.validate(DENY))
+    h.STATE_FILE.write_text("")
+    assert h.end_lease(9999.0) and not denies(h)
+    assert h.load_state()["confirmed"]
+
+
+def test_a_refused_configuration_leaves_the_stored_state_as_it_was(waf_helper, monkeypatch):
+    import subprocess
+
+    h = waf_helper
+    h.apply(h.validate(DENY))
+    before = h.load_state()
+    monkeypatch.setattr(h, "docker", lambda *a: subprocess.CompletedProcess(a, 1, "", "bad"))
+    assert h.apply(h.validate(EMPTY))[0] == 422
+    assert h.load_state() == before and denies(h)
+
+
+def test_a_returning_controller_is_not_overwritten_by_the_lease(waf_helper, monkeypatch):
+    h = waf_helper
+    h.apply(h.validate(DENY))
+    real, entered, puts = h.load_state, threading.Event(), []
+
+    def put():  # what the PUT handler does
+        entered.wait(5)
+        with h.LOCK:
+            h.last_put = 9999.0
+            puts.append(h.apply(h.validate(DENY))[0])
+
+    def slow():
+        st = real()
+        entered.set()
+        time.sleep(0.1)
+        return st
+
+    th = threading.Thread(target=put)
+    th.start()
+    monkeypatch.setattr(h, "load_state", slow)
+    h.end_lease(9999.0)
+    th.join(5)
+    assert puts == [200] and denies(h)
+    assert not h.end_lease(9999.0) and denies(h)
+
+
+def test_every_put_renews_the_lease(waf_helper):
+    import io
+    import json
+
+    h = waf_helper
+    body = json.dumps(DENY).encode()
+    req = h.Handler.__new__(h.Handler)
+    req.path = "/v1/state"
+    req.headers = {"Content-Length": str(len(body)), "Authorization": f"Bearer {h.TOKEN}"}
+    req.rfile, answers = io.BytesIO(body), []
+    req._send = lambda code, answer: answers.append(code)
+    before = time.monotonic()
+    req.do_PUT()
+    assert answers == [200] and h.last_put >= before
+
+
+def test_the_helper_starts_its_watcher(waf_helper, monkeypatch):
+    h = waf_helper
+    started = []
+    monkeypatch.setattr(h.threading.Thread, "start", lambda self: started.append(self._target))
+
+    class Stop(Exception):
+        pass
+
+    def no_server(*a):
+        raise Stop
+
+    monkeypatch.setattr(h, "ThreadingHTTPServer", no_server)
+    with pytest.raises(Stop):
+        h.main()
+    assert started == [h.watch_lease]
+
+
+# ------------------------------------------------------------------ the running controller
+def test_the_running_controller_applies_at_once_without_waiting_for_its_cycle(settings):
+    from afw.container import build_container
+
+    c = build_container(settings, simulated=True)
+    c.policy_service.settings.set_mode(OperatingMode.AUTO, "test")
+    c.policy_service.reconcile()
+    c.controller.start(None)
+    try:
+        time.sleep(0.5)  # into the 5 s pause between two cycles
+        t = time.monotonic()
+        p = c.policy_service.submit(intent())
+        assert p.state is S.APPLYING  # left to the reconciler
+        while c.policy_service.repo.get(p.policy_id).state is not S.ENFORCED:
+            assert time.monotonic() - t < 2
+            time.sleep(0.02)
+    finally:
+        c.controller.stop()
+
+
+def test_one_silent_device_does_not_hold_back_what_another_one_enforces(settings):
+    from test_decision_behavior_only import ra
+
+    from afw.container import build_container
+    from afw.domain.risk import EvidenceCategory as E
+    from afw.domain.risk import RiskBand
+
+    c = build_container(settings, simulated=True)
+    asked = {}
+    c.policy_service.ready_for = lambda kind: kind is not K.SOURCE_BLOCK
+    c.policy_service.submit = lambda i, degraded: asked.update({i.kind: degraded})
+    a = ra([(E.WAF, 40), (E.BEHAVIOR_ML, 15)], [E.WAF, E.BEHAVIOR_ML])
+    a = a.model_copy(update={"source_ip": IP})
+    c.controller._decide(a, T0, degraded=False)
+    assert asked == {K.RATE_LIMIT: False}
+    c.controller._decide(a.model_copy(update={"score": 90.0, "band": RiskBand.CRITICAL}), T0, False)
+    assert asked[K.SOURCE_BLOCK] is True
+
+
+def test_retention_purges_old_refusals(settings):
+    from afw.container import build_container
+
+    c = build_container(settings)
+    seen = []
+    c.policy_service.repo.purge_rejected_before = lambda cutoff: seen.append(cutoff) or 0
+    c.controller._retention()
+    assert len(seen) == 1
+
+
+def test_the_controller_starts_even_if_the_first_cycle_fails(settings, monkeypatch):
+    import afw.cli as cli
+    from afw.container import build_container
+
+    c = build_container(settings)
+    started = []
+
+    def locked():
+        raise OSError("database is locked")
+
+    monkeypatch.setattr(c.policy_service, "reconcile", locked)
+    monkeypatch.setattr(c.controller, "start", lambda lines: started.append(1))
+    monkeypatch.setattr(cli, "_container", lambda simulated: c)
+    monkeypatch.setattr("uvicorn.run", lambda *a, **k: None)
+    cli.serve(host="127.0.0.1", port=0, simulated=True, receiver=False)
+    assert started == [1]
+
+
+def test_a_large_clock_step_does_not_stop_the_assessment_of_known_sources(lab_cfg):
+    from afw.correlation.engine import CorrelationEngine
+
+    e = CorrelationEngine(lab_cfg.risk)
+    e._history[IP].enforced.append(T0)
+    back = T0 - timedelta(days=30)
+    (item,) = e._history_evidence(IP, back)
+    assert item.points == 10.0
+    e.clock_set_back(back)
+    later = back + timedelta(seconds=4 * lab_cfg.risk.history_half_life_s)
+    assert e._history_evidence(IP, later) == []  # goes on fading
+
+
+def test_readiness_does_not_count_rounds_that_failed(settings):
+    from afw.api.ops import readiness
+    from afw.container import build_container
+
+    c = build_container(settings)
+    c.policy_service.background = True
+    c.controller.windows.emit = lambda now: (_ for _ in ()).throw(OSError("disk full"))
+    with pytest.raises(OSError):
+        c.controller.tick(T0)
+    assert not readiness(c)["checks"]["traffic_analysis_running"]["ok"]
 
 
 def test_readiness_tells_when_a_loop_has_stopped(settings):

@@ -346,9 +346,13 @@ class CorrelationEngine:
         if h is None:
             return []
         hl = self.cfg.history_half_life_s
-        decay = sum(
-            math.exp(-math.log(2) * (now - t).total_seconds() / hl) for t in h.enforced
-        ) * 10.0 + sum(math.exp(-math.log(2) * (now - t).total_seconds() / hl) for t in h.high_risk)
+
+        def fading(times: deque[datetime]) -> float:
+            # never negative: after the clock was set back a time may still lie ahead
+            ages = (max(0.0, (now - t).total_seconds()) for t in times)
+            return sum(math.exp(-math.log(2) * age / hl) for age in ages)
+
+        decay = fading(h.enforced) * 10.0 + fading(h.high_risk)
         if decay < 1.0:
             return []
         return [
@@ -363,6 +367,14 @@ class CorrelationEngine:
                 observed={"enforcements": len(h.enforced), "high_risk_windows": len(h.high_risk)},
             )
         ]
+
+    def clock_set_back(self, now: datetime) -> None:
+        """What happened "in the future" counts as just now, so that it goes on fading."""
+        for h in self._history.values():
+            for q in (h.enforced, h.high_risk):
+                past = [min(t, now) for t in q]
+                q.clear()
+                q.extend(past)
 
     def prior_enforcements(self, src: IPv4Address, within: timedelta, now: datetime) -> int:
         h = self._history.get(src)

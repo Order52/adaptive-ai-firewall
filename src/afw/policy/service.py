@@ -59,6 +59,9 @@ TRACKED_STATES = OWNING_STATES | frozenset(
 )
 MAX_APPLY_ATTEMPTS = 3
 GEO_PROBE_INTERVAL = timedelta(seconds=30)
+REFUSAL_HOLDS = timedelta(minutes=15)  # a person's no outlasts the AI's next decisions
+REFUSED_STATES = frozenset({S.REJECTED, S.ROLLBACK_PENDING, S.ROLLED_BACK})
+PROBE_BUDGET_S = 15.0  # per cycle; silent probe agents must not keep a cycle from ending
 REJECTION_REPEAT = timedelta(minutes=10)  # the same refusal is recorded once in this time
 INTERIM = "interim_until_approved"
 
@@ -124,6 +127,10 @@ class PolicyService:
         self.wake = threading.Event()
         self._reconciled: set[str] = set()  # backends reached since start
         self._deadline: dict[str, float] = {}  # monotonic end of each timed policy
+        self._probed: dict[str, float] = {}  # when each policy's traffic was last probed
+        self._probe_s = 0.0  # spent on probes in this cycle
+        self._service_ok: bool | None = None  # this cycle's answer, asked once
+        self._service_asked = False
         self.bookkeeping_error: str | None = None
         self.last_cycle: float | None = None  # monotonic time of the last finished cycle
         self._attempts: dict[str, int] = {}
@@ -254,15 +261,6 @@ class PolicyService:
             or (intent.duration_s or 0) <= longest
         ):
             return None
-        now = self.clock()
-        if any(  # a person has just said no to blocking this source
-            p.kind is intent.kind
-            and p.intent.target == intent.target
-            and p.history[-1].actor != "validator"
-            and now - p.updated_at < timedelta(seconds=intent.duration_s or 0)
-            for p in self.repo.in_states(frozenset({S.REJECTED}))
-        ):
-            return None
         interim = intent.model_copy(
             update={
                 "duration_s": longest,
@@ -270,7 +268,25 @@ class PolicyService:
                 "reason_codes": (*intent.reason_codes, INTERIM),
             }
         )
-        return interim if self.simulate(interim, degraded).auto_eligible else None
+        return interim if self._may_act(interim, self.simulate(interim, degraded)) else None
+
+    def _may_act(self, intent: PolicyIntent, verdict: Verdict) -> bool:
+        """The validator allows the AI to act alone, and no person has just refused or ended the
+        same kind of restriction on this target. Until that wears off the AI can only propose it."""
+        if not verdict.auto_eligible:
+            return False
+        now = self.clock()
+        return not any(
+            p.kind is intent.kind
+            and p.intent.target == intent.target
+            and any(
+                h.to_state in (S.REJECTED, S.ROLLBACK_PENDING)
+                and h.actor != "validator"
+                and abs(now - h.at) < REFUSAL_HOLDS
+                for h in p.history
+            )
+            for p in self.repo.in_states(REFUSED_STATES, since=now - REFUSAL_HOLDS)
+        )
 
     def _waiting(self, intent: PolicyIntent) -> Policy | None:
         """The AI's own proposal of this kind for this target that waits for a person."""
@@ -314,7 +330,7 @@ class PolicyService:
             if waiting is not None and owner is None:
                 # Held back by a passing reason (ten actions this minute, degraded telemetry) that
                 # may be gone: apply it now, or keep the one proposal.
-                if not self.simulate(intent, degraded).auto_eligible:
+                if not self._may_act(intent, self.simulate(intent, degraded)):
                     return waiting
                 supersede = waiting
             elif (
@@ -381,7 +397,7 @@ class PolicyService:
                 policy = policy.activate(now)  # expiry clock for the record only
                 self._save(policy, "recorded (monitor mode, not applied)")
                 return policy
-            elif verdict.auto_eligible:
+            elif self._may_act(intent, verdict):
                 self.validator.record_auto(now)
                 policy = self._start_apply(policy, "auto", now, "limited-automatic mode")
             else:
@@ -430,20 +446,26 @@ class PolicyService:
             p = self._get(policy_id)
             p = p.with_state(S.REJECTED, actor, self.clock(), reason)
             self._save(p, "rejected by operator")
-            on_device = self._end_bridge(p, actor)
-        if on_device:
-            self.reconcile()
+        self._end_bridge(p, actor)
         return p
 
-    def _end_bridge(self, p: Policy, actor: str) -> bool:
-        """End the temporary block that stood in for a proposal a person has refused."""
-        found = False
-        for q in self.repo.in_states(OWNING_STATES):
-            if q.intent.target == p.intent.target and INTERIM in q.intent.reason_codes:
-                q = q.with_state(S.ROLLBACK_PENDING, actor, self.clock(), "proposal refused")
-                self._save(q, "rollback requested")
-                found = True
-        return found
+    def _end_bridge(self, p: Policy, actor: str) -> None:
+        """End the temporary block that stood in for a proposal. The refusal is already stored, so
+        no new one can appear; one that is just being applied is ended after that."""
+        for _ in range(4):
+            with self._lock:
+                bridges = [
+                    q
+                    for q in self.repo.in_states(OWNING_STATES | {S.FAILED})
+                    if q.intent.target == p.intent.target and INTERIM in q.intent.reason_codes
+                ]
+                for q in bridges:
+                    if q.state is not S.APPLYING:
+                        q = q.with_state(S.ROLLBACK_PENDING, actor, self.clock(), "refused")
+                        self._save(q, "rollback requested")
+            if not bridges:
+                return
+            self.reconcile()
 
     def revoke(self, policy_id: str, actor: str, reason: str = "revoked") -> Policy:
         self._settle()
@@ -455,12 +477,12 @@ class PolicyService:
                     S.EXPIRED if p.state is S.VALIDATED else S.REJECTED, actor, now, reason
                 )
                 self._save(p, "withdrawn")
-                on_device = self._end_bridge(p, actor)
             else:
                 p = p.with_state(S.ROLLBACK_PENDING, actor, now, reason)
                 self._save(p, "rollback requested")
-                on_device = True
-        if on_device:
+        if p.kind is PolicyKind.SOURCE_BLOCK:
+            self._end_bridge(p, actor)
+        if p.state is S.ROLLBACK_PENDING:
             self.reconcile()
         return self._get(policy_id)
 
@@ -545,13 +567,9 @@ class PolicyService:
                     obs = ObservedState(backend=b.name, reachable=False, error=str(exc))
                 observed[b.name] = obs
                 report.observed.append(obs)
-            late = self._guarded(
-                "advance",
-                lambda: self._advance(now, desired, applied, observed, report, before, geo_error),
-            )
-            self.bookkeeping_error = late or error
             # Each device hears from us as long as *it* can be managed. Were one silent device to
             # stop all heartbeats, FW01 would flush its blocks because the WAF is down.
+            # This comes before the probes, which can be slow.
             for b in self.backends:
                 if not observed[b.name].reachable:
                     continue
@@ -563,6 +581,12 @@ class PolicyService:
                         report.heartbeat = True
                     except Exception as exc:
                         log.warning("heartbeat_failed", backend=b.name, error=str(exc))
+            self._probe_s, self._service_asked = 0.0, False
+            late = self._guarded(
+                "advance",
+                lambda: self._advance(now, desired, applied, observed, report, before, geo_error),
+            )
+            self.bookkeeping_error = late or error
             self.last_report = report
             self.last_cycle = time.monotonic()
             return report
@@ -671,7 +695,9 @@ class PolicyService:
         before: dict[str, PolicyState],
         geo_error: str | None = None,
     ) -> None:
-        for p in self.repo.in_states(DEVICE_STATES):
+        tracked = self.repo.in_states(DEVICE_STATES)
+        self._probed = {p.policy_id: self._probed.get(p.policy_id, 0.0) for p in tracked}
+        for p in sorted(tracked, key=lambda q: self._probed[q.policy_id]):  # longest unprobed first
             if before.get(p.policy_id) is not p.state:
                 continue  # new or changed while the devices were contacted: not in ``desired``
             try:
@@ -818,6 +844,20 @@ class PolicyService:
         return frozenset()
 
     def _verify_and_enforce(self, p: Policy, now: datetime, report: ReconcileReport) -> None:
+        if self._probe_s >= PROBE_BUDGET_S and self._block_sources(p):
+            return  # applied, but not proven yet: next cycle
+        began = self._probed[p.policy_id] = time.monotonic()
+        try:
+            self._prove(p, now, report)
+        finally:
+            self._probe_s += time.monotonic() - began
+
+    def _legitimate_ok(self) -> bool | None:
+        if not self._service_asked and self.probe is not None:
+            self._service_ok, self._service_asked = self.probe.legitimate_ok(), True
+        return self._service_ok
+
+    def _prove(self, p: Policy, now: datetime, report: ReconcileReport) -> None:
         t = p.intent.target
         if p.kind is PolicyKind.GEO_BLOCK and isinstance(t, CountryTarget) and not t.simulated:
             self._verify_real_geo(p, t, now, report)
@@ -832,7 +872,7 @@ class PolicyService:
             ]
             traffic = all(results) if results else None
             verification["probed_sources"] = float(len(results))
-            legit = self.probe.legitimate_ok()
+            legit = self._legitimate_ok()
             verification["legitimate_ok"] = "unavailable" if legit is None else legit
             if legit is False:
                 traffic = None  # cannot distinguish a block from an outage
