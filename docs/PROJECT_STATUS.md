@@ -41,7 +41,8 @@ and live, ten users against ten attacks, no user restricted and every attack con
 An audit for failures in operation found eight; all are fixed and tested, also on the live lab (ADR-057,
 `engineering/FAILURE_TESTS.md`). Two independent reviews of those fixes found eighteen more points, fixed as well.
 An unplanned power cut of the whole lab the same day showed two more: VMs took two minutes to boot (now about 6 s), and a sensor sent
-its whole log again, which paused automatic protection. Both are fixed and tested live (F7, F8).
+its whole log again, which paused automatic protection. Both are fixed and tested live. Testing a
+power cut during a controller outage (F9) then failed three times: waiting requests were lost. After the fixes, 3,000 of 3,000 arrived.
 705 unit and integration tests, 79.0 % coverage. All nine presentation requirements pass on this build
 (`artifacts/evidence/requirements-2027-01-01-run3/`). An earlier run that day failed the 100 ms limit at 117 ms: garbage-collection
 pauses, older than these changes, now removed.

@@ -92,6 +92,15 @@ class AuthTracker:
         s.attempts.append(a)
         self._index(o.client_ip, a)
 
+    def add_late(self, o: HttpObservation, now: datetime) -> None:
+        """The login result of a request that was added without it. A repeated log brings old ones
+        again, so one that is already known does not count twice."""
+        known = self._src[o.client_ip].attempts if o.client_ip in self._src else ()
+        if o.observed_at >= now - self.lookback and all(
+            a.request_id != o.request_id for a in known
+        ):
+            self.add(o)
+
     def _index(self, src: IPv4Address, a: _Attempt) -> None:
         if a.account == _UNKNOWN_ACCOUNT:
             return  # pooling attempts without an account hash would merge unrelated users

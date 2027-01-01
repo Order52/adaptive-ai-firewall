@@ -70,13 +70,22 @@ def run(c: httpx.Client, url: str, command: str, seconds: float, visits: int) ->
 
     people = threading.Thread(target=visit)
     people.start()
-    try:
-        ssh("app01", command)
-    except (RuntimeError, subprocess.TimeoutExpired):  # a reset machine ends the connection
-        if command != POWER_CUT:
-            raise
+    failed: list[Exception] = []
+
+    def act() -> None:
+        try:
+            ssh("app01", command)
+        except (RuntimeError, subprocess.TimeoutExpired) as e:
+            if command != POWER_CUT:  # a reset machine ends the connection, or leaves it hanging
+                failed.append(e)
+
+    action = threading.Thread(target=act)
+    action.start()  # not waited for: the seconds count from here
     samples = watch(c, seconds)
+    action.join()
     people.join()
+    if failed:
+        raise failed[0]
     time.sleep(5)
     after = counts(c)
     restarted = ssh("app01", BOOT_ID) != boot
@@ -115,7 +124,8 @@ def main(out: Path, url: str) -> int:
         f10["pass"] = bool(
             f10["app01_restarted"]
             and f10["recorded"] == f10["ordinary_requests"]["sent"]
-            and ch["late:app"] <= 60_000
+            and 1_000 <= ch["late:app"] <= 60_000  # it did repeat its log, but not all of it
+            and f10["degraded_seconds"]  # and the controller said so
             and ch["join_overflow"] == ch["queue_drop"] == 0
             and not [s for s in f10["degraded_seconds"] if s > 30]
         )

@@ -71,8 +71,8 @@ block waited for a person and a 300 s block was in force in the same second. No 
 
 **F9, run 1: failed** (`outage-run1.json`). All 3,000 requests were lost. WAF01 had moved the waiting lines to files, but after the
 power cut all seven files were empty: Linux had not written them yet. The reading position had been saved, so nothing was sent
-again. rsyslog then also refused to use the damaged queue, at every later start. Since then the sensors force these files to disk,
-and a check before rsyslog starts sets a damaged queue aside (`lab/ansible/roles/sensor_tls/files/afw-log-sender-check`).
+again. rsyslog then also refused to use the damaged queue, at every later start. The sensors then forced these files to disk
+(until run 2 of F7), and a check before rsyslog starts sets a damaged queue aside (`lab/ansible/roles/sensor_tls/files/afw-log-sender-check`).
 
 **F9, run 2: failed** (`outage-run2.json`). 2,988 of 3,000 lost; this time no waiting files were left at all. The web log itself had
 every line. Two repeats by hand, which are not runs of F9, lost 16 of 1,000 and 1,008 of 3,000,
@@ -91,9 +91,12 @@ before the cut, which is the harder case.
 **F9, run 5: failed** (`outage-run5.json`). Nothing was lost, but evidence was degraded at the end. Only WAF01 had restarted, so the
 repeated lines waited for APP01's half, which never came, and 5,487 were dropped from the full table. An old request is now passed
 on without its other half instead of dropped: if it is stored already its id shows that, if not it is stored as unverified, which
-cannot lead to a block.
+the learning never uses. It is over 60 s old, so it is outside every 30 s window that leads to a decision.
 
 **F9, run 6: passes** (`outage-run6.json`). 3,000 of 3,000 requests recorded, evidence healthy. The criterion never changed.
+
+**F9, run 7: passes** (`outage-run7.json`), repeated because F7 (below) changed the log sender again: 3,000 of 3,000 recorded,
+evidence healthy.
 
 **F7 and F8, run 2: both failed** (`replay-run3.json`), with the version that passed F9.
 

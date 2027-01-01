@@ -82,7 +82,7 @@ updates) are covered in `CI_CD.md`.
   in a dead-session test 150 of 150 lines arrived (plain TCP lost 105 of 150). An
   acknowledgement means "queued in memory", so a controller crash can still lose lines
   acknowledged but not yet processed (normally under a second). If a sensor loses power while CTRL01 is
-  down, its waiting lines can be lost; it therefore sends the last 10 MB of each web log (about 37,000 requests) again, and
+  down, its waiting lines can be lost; it therefore sends the last 10 MB of each web log (about 37,000 ordinary requests; far fewer with very long addresses or browser names) again, and
   3,000 of 3,000 requests arrived (F9, run 6). In a longer outage that ends in a power cut, older ones can still be missing. FW01's IDS feed stays
   on syslog-ng TLS (no RELP in OPNsense) and keeps the loss window of about 100 s. FW01's IDS feed is authenticated (mTLS since 2026-10-28, ADR-035) and,
   since ADR-037, heartbeats every 30 s while Suricata runs; a stopped Suricata or feed

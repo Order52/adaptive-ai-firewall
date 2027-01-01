@@ -10,6 +10,11 @@ Old records (a sender repeating its log after a power cut) wait in a table of th
 replay of any size cannot push out the requests happening now. When that table is full, the oldest
 request in it is passed on without its missing half instead of being dropped: one already stored is
 recognised by its id, a new one is stored as unverified.
+
+While one sensor is behind, the two halves of a *current* request can arrive far apart. A request is
+still assessed after ``join_wait_s``; if the application's half comes later, ``completed`` hands out
+the whole request, so that its login result still counts. An application or audit record whose WAF
+line is missing waits for it up to ``orphan_wait_s``.
 """
 
 from __future__ import annotations
@@ -43,11 +48,14 @@ class RequestCorrelator:
     matchers: dict[str, RouteMatcher]
     stats: TelemetryStats
     join_wait_s: float = 1.0
+    orphan_wait_s: float = 60.0
     max_pending: int = 5000
     _pending: OrderedDict[str, _Pending] = field(default_factory=OrderedDict)
     _late: OrderedDict[str, _Pending] = field(default_factory=OrderedDict)
     _pushed_out: list[HttpObservation] = field(default_factory=list)
-    _emitted: OrderedDict[str, None] = field(default_factory=OrderedDict)
+    # id -> the request, if it is a POST (so perhaps a login) without its application half
+    _emitted: OrderedDict[str, _Pending | None] = field(default_factory=OrderedDict)
+    _completed: list[HttpObservation] = field(default_factory=list)
     _emitted_cap: int = 50_000
 
     def _slot(self, rid: str, now: float, late: bool) -> _Pending | None:
@@ -82,9 +90,19 @@ class RequestCorrelator:
             slot.audit = rec
 
     def add_app(self, rec: AppRecord, now: float | None = None, late: bool = False) -> None:
+        early = self._emitted.get(rec.request_id)
+        if early is not None and early.access is not None:
+            self._emitted[rec.request_id] = None  # once
+            self._completed.append(self._build(early.access, early.audit, rec))
+            return
         slot = self._slot(rec.request_id, time.monotonic() if now is None else now, late)
         if slot is not None:
             slot.app = rec
+
+    def completed(self) -> list[HttpObservation]:
+        """Requests already handed out by ``flush`` whose application half has arrived since."""
+        out, self._completed = self._completed, []
+        return out
 
     def flush(self, now: float | None = None, force: bool = False) -> list[HttpObservation]:
         now = time.monotonic() if now is None else now
@@ -93,7 +111,8 @@ class RequestCorrelator:
         for table, rid in waiting:
             slot = table[rid]
             complete = slot.access is not None and slot.app is not None and slot.audit is not None
-            if not (complete or force or now - slot.first_seen >= self.join_wait_s):
+            wait = self.join_wait_s if slot.access is not None else self.orphan_wait_s
+            if not (complete or force or now - slot.first_seen >= wait):
                 continue
             del table[rid]
             if slot.access is None:
@@ -105,7 +124,8 @@ class RequestCorrelator:
         return out
 
     def _emit(self, rid: str, access: WafAccess, slot: _Pending) -> HttpObservation:
-        self._emitted[rid] = None
+        login_may_follow = slot.app is None and access.method == "POST"
+        self._emitted[rid] = slot if login_may_follow else None
         if len(self._emitted) > self._emitted_cap:
             self._emitted.popitem(last=False)
         return self._build(access, slot.audit, slot.app)

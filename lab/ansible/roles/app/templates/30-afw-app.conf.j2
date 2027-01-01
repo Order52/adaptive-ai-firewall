@@ -8,7 +8,7 @@ ruleset(name="afw_fwd") {
   # ADR-038): CTRL01 acknowledges each line once queued; unacknowledged lines are
   # resent after a reconnect, so a dead session loses nothing.
   # Disk-assisted queue: buffered lines survive a sender restart. From 500 waiting lines on they go
-  # to disk, so a power cut during an outage of CTRL01 loses at most about that many.
+  # to disk.
   # What waits here can be lost with the power; afw-log-sender-check then sends the log again (F9).
   action(type="omrelp" target="{{ ctrl_ip }}" port="{{ telemetry_relp_port }}"
          tls="on" tls.authMode="name" tls.permittedPeer=["ctrl01.lab.afw"]

@@ -7,6 +7,7 @@ import datetime as dt
 import queue
 import threading
 import time
+from ipaddress import IPv4Address
 
 import pytest
 from test_provenance import APP, OBS_T, WAF
@@ -91,6 +92,42 @@ def test_a_log_sent_twice_changes_nothing(ctl):
     assert "join_overflow" not in counts(ctl)
 
 
+ATTACKER = IPv4Address("10.77.10.10")
+
+
+@pytest.mark.parametrize("behind", ["waf", "app"])
+def test_failed_logins_count_while_one_sensor_is_behind(ctl, behind):
+    """Its lines of current requests arrive behind the old ones, here 20 s after the other half."""
+    first, second = (APP, app_line, "app"), (WAF, access_line, "waf")
+    if behind == "app":
+        first, second = second, first
+    began = time.monotonic()
+    for sender, line, role in (first, second):
+        for i in range(20):
+            ctl.ingest_line(sender, line(rid=f"{i:032x}"), role)
+        for table in (ctl.correlator._pending, ctl.correlator._late):
+            for slot in table.values():
+                slot.first_seen = began - 20
+        ctl.tick()
+    assert ctl.auth.streaks(ATTACKER, OBS_T) == {"abcd": 20}
+    assert "orphan_app" not in counts(ctl)
+
+
+def test_a_login_repeated_with_its_log_does_not_count_twice(ctl):
+    """Or a user who mistyped three times would look like someone guessing."""
+    for again in range(3):
+        for i in range(3):
+            ctl.ingest_line(WAF, access_line(rid=f"{i:032x}"), "waf")
+        for slot in ctl.correlator._pending.values():
+            slot.first_seen -= 20
+        ctl.tick()  # stored without the application's half
+        for i in range(3):
+            ctl.ingest_line(APP, app_line(rid=f"{i:032x}"), "app")
+        ctl.tick()
+        ctl.correlator._emitted.clear()  # the controller no longer remembers the ids
+        assert ctl.auth.streaks(ATTACKER, OBS_T) == {"abcd": 3}, again
+
+
 def observation(ctl, line: str):
     ctl.correlator.add_access(parse_waf_access(classify(line)[1]))
     (o,) = ctl.correlator.flush(force=True)
@@ -153,6 +190,14 @@ def test_the_processor_pauses_again_when_the_backlog_is_gone(ctl):
     ctl._next_round.clear()  # as the processor thread does
     ctl._process_loop()
     assert not ctl._next_round.is_set()
+
+
+def test_during_a_backlog_a_round_begins_by_waiting_for_the_sensor(ctl):
+    ctl.lines = queue.Queue()
+    ctl._backlog = True
+    threading.Timer(0.1, ctl.lines.put, [(APP, old(app_line()), "app")]).start()
+    ctl._process_loop()
+    assert counts(ctl)["late:app"] == 1
 
 
 def test_a_round_ends_even_if_lines_never_stop(ctl, monkeypatch):

@@ -164,7 +164,8 @@ def test_join_access_app_audit_and_dedupe():
 def test_orphan_app_record_is_not_trusted():
     c = make_correlator()
     c.add_app(parse_app(classify(app_line(rid="f" * 32))[1]), now=0.0)
-    assert c.flush(now=2.0) == []
+    assert c.flush(now=59.0) == [] and "orphan_app" not in c.stats.snapshot()["counts"]
+    assert c.flush(now=61.0) == []
     assert c.stats.snapshot()["counts"]["orphan_app"] == 1
 
 
@@ -207,7 +208,7 @@ def test_no_old_request_is_lost_when_more_arrive_than_can_wait():
     c.add_app(parse_app(classify(app_line(rid="0" * 32))[1]), now=0.1, late=True)  # too late
     out = c.flush(now=1.1) + c.flush(now=9.9)
     assert sorted(o.request_id for o in out) == [f"{i:032x}" for i in range(50)]
-    assert {o.provenance for o in out} == {Provenance.UNVERIFIED}  # cannot lead to a block
+    assert {o.provenance for o in out} == {Provenance.UNVERIFIED}  # never learned from
     counts = c.stats.snapshot()["counts"]
     assert counts["replay_overflow"] == 47 and "join_overflow" not in counts
 
@@ -218,6 +219,18 @@ def test_losing_a_current_request_still_counts_as_lost_evidence():
     for rid in ("a" * 32, "b" * 32):
         c.add_access(parse_waf_access(classify(access_line(rid=rid))[1]), now=0.0)
     assert c.stats.snapshot()["counts"]["join_overflow"] == 1
+
+
+def test_the_application_half_of_a_login_may_come_late_but_counts_once():
+    c = make_correlator()
+    c.add_access(parse_waf_access(classify(access_line())[1]), now=0.0)
+    (first,) = c.flush(now=1.1)
+    assert first.auth_outcome is None
+    for _ in range(2):
+        c.add_app(parse_app(classify(app_line())[1]), now=20.0)
+    (o,) = c.completed()
+    assert o.request_id == first.request_id and o.auth_outcome is AuthOutcome.FAILURE
+    assert c.completed() == []
 
 
 def test_a_backlog_is_still_joined_in_either_order():

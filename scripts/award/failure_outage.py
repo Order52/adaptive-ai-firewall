@@ -28,6 +28,7 @@ VISIT = (
 )
 
 
+JOURNAL = "sudo journalctl -b -u rsyslog --no-pager"
 QUEUE = (
     "sudo sh -c 'ls -l /var/spool/rsyslog | grep fwd; "
     "grep -h iQueueSize /var/spool/rsyslog/*.qi; true'"
@@ -53,6 +54,7 @@ def main(out: Path) -> int:
         time.sleep(25)
         restarted = ssh("waf01", BOOT_ID) != boot
         after = ssh("waf01", QUEUE).splitlines()
+        resent = [x for x in ssh("waf01", JOURNAL).splitlines() if "is sent again" in x]
     finally:
         ssh("ctrl01", "sudo systemctl start afw-controller")
     ready = wait_ready()
@@ -68,11 +70,12 @@ def main(out: Path) -> int:
         "controller_ready_s": ready,
         "evidence_healthy": healthy,
         "controller_counts": change,
+        "log_sent_again": [x.split("]: ", 1)[-1] for x in resent],
         "waiting_files_before_the_cut": before,
         "waiting_files_after_the_cut": after,
     }
     result["pass"] = bool(
-        sent >= REQUESTS * 0.95 and restarted and healthy and sent - recorded <= MAY_LOSE
+        sent >= REQUESTS * 0.95 and restarted and healthy and resent and sent - recorded <= MAY_LOSE
     )
     out.write_text(json.dumps(result, indent=2) + "\n")
     print(json.dumps(result, indent=2))

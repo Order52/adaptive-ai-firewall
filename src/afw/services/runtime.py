@@ -455,6 +455,9 @@ class Controller:
                 self.stats.inc("duplicate_request_id", len(obs) - len(accepted))
             for o in accepted:
                 self._accept(o)
+        for o in self.correlator.completed():
+            self.stats.inc("completed_late")
+            self.auth.add_late(o, now)
         out: list[RiskAssessment] = []
         if (
             self.last_tick is None

@@ -15,13 +15,15 @@ Whatever happens here, rsyslog starts.
 import json
 import os
 import re
+import shutil
 import sys
 import time
 from pathlib import Path
 
 SPOOL = Path("/var/spool/rsyslog")
 LOGS = Path("/var/log/afw")
-RESEND = 10_000_000  # about 37,000 requests, sent in about 5 s
+RESEND = 10_000_000  # about 37,000 ordinary requests, sent in about 5 s
+KEEP_DAMAGED = 2  # each can be 100 MB
 
 
 def say(text: str) -> None:
@@ -38,23 +40,31 @@ def damaged(index: Path) -> bool:
         return True  # not a complete index
     if int(size[1]) == 0:
         return False
-    for number, offset in zip(numbers, offsets):
-        part = index.with_suffix(f".{int(number):08d}")
-        if not part.exists() or part.stat().st_size < int(offset):
+    write, read = map(int, numbers)
+    for number in range(read, write + 1):
+        part = index.with_suffix(f".{number:08d}")
+        # the file being written may be empty; every one before it is full
+        needed = max([1] * (number < write) + [int(offsets[0])] * (number == write))
+        if number == read:
+            needed = max(needed, int(offsets[1]))
+        if not part.exists() or part.stat().st_size < needed:
             return True
-    return False
+    return read > write
 
 
 def set_damaged_queues_aside(spool: Path) -> None:
-    for index in sorted(spool.glob("afw_*.qi")):
-        if not damaged(index):
+    for stem in sorted({p.stem for p in spool.glob("afw_*.*") if p.is_file()}):
+        index = spool / f"{stem}.qi"
+        if index.exists() and not damaged(index):
             continue
-        aside = spool / "damaged" / f"{index.stem}-{time.time_ns()}"
+        aside = spool / "damaged" / f"{time.time_ns()}-{stem}"
         aside.mkdir(parents=True)
-        parts = [p for p in spool.glob(f"{index.stem}.*") if p.is_file()]
+        parts = [p for p in spool.glob(f"{stem}.*") if p.is_file()]
         for part in parts:
             part.rename(aside / part.name)
-        say(f"damaged log queue {index.stem}: {len(parts)} files moved to {aside}")
+        say(f"damaged log queue {stem}: {len(parts)} files moved to {aside}")
+        for old in sorted(aside.parent.glob(f"[0-9]*-{stem}"))[:-KEEP_DAMAGED]:
+            shutil.rmtree(old)
 
 
 def resend_last_part(spool: Path, logs: Path) -> None:
@@ -71,7 +81,7 @@ def resend_last_part(spool: Path, logs: Path) -> None:
             if log in done:
                 continue  # left over from a rotated log whose number was used again
             done.add(log)
-        except (ValueError, KeyError, OSError):
+        except (ValueError, KeyError, TypeError, OSError):
             continue  # unusable: rsyslog then sends this log from the start
         with log.open("rb") as f:
             start = max(0, min(position, log.stat().st_size) - RESEND)
@@ -87,7 +97,7 @@ def resend_last_part(spool: Path, logs: Path) -> None:
             json.dump({"filename": str(log), "curr_offs": start, "strt_offs": start}, out)
             out.flush()
             os.fsync(out.fileno())
-        os.chown(new, owner.st_uid, owner.st_gid)
+            os.fchown(out.fileno(), owner.st_uid, owner.st_gid)
         new.replace(state)
         say(f"not stopped cleanly: {log.name} is sent again from byte {start} (was {position})")
 
@@ -98,11 +108,16 @@ def main(what: str, spool: Path = SPOOL, logs: Path = LOGS) -> None:
         if os.environ.get("SERVICE_RESULT", "success") == "success":
             clean.touch()
         return
-    set_damaged_queues_aside(spool)
-    if clean.exists():
-        clean.unlink()
-    else:
-        resend_last_part(spool, logs)
+    stopped_cleanly = clean.exists()
+    clean.unlink(missing_ok=True)
+    steps = [lambda: set_damaged_queues_aside(spool)]
+    if not stopped_cleanly:
+        steps.insert(0, lambda: resend_last_part(spool, logs))
+    for step in steps:  # one that fails, on a full disk for example, must not prevent the other
+        try:
+            step()
+        except OSError as e:
+            say(f"log sender check failed: {e}")
     folder = os.open(spool, os.O_RDONLY)
     os.fsync(folder)  # the mark must not come back after a power cut
     os.close(folder)
