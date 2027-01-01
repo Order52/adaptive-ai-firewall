@@ -1,9 +1,10 @@
-"""Record fresh traffic for the session detector (docs/engineering/SESSION_DETECTOR.md, version 2).
+"""Record fresh traffic for the session detector (docs/engineering/SESSION_DETECTOR.md).
 
 48 new legitimate users on USR01 while the dashboard's web attacks run one after another through the
 same host runner the dashboard uses. Monitor mode: nothing is enforced, so traffic is undisturbed.
 
-usage: uv run python scripts/award/session_record.py DATASET_ID SEED [SCENARIO ...]
+usage: uv run python scripts/award/session_record.py DATASET_ID SEED           users and attacks
+       uv run python scripts/award/session_record.py --browse DATASET_ID SEED  free browsing only
 """
 
 from __future__ import annotations
@@ -33,12 +34,15 @@ SCENARIOS = (
 )
 FIRST_USER = 100  # 10.77.20.100-.147; the runner's own background users are .200-.249
 USERS_S = 1500
-GROUPS = (  # users, generator settings
-    (24, "AFW_MODE=personas AFW_PERSONA_SET=v2"),
-    (8, "AFW_MODE=personas AFW_PERSONA_SET=v2 AFW_ARCHETYPES=household"),
-    (8, "AFW_MODE=personas AFW_PERSONA_SET=v1"),
-    (8, "AFW_MODE=shared"),
+GROUPS = (  # users, generator settings (version 3; version 2 used those of commit cd903ae)
+    (16, "AFW_MODE=personas AFW_PERSONA_SET=v3"),
+    (16, "AFW_MODE=personas AFW_PERSONA_SET=v3 AFW_STYLE=compare"),
+    (8, "AFW_MODE=personas AFW_PERSONA_SET=v2"),
+    (4, "AFW_MODE=personas AFW_PERSONA_SET=v2 AFW_ARCHETYPES=household"),
+    (4, "AFW_MODE=shared"),
 )
+BROWSE_S = 600
+BROWSE = (("fit", 48), ("line", 24))  # free browsers to learn from, and to place the line with
 ATTACK_TYPES = {
     "web-sqli-probe": "sql_injection",
     "web-bruteforce-login": "credential_bruteforce",
@@ -59,7 +63,10 @@ def ssh(host: str, command: str, timeout: int = 60) -> str:
 
 
 def start_users(
-    seed: int, groups: tuple[tuple[int, str], ...] = GROUPS, first: int = FIRST_USER
+    seed: int,
+    groups: tuple[tuple[int, str], ...] = GROUPS,
+    first: int = FIRST_USER,
+    seconds: int = USERS_S,
 ) -> list[str]:
     scp = ["scp", *SSH[1:], str(ROOT / "traffic/benign_personas.py")]
     subprocess.run([*scp, "usr01:/tmp/session_users.py"], check=True, capture_output=True)  # noqa: S603
@@ -70,7 +77,7 @@ def start_users(
         users += ips
         lines += [f"sudo ip addr add {ip}/24 dev ens3 2>/dev/null" for ip in ips]
         lines.append(
-            f"{settings} AFW_SOURCES={','.join(ips)} AFW_DURATION={USERS_S} AFW_SEED={seed + i} "
+            f"{settings} AFW_SOURCES={','.join(ips)} AFW_DURATION={seconds} AFW_SEED={seed + i} "
             f"setsid nohup python3 /tmp/session_users.py >/tmp/session_{i}.log 2>&1 </dev/null &"
         )
     ssh("usr01", "\n".join(lines))
@@ -96,22 +103,12 @@ def run(scenario: str) -> list[str]:
     return [f"{head}.{int(last) + k}" for k in range(8)]
 
 
-def main(dataset_id: str, seed: int, scenarios: tuple[str, ...]) -> None:
-    with client() as c:
-        if get(c, "/api/health")["mode"] != "monitor":
-            raise SystemExit("the recording needs monitor mode")
-    began = datetime.now(UTC)
-    sources = [{"ip": ip, "role": "benign"} for ip in start_users(seed)]
-    for s in scenarios:
-        for ip in run(s):
-            sources.append({"ip": ip, "role": "attack", "attack_type": ATTACK_TYPES[s]})
-        print(datetime.now(UTC).strftime("%H:%M:%S"), s, sources[-1]["ip"], flush=True)
-    time.sleep(max(0.0, USERS_S - (datetime.now(UTC) - began).total_seconds()) + 15)
+def capture(dataset_id: str, seed: int, began: datetime, sources: list[dict[str, str]]) -> None:
     manifest = {
         "app_id": "rental",
         "start": began.isoformat(),
         "end": datetime.now(UTC).isoformat(),
-        "scenario": "session detector: 48 new users during the dashboard's web attacks",
+        "scenario": "session detector recording",
         "seed": seed,
         "generator": "traffic/benign_personas.py; attacks by scripts/demo_attack.sh (demo-trigger)",
         "sources": sources,
@@ -129,9 +126,43 @@ def main(dataset_id: str, seed: int, scenarios: tuple[str, ...]) -> None:
             f"/opt/afw/venv/bin/afw dataset capture {dataset_id} "
             f"--manifest /tmp/{dataset_id}.json --purpose demo",
             timeout=300,
-        )
+        ),
+        flush=True,
     )
 
 
+def wait(began: datetime, seconds: int) -> None:
+    time.sleep(max(0.0, seconds - (datetime.now(UTC) - began).total_seconds()) + 15)
+
+
+def browse(dataset_id: str, seed: int) -> None:
+    began = datetime.now(UTC)
+    groups = tuple((n, "AFW_MODE=personas AFW_PERSONA_SET=v3") for _, n in BROWSE)
+    users = start_users(seed, groups, seconds=BROWSE_S)
+    wait(began, BROWSE_S)
+    for name, n in BROWSE:
+        mine, users = users[:n], users[n:]
+        sources = [{"ip": ip, "role": "benign"} for ip in mine]
+        capture(f"{dataset_id}-{name}", seed, began, sources)
+
+
+def record(dataset_id: str, seed: int) -> None:
+    began = datetime.now(UTC)
+    sources = [{"ip": ip, "role": "benign"} for ip in start_users(seed)]
+    # scraping is the one attack nothing else reveals, so it runs three times
+    for s in (*SCENARIOS, "web-catalog-scraping", "web-catalog-scraping"):
+        for ip in run(s):
+            sources.append({"ip": ip, "role": "attack", "attack_type": ATTACK_TYPES[s]})
+        print(datetime.now(UTC).strftime("%H:%M:%S"), s, sources[-1]["ip"], flush=True)
+    wait(began, USERS_S)
+    capture(dataset_id, seed, began, sources)
+
+
 if __name__ == "__main__":
-    main(sys.argv[1], int(sys.argv[2]), tuple(sys.argv[3:]) or SCENARIOS)
+    with client() as c:
+        if get(c, "/api/health")["mode"] != "monitor":
+            raise SystemExit("the recording needs monitor mode")
+    if sys.argv[1] == "--browse":
+        browse(sys.argv[2], int(sys.argv[3]))
+    else:
+        record(sys.argv[1], int(sys.argv[2]))

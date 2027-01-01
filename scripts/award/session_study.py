@@ -1,10 +1,10 @@
-"""Session detector study (docs/engineering/SESSION_DETECTOR.md), version 2. In this order:
+"""Session detector study (docs/engineering/SESSION_DETECTOR.md), version 3. In this order:
 
   freeze DATASETS [DATASETS] OUT_DIR    fit on benign users, draw the line above every development
                                         user, report how far attacks lie beyond it
   score  OUT_DIR DATASETS LABEL         score the frozen model ONCE on fresh recordings
 
-Version 1 (three model kinds, three session lengths) is in Git: commit aac54ba.
+Version 1 (three model kinds, three session lengths) is in Git at aac54ba, version 2 at cd903ae.
 """
 
 from __future__ import annotations
@@ -35,8 +35,15 @@ from afw.ml.session import (
 )
 from afw.ml.supervised import wilson
 
-FIT = ("p7-train", "nv1-train", "nv2-train", "n2-benign-train")
-VALIDATION = ("p7-val", "nv1-val", "nv2-val", "n2-benign-val")
+FIT = ("p7-train", "nv1-train", "nv2-train", "n2-benign-train", "browse-*-fit")
+VALIDATION = (
+    "p7-val",
+    "nv1-val",
+    "nv2-val",
+    "n2-benign-val",
+    "browse-*-line",
+    "fresh-session-20270101",
+)
 DEVELOPMENT = ("atk-bruteforce-*", "atk-sqli-*")
 HELD_BENIGN = ("a3-sel*", "a4-sel*", "a4-final*", "p6-final*", "p7-sel*", "nv2-test*")
 HELD_ATTACKS = (

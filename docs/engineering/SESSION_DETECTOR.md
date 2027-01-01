@@ -107,3 +107,54 @@ other, in monitor mode. Scored once.
 
 V1 to V4 must pass before it is wired in, V5 before it may act by itself. The limits under "What a pass allows" are unchanged.
 **What this cannot show:** the users are simulated, and 0 of 48 still allows a true rate of up to 7 % (95 %). It is a lab result.
+
+## Result of version 2, 2027-01-01: passed V1 to V4, and is still not used
+
+Recording `fresh-session-20270101`, scored once (`v2/fresh-predeclared-rule.json`). After the freeze a code review added that two
+judgements more than 60 s apart no longer confirm each other; scored again with that rule, every verdict is the same.
+
+| # | Measured | Result |
+|---|---|---|
+| V1 | 0 of 48 users flagged; the highest reached 75 % of the line | PASS |
+| V2 | all 8 attack types flagged, 1 source each; the weakest, scraping, was 1.6 times the line. Distributed guessing 0 of 8, as expected | PASS |
+| V3 | median 10 s, the shortest time two judgements allow | PASS |
+| V4 | the statistical detector called 47 of the 48 users anomalous at least once (`v2/statistical-detector-same-traffic.txt`); it missed no attack | PASS |
+| V5 | not run | - |
+
+Without the WAF-refused requests, the 6 types that still form a session are all flagged; cross-site scripting and file theft do
+not form one.
+
+**Why it is not used.** An independent review asked what happens to people who do not follow the generator's script, and the
+criteria had not. The simulated users never go *back to the list* or filter it twice. Of 40 computed visitors who did so at human
+speed, **40 were flagged**, and 40 of 40 who opened only car pages (`v2/out_of_order_check.py`). Version 2 had learned the script,
+not people. V1 could not have shown this, because its fresh users follow the same script.
+
+The review also found that: these attack types were never used to fit the model or place the line, but were known while it was
+developed, so V2 shows repeatability more than novelty; the 8 users of the `shared` style are one process; and "34 of 34 to 0" for
+version 1's problem is true by construction, since those users are among the ones the line is placed above.
+
+## Version 3, predeclared 2027-01-01 before any of its recordings was made
+
+Same features, same model, same rule for the line. Only the people change.
+
+* **People without a script** (`AFW_PERSONA_SET=v3`): every user draws random habits for what to do next: back to the list,
+  filter, reload, reviews, several cars at once, log in, book. They read for 1.5 to 8 s per page (median).
+* **Fit:** the original 108 users and 48 of these. **Line:** 25 % above the highest of the 247 earlier users, the 48 of
+  version 2's recording and 24 further free browsers. No attack is used for either.
+* **Held back:** a browsing style that is in neither: people who go back and forth between 2 to 4 favourite cars (`compare`).
+
+After the freeze, one fresh recording with new seeds: 48 users (16 free, 16 comparing, 16 of the earlier kinds) during the
+dashboard's web attacks, with scraping three times. Scored once.
+
+| # | Criterion | Pass when |
+|---|---|---|
+| W1 | Ordinary users | **0 of 48** flagged, the 16 of the held-back style included |
+| W2 | Attacks | every source of the 8 types that form a session is flagged, scraping 3 of 3; distributed guessing reported |
+| W3 | Speed | median at most 30 s |
+| W4 | Not borrowed from the WAF | result without WAF-refused requests published; scraping still 3 of 3 |
+| W5 | Live, in auto mode, ten new users against ten attacks | **0** users restricted; scraping restricted within 60 s |
+
+If the free browsers push the line above an attack, that is the result: it will be reported and the line will not be lowered.
+It may act by itself only if W1 to W5 all pass, within the limits under "What a pass allows". **Known limit:** whoever copies an
+ordinary visit, in order and at human speed, looks like a visitor. The users are still simulated, and real people have not been
+measured.
