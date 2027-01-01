@@ -12,8 +12,11 @@ is gone? F1 to F3 use a person's own block and rate limit on an address nobody u
 | F4 | One address attacks three times in auto mode | The long block waits for approval **and** the address is blocked meanwhile for at most 300 s; no user is restricted |
 | F5 | APP01 forgets its reading position and sends the whole day's log again, while a user makes 60 requests | Evidence is never degraded, nothing is dropped, and every request is recorded with its application record |
 | F6 | APP01's power is cut (reset without writing to disk) | Fewer than 2,000 lines arrive, nothing is pushed out of the joining table, and evidence is healthy after 150 s |
+| F7 | As F5 | Nothing is dropped and all requests are recorded; the controller says its evidence is incomplete while APP01 is behind, and is healthy again within 120 s |
+| F8 | As F6 | At most 200 old application records arrive, nothing is dropped, and evidence is healthy after 150 s |
 
-F5 and F6 (`scripts/award/failure_replay.py`) were added the same day, after the power cut below and before their first run.
+F5 and F6 (`scripts/award/failure_replay.py`) were added the same day, after the power cut below and before their first run. F7 and F8 replace
+them; they were written after run 1 of F5/F6 (below) and before their own first run.
 
 A failed run stays in the evidence folder; a fix gets a new run.
 
@@ -40,6 +43,16 @@ Run 4 repeats it from a new address, otherwise unchanged.
 **F4, run 4: not a test of F4.** It started two minutes after the restart below, while evidence was degraded. Every restriction then
 waits for a person, and the script took the waiting rate limit for the case it was looking for. It now starts only with healthy
 evidence and accepts only a waiting *block*.
+
+**F5 and F6, run 1: both failed** (`replay-run1.json`).
+
+- F5: all 60 requests were recorded, 44 with their application record. 1,260 lines from FW01 were dropped while APP01's old log
+  filled the queue, and evidence was degraded for over 110 s. Two faults, fixed: FW01's channel did not wait for room in the queue,
+  and the queue was emptied only once a second.
+- F5's condition was also wrong. While APP01 is behind, its records of current requests are missing, so "never degraded" would be a
+  false statement. The first fix had in fact removed that warning. The controller now says so until the sensor has caught up.
+- F6: 2,369 lines arrived against a limit of 2,000, but that counted every sensor's normal lines. Nothing was lost and evidence was
+  healthy after 4 s. F8 counts old application records only.
 
 ## A power cut nobody planned (2027-01-01, 06:36 and 06:38)
 

@@ -1,5 +1,5 @@
-"""F5 and F6 (docs/engineering/FAILURE_TESTS.md): what happens when APP01 sends its log again?
-F5 makes it repeat the whole day's log; F6 cuts its power (reset without writing anything to disk).
+"""F7 and F8, which replace F5 and F6 (docs/engineering/FAILURE_TESTS.md): what happens when APP01 sends its log again?
+F7 makes it repeat the whole day's log; F8 cuts its power (reset without writing anything to disk).
 USR01 makes ordinary requests meanwhile. No attack is involved.
 
 usage: uv run python scripts/award/failure_replay.py OUT.json [URL]
@@ -23,7 +23,7 @@ from failure_live import ssh  # isort: skip
 from verify_requirements import client, get  # isort: skip
 
 USR = "10.77.20.10"
-COUNTED = ("join_overflow", "queue_drop", "replay_overflow", "orphan_app", "received", "duplicate")
+COUNTED = ("join_overflow", "queue_drop", "replay_overflow", "orphan_app", "received", "late:app")
 VISITS = (
     "for i in $(seq {n}); do curl -s -m 5 -o /dev/null -w '%{{http_code}} ' --interface {usr} "
     "--cacert /etc/afw/tls/lab-ca.pem {url}; sleep 2; done"
@@ -95,27 +95,30 @@ def main(out: Path, url: str) -> int:
         if get(c, "/api/health")["telemetry_degraded"]:
             print("telemetry is degraded before the test: not started")
             return 2
-        f5 = run(c, url, FORGET, 150, 60)
-        ch, sent = f5["change"], f5["ordinary_requests"]["sent"]
-        f5["pass"] = bool(
-            ch["received"] >= f5["lines_in_log"] * 0.9  # the log really was repeated
-            and not f5["degraded_seconds"]
+        f7 = run(c, url, FORGET, 150, 60)
+        ch, sent = f7["change"], f7["ordinary_requests"]["sent"]
+        bad = f7["degraded_seconds"]
+        f7["pass"] = bool(
+            ch["late:app"] >= f7["lines_in_log"] * 0.9  # the log really was repeated
+            and bad  # the controller said that its evidence was incomplete ...
+            and max(bad) <= 120  # ... and recovered by itself
             and ch["join_overflow"] == ch["queue_drop"] == 0
             and sent >= 50
-            and f5["recorded_with_application_record"] == sent
+            and f7["recorded"] == sent
         )
-        print(json.dumps(f5))
-        f6 = run(c, url, POWER_CUT, 180, 10)
-        f6["pass"] = bool(
-            f6["change"]["received"] < 2000
-            and f6["change"]["join_overflow"] == 0
-            and not [s for s in f6["degraded_seconds"] if s > 150]
+        print(json.dumps(f7))
+        f8 = run(c, url, POWER_CUT, 180, 10)
+        ch = f8["change"]
+        f8["pass"] = bool(
+            ch["late:app"] <= 200
+            and ch["join_overflow"] == ch["queue_drop"] == 0
+            and not [s for s in f8["degraded_seconds"] if s > 150]
         )
-    result = {"F5_log_repeated": f5, "F6_power_cut": f6}
+    result = {"F7_log_repeated": f7, "F8_power_cut": f8}
     out.parent.mkdir(parents=True, exist_ok=True)
     out.write_text(json.dumps(result, indent=2) + "\n")
     print(json.dumps(result, indent=2))
-    return 0 if f5["pass"] and f6["pass"] else 1
+    return 0 if f7["pass"] and f8["pass"] else 1
 
 
 if __name__ == "__main__":

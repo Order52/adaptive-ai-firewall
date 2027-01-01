@@ -72,6 +72,8 @@ _NON_BEHAVIOUR = frozenset(
 NET_PENDING_MAX = 50_000  # network events buffered between ticks (~1 s of a busy feed x 100)
 CLOCK_STEP = timedelta(seconds=2)
 LATE_AFTER = timedelta(seconds=60)  # older web records come from a replay or a backlog
+CATCHING_UP_S = 10.0  # a sensor that sent an old record this recently is still behind
+DRAIN_S = 0.8  # longest time one round spends on waiting lines before it assesses
 MAX_SIGHTINGS = 200
 SIGHTING_GAP = timedelta(minutes=5)  # quiet for longer: a new sighting
 IDS_ONLY_EVERY = timedelta(seconds=60)
@@ -148,6 +150,7 @@ class Controller:
         self.live: dict[IPv4Address, LiveSource] = {}
         self.timeline: deque[dict[str, object]] = deque(maxlen=720)
         self.lines: queue.Queue[Line] | None = None
+        self._behind_at: float | None = None
         self._stop = threading.Event()
         self._threads: list[threading.Thread] = []
         self.policies.on_enforced = self._on_enforced
@@ -273,15 +276,15 @@ class Controller:
                     rec = parse_waf_access(payload, sender).model_copy(
                         update={**authed, "received_at": self.clock()}
                     )
-                    self.correlator.add_access(rec, late=self._late(rec.observed_at))
+                    self.correlator.add_access(rec, late=self._late(rec.observed_at, role))
                     self.stats.seen("waf")
                 case "afw-waf-audit":
                     audit = parse_waf_audit(payload).model_copy(update=authed)
-                    self.correlator.add_audit(audit, late=self._late(audit.observed_at))
+                    self.correlator.add_audit(audit, late=self._late(audit.observed_at, role))
                     self.stats.seen("waf_audit")
                 case "afw-app":
                     app = parse_app(payload).model_copy(update=authed)
-                    self.correlator.add_app(app, late=self._late(app.observed_at))
+                    self.correlator.add_app(app, late=self._late(app.observed_at, role))
                     self.stats.seen("app")
                 case "suricata" if is_network_event(payload):
                     ev = parse_suricata_net(payload, sensor_id=str(sender)).model_copy(
@@ -356,13 +359,18 @@ class Controller:
         if self.sessions is not None:
             self.sessions.add(o)
 
-    def _late(self, observed_at: datetime) -> bool:
-        return self.clock() - observed_at > LATE_AFTER
+    def _late(self, observed_at: datetime, role: str | None) -> bool:
+        late = self.clock() - observed_at > LATE_AFTER
+        if late and role is not None:  # only a real sensor can say that it is behind
+            self.stats.inc(f"late:{role}")
+            self._behind_at = time.monotonic()
+        return late
 
     def degraded(self) -> bool:
         """Evidence is degraded if lines were dropped in the last 60 s, the WAF sensor
-        has gone silent while sources are still being tracked, a sensor is stale, or the
-        trusted models failed to load."""
+        has gone silent while sources are still being tracked, a sensor is stale or still
+        sending old records (its current ones are missing), or the trusted models failed to
+        load."""
         counts = self.stats.snapshot()["counts"]
         assert isinstance(counts, dict)
         drops = int(counts.get("queue_drop", 0)) + int(counts.get("join_overflow", 0))
@@ -376,6 +384,7 @@ class Controller:
         return (
             recent_drop
             or silent
+            or (self._behind_at is not None and now - self._behind_at < CATCHING_UP_S)
             or self.model_error is not None
             or any(h["stale"] for h in self.sensor_health().values())
         )
@@ -692,7 +701,8 @@ class Controller:
 
     def _process_loop(self) -> None:
         if self.lines is not None:
-            for _ in range(5000):
+            until = time.monotonic() + DRAIN_S
+            while time.monotonic() < until:
                 try:
                     sender, line, role = self.lines.get_nowait()
                 except queue.Empty:

@@ -57,6 +57,26 @@ def test_unauthenticated_app_record_downgrades_the_observation(ctl):
     assert obs.provenance is Provenance.UNVERIFIED
 
 
+def test_a_sensor_sending_old_records_is_reported_as_behind(ctl, monkeypatch):
+    ctl.ingest_line(APP, app_line())  # plaintext: anyone could send it, so it proves nothing
+    assert not ctl.degraded()
+    ctl.ingest_line(APP, app_line(rid="e" * 32), "app")  # the sample line is months old
+    assert ctl.degraded() and ctl.stats.snapshot()["counts"]["late:app"] == 1
+    monkeypatch.setattr("afw.services.runtime.CATCHING_UP_S", 0.0)
+    assert not ctl.degraded()  # it ends by itself once the sensor has caught up
+
+
+def test_a_round_empties_a_queue_that_keeps_filling_but_still_ends(ctl, monkeypatch):
+    class Endless:
+        def get_nowait(self):
+            return APP, app_line(), None
+
+    monkeypatch.setattr("afw.services.runtime.DRAIN_S", 0.05)
+    ctl.lines = Endless()
+    ctl._process_loop()  # returns, and the assessment round ran
+    assert ctl.last_tick_mono is not None
+
+
 def test_unjoined_request_is_never_authenticated(ctl):
     ctl.ingest_line(WAF, access_line(), "waf")
     (obs,) = _flush(ctl)
