@@ -56,8 +56,9 @@ class RequestCorrelator:
             table = self._late if late else self._pending
             if len(table) >= self.max_pending:
                 _, dropped = table.popitem(last=False)
-                # "join_overflow" means evidence was lost and suspends automatic action. An old
-                # record without its WAF line is no evidence: it could only become an orphan.
+                # "join_overflow" means a request was lost and suspends automatic action. Losing an
+                # old record without its WAF line loses no request, at most its login result; the
+                # sensor is reported as behind at that moment anyway.
                 lost = not late or dropped.access is not None
                 self.stats.inc("join_overflow" if lost else "replay_overflow")
             slot = _Pending(first_seen=now)
@@ -98,6 +99,7 @@ class RequestCorrelator:
             self._emitted[rid] = None
             if len(self._emitted) > self._emitted_cap:
                 self._emitted.popitem(last=False)
+        out.sort(key=lambda o: o.observed_at)  # the login tracker needs them in time order
         self.stats.inc("observations", len(out))
         return out
 

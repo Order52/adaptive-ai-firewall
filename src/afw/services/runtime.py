@@ -28,7 +28,7 @@ from afw.domain.common import utcnow
 from afw.domain.detection import DetectionResult, DetectorKind
 from afw.domain.events import HttpObservation
 from afw.domain.features import FeatureVector
-from afw.domain.network import BlockedConnection, NetworkEvent
+from afw.domain.network import BlockedConnection, NetKind, NetworkEvent
 from afw.domain.policy import Policy, PolicyKind, SourceTarget
 from afw.domain.risk import EvidenceCategory, RiskAssessment, RiskBand
 from afw.features.extract import EndpointCatalog
@@ -73,6 +73,7 @@ NET_PENDING_MAX = 50_000  # network events buffered between ticks (~1 s of a bus
 CLOCK_STEP = timedelta(seconds=2)
 LATE_AFTER = timedelta(seconds=60)  # older web records come from a replay or a backlog
 CATCHING_UP_S = 10.0  # a sensor that sent an old record this recently is still behind
+REFILL_S = 0.06  # the receiver tries a full queue again every 50 ms
 DRAIN_S = 0.8  # longest time one round spends on waiting lines before it assesses
 MAX_SIGHTINGS = 200
 SIGHTING_GAP = timedelta(minutes=5)  # quiet for longer: a new sighting
@@ -280,7 +281,9 @@ class Controller:
                     self.stats.seen("waf")
                 case "afw-waf-audit":
                     audit = parse_waf_audit(payload).model_copy(update=authed)
-                    self.correlator.add_audit(audit, late=self._late(audit.observed_at, role))
+                    # The WAF stamps this one when the request begins. A client that sends its
+                    # request slowly must not make the sensor look behind.
+                    self.correlator.add_audit(audit, late=self._is_old(audit.observed_at))
                     self.stats.seen("waf_audit")
                 case "afw-app":
                     app = parse_app(payload).model_copy(update=authed)
@@ -290,6 +293,8 @@ class Controller:
                     ev = parse_suricata_net(payload, sensor_id=str(sender)).model_copy(
                         update={"received_at": self.clock()}
                     )
+                    if ev.kind is not NetKind.FLOW:  # a flow is reported long after it ended
+                        self._late(ev.observed_at, role)
                     self.stats.seen("ids_net")
                     self.stats.inc(f"net_{ev.kind.value}")
                     if len(self._net_pending) < NET_PENDING_MAX:
@@ -300,6 +305,7 @@ class Controller:
                     alert = to_ids_alert(
                         parse_suricata(payload, sensor_id=str(sender)), self.clock()
                     )
+                    self._late(alert.observed_at, role)
                     self.stats.seen("ids")
                     self.stats.inc("ids_authenticated" if role else "ids_unauthenticated")
                     if not self.events.add_ids_alerts([alert]):
@@ -359,8 +365,13 @@ class Controller:
         if self.sessions is not None:
             self.sessions.add(o)
 
+    def _is_old(self, observed_at: datetime) -> bool:
+        return self.clock() - observed_at > LATE_AFTER
+
     def _late(self, observed_at: datetime, role: str | None) -> bool:
-        late = self.clock() - observed_at > LATE_AFTER
+        """Is the record old, and so its sensor behind? Only for records stamped when they are
+        written, never when a request begins."""
+        late = self._is_old(observed_at)
         if late and role is not None:  # only a real sensor can say that it is behind
             self.stats.inc(f"late:{role}")
             self._behind_at = time.monotonic()
@@ -700,13 +711,18 @@ class Controller:
         self._threads.append(th)
 
     def _process_loop(self) -> None:
+        """Take the waiting lines, then assess. While a backlog comes in, wait for the receiver to
+        refill the queue, so that a round takes many queues and not just one."""
         if self.lines is not None:
             until = time.monotonic() + DRAIN_S
-            while time.monotonic() < until:
+            taken, backlog = 0, max(1, self.cfg.telemetry.queue_size // 2)
+            while (left := until - time.monotonic()) > 0:
+                wait = min(left, REFILL_S) if taken >= backlog else 0.0
                 try:
-                    sender, line, role = self.lines.get_nowait()
+                    sender, line, role = self.lines.get(block=wait > 0, timeout=wait or None)
                 except queue.Empty:
                     break
+                taken += 1
                 self.ingest_line(sender, line, role)
         self.tick()
 

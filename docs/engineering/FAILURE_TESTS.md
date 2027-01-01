@@ -14,6 +14,9 @@ is gone? F1 to F3 use a person's own block and rate limit on an address nobody u
 | F6 | APP01's power is cut (reset without writing to disk) | Fewer than 2,000 lines arrive, nothing is pushed out of the joining table, and evidence is healthy after 150 s |
 | F7 | As F5 | Nothing is dropped and all requests are recorded; the controller says its evidence is incomplete while APP01 is behind, and is healthy again within 120 s |
 | F8 | As F6 | At most 200 old application records arrive, nothing is dropped, and evidence is healthy after 150 s |
+| F9 | CTRL01 is down during 3,000 ordinary requests, and then WAF01 loses power | At most 700 requests are never recorded (500 lines waiting in memory, two intervals of 100), and evidence is healthy at the end |
+
+F9 (`scripts/award/failure_outage.py`) was written after the review below and before its first run.
 
 F5 and F6 (`scripts/award/failure_replay.py`) were added the same day, after the power cut below and before their first run. F7 and F8 replace
 them; they were written after run 1 of F5/F6 (below) and before their own first run.
@@ -59,7 +62,7 @@ block waited for a person and a 300 s block was in force in the same second. No 
 
 **F7 and F8, run 1: both pass** (`replay-run2.json`).
 
-- F7: 201,006 old lines; nothing dropped; 60 of 60 requests recorded, 43 with their application record (the others' arrived behind
+- F7: 201,006 old lines; no request lost (97,238 of the old lines left the joining table without their WAF line); 60 of 60 requests recorded, 43 with their application record (the others' arrived behind
   the old lines). The controller reported incomplete evidence from the first second and was healthy after 114.5 s. That is close to
   the limit of 120 s, and a longer log would take longer. Automatic action waits for a person during that time.
 - F8: 59 old lines instead of about 130,000, nothing dropped, healthy after 11 s. Two of ten requests got error 502 while APP01
@@ -81,3 +84,19 @@ them, GNS3 included, which cut the power to all VMs, twice within three minutes.
   degraded, and automatic action waited for a person. The sender now saves its position every 100 lines, and old records wait in a
   table of their own, where they cannot push out requests happening now.
 - **The site's name was lost at every boot** on the client VMs, because cloud-init rewrites `/etc/hosts`. Fixed in the `common` role.
+
+## Independent review of the fixes (2027-01-01)
+
+Eight findings, all reproduced or checked in the code, and fixed with a test (`tests/unit/test_catching_up.py`).
+
+- **Slow clients could suspend automatic action.** The WAF stamps its audit record when a request *begins*. A request sent over more
+  than 60 s therefore made WAF01 look behind, and a few at a time would have held back every automatic restriction. Audit records no
+  longer count for that.
+- **Old requests counted as current.** With the separate table, newer requests could enter the 30 s window before older ones, which
+  then stayed in it. The window now checks every entry's time.
+- **Emptying the queue was still slow.** The loop still stopped at the first empty moment, so F7 took 114 s. While a backlog comes in,
+  a round now waits for the next lines and takes many queues.
+- FW01 was never reported as behind; its alerts now count as well.
+- A power cut while CTRL01 is down could lose up to 18,000 lines that waited in the sensor's memory. They now go to disk from 500 on.
+- Two tests passed without the code they were meant to protect; F8 could have passed without a power cut; F7's report left out the
+  97,238 evicted old lines.

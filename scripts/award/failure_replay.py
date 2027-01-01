@@ -33,6 +33,7 @@ FORGET = (
     "sudo sh -c 'systemctl stop rsyslog; rm -f /var/spool/rsyslog/imfile-state:*; "
     "systemctl start rsyslog'"
 )
+BOOT_ID = "cat /proc/sys/kernel/random/boot_id"
 POWER_CUT = "sudo sh -c 'echo 1 > /proc/sys/kernel/sysrq; echo b > /proc/sysrq-trigger'"
 SEEN = """sudo python3 -c "
 import json,sqlite3
@@ -61,7 +62,7 @@ def watch(c: httpx.Client, seconds: float) -> list[dict[str, Any]]:
 
 
 def run(c: httpx.Client, url: str, command: str, seconds: float, visits: int) -> dict[str, Any]:
-    before, since, codes = counts(c), utc(), [""]
+    before, since, codes, boot = counts(c), utc(), [""], ssh("app01", BOOT_ID)
     lines = int(ssh("app01", "sudo wc -l < /var/log/afw/app-events.log").split()[-1])
 
     def visit() -> None:
@@ -79,9 +80,11 @@ def run(c: httpx.Client, url: str, command: str, seconds: float, visits: int) ->
     people.join()
     time.sleep(5)
     after = counts(c)
+    restarted = ssh("app01", BOOT_ID) != boot
     recorded, joined = map(int, ssh("ctrl01", SEEN.format(usr=USR, since=since)).split()[-2:])
     return {
         "lines_in_log": lines,
+        "app01_restarted": restarted,
         "ordinary_requests": {"sent": len(codes[0].split()), "codes": codes[0].split()},
         "recorded": recorded,
         "recorded_with_application_record": joined,
@@ -111,7 +114,9 @@ def main(out: Path, url: str) -> int:
         f8 = run(c, url, POWER_CUT, 180, 10)
         ch = f8["change"]
         f8["pass"] = bool(
-            ch["late:app"] <= 200
+            f8["app01_restarted"]
+            and f8["recorded"] == f8["ordinary_requests"]["sent"]
+            and ch["late:app"] <= 200
             and ch["join_overflow"] == ch["queue_drop"] == 0
             and not [s for s in f8["degraded_seconds"] if s > 150]
         )
