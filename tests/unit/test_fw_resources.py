@@ -7,8 +7,10 @@ source of truth so a rebuild cannot silently bring the Suricata OOM back.
 
 from __future__ import annotations
 
+import re
 from pathlib import Path
 
+import pytest
 import yaml
 
 from afw.lab import provision_fw as pf
@@ -69,6 +71,9 @@ class ScriptedConsole:
     def __init__(self, replies: list[int]) -> None:
         self.replies, self.sent = list(replies), []
 
+    def send(self, s: str) -> None:
+        self.sent.append(s)
+
     def sendline(self, s: str) -> None:
         self.sent.append(s)
 
@@ -82,15 +87,15 @@ def _shell(replies):
 
 
 def test_logout_goes_straight_to_the_login_prompt():
-    sh, msgs = _shell([0])  # 'login:' right after exit
+    sh, msgs = _shell([0, 0])  # shell prompt, then 'login:' right after exit
     sh.logout()
-    assert sh.c.sent == ["exit"] and not msgs
+    assert sh.c.sent == ["\x03", "exit"] and not msgs
 
 
 def test_logout_uses_menu_option_zero_when_the_menu_appears_first():
-    sh, msgs = _shell([1, 0])  # menu, then 'login:'
+    sh, msgs = _shell([0, 1, 0])  # shell prompt, menu, then 'login:'
     sh.logout()
-    assert sh.c.sent == ["exit", "0"] and not msgs
+    assert sh.c.sent == ["\x03", "exit", "0"] and not msgs
 
 
 def test_logout_failure_never_fails_provisioning():
@@ -102,3 +107,109 @@ def test_logout_failure_never_fails_provisioning():
     sh = pf.FwShell(Boom([]), msgs.append)  # type: ignore[arg-type]
     sh.logout()  # must not raise
     assert msgs and "skipped" in msgs[0]
+
+
+def test_console_login_answers_each_prompt_once(monkeypatch):
+    """2027-01-02: waking the console drew two login prompts, "root" was typed twice, and the
+    second one went in as the password. The factory password was also tried first."""
+    monkeypatch.setattr(pf, "_secret", lambda *_: "ours")
+    sent: list[str] = []
+
+    class Console:
+        drained = False
+        answers = iter([0, 1, 2, 3, 0, 0])  # login, password, menu, shell, then the two checks
+
+        def send(self, text: str) -> None:
+            raise AssertionError("Ctrl-C at an idle login prompt loses what is typed next")
+
+        def sendline(self, text: str = "") -> None:
+            sent.append(text)
+
+        def drain(self, quiet_s: float = 1.0) -> str:
+            assert sent == [""], "the console must be quiet before anything is typed"
+            self.drained = True
+            return "\r\nlogin: "
+
+        def expect(self, patterns: list[str], timeout: float = 60) -> tuple[int, str]:
+            assert self.drained
+            return next(self.answers), ""
+
+    pf.FwShell(Console(), print).login()  # type: ignore[arg-type]
+    assert sent[:5] == ["", "", "root", "ours", "8"]
+
+
+def test_logout_leaves_a_half_entered_upload_before_it_types_exit():
+    """Inside a heredoc "exit" is only text: the root shell stayed open on the console."""
+
+    class Heredoc:
+        inside, open_shell, log = True, True, ""
+
+        def send(self, s: str) -> None:
+            if s == "\x03":
+                self.inside, self.log = False, "AFWSH# "
+
+        def sendline(self, s: str) -> None:
+            if s == "exit" and not self.inside:
+                self.open_shell, self.log = False, "login: "
+
+        def expect(self, patterns: list[str], timeout: float = 0):
+            for i, p in enumerate(patterns):
+                if re.search(p, self.log):
+                    return i, self.log
+            raise TimeoutError
+
+    con = Heredoc()
+    pf.FwShell(con, print).logout()  # type: ignore[arg-type]
+    assert not con.open_shell
+
+
+def test_a_login_that_fails_after_the_shell_opened_logs_out(monkeypatch):
+    monkeypatch.setattr(pf, "_secret", lambda *_: "ours")
+    closed: list[bool] = []
+    monkeypatch.setattr(pf.FwShell, "logout", lambda self: closed.append(True))
+
+    class Console(ScriptedConsole):
+        def drain(self, quiet_s: float = 1.0) -> str:
+            return "root@FW01:~ # "
+
+        def expect(self, patterns: list[str], timeout: float = 0):
+            if not self.replies:
+                raise TimeoutError("prompt never came")
+            return super().expect(patterns, timeout)
+
+    with pytest.raises(TimeoutError):
+        pf.FwShell(Console([3]), print).login()  # type: ignore[arg-type]
+    assert closed == [True]
+
+
+def test_a_refused_firewall_login_is_one_line_not_a_traceback(monkeypatch):
+    from typer.testing import CliRunner
+
+    from afw.cli import app
+    from afw.lab import console, gns3
+
+    class Lab:
+        def find_project(self, name):
+            return {"project_id": "p"}
+
+        def node_by_name(self, pid):
+            return {"FW01": {"console_host": "127.0.0.1", "console": 1}}
+
+    class Port:
+        closed = False
+
+        def __init__(self, *_):
+            pass
+
+        def close(self):
+            Port.closed = True
+
+    def refuse(self):
+        raise RuntimeError("FW01 refused the stored root password")
+
+    monkeypatch.setattr(gns3.Gns3Client, "from_env", classmethod(lambda cls: Lab()))
+    monkeypatch.setattr(console, "SerialConsole", Port)
+    monkeypatch.setattr(pf.FwShell, "login", refuse)
+    r = CliRunner().invoke(app, ["lab", "provision-web-name", "192.0.2.1"])
+    assert r.exit_code == 1 and Port.closed
+    assert "refused the stored root password" in r.output and "Traceback" not in r.output

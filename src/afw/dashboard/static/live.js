@@ -226,7 +226,7 @@ function renderTopology() {
 function pathFor(zone, reached, blocked) {
   const node = ZONE_NODE[zone]; if (!node) return null;
   const ids = [node, SW_OF[zone], "FW01", "SW-DMZ", "WAF01"];
-  if (reached && !blocked) ids.push("FW01", "SW-APP", "APP01");
+  if (reached && !blocked) ids.push("SW-DMZ", "FW01", "SW-APP", "APP01");
   return { ids, end: blocked ? "waf" : reached ? "app" : "waf" };
 }
 function idsPath(zone) { const node = ZONE_NODE[zone]; return node ? { ids: [node, SW_OF[zone], "FW01"], end: "fw" } : null; }
@@ -305,23 +305,23 @@ function ladderFor(ip) {
     const ranked = [...list].sort((a, b) => (polView(b).applied - polView(a).applied) || (T(b.created_at) - T(a.created_at)));
     const p = ranked[0], v = polView(p);
     const when = tShort(p.created_at);
-    const kind = esc(p.intent.kind + (p.intent.rate_profile ? ` (${p.intent.rate_profile})` : ""));
+    const kind = esc(kindWord(p.intent.kind) + (p.intent.rate_profile ? ` (${p.intent.rate_profile})` : ""));
     if (v.last === "rejected") { const note = (p.validation_notes || [])[0] || (v.hist.find((h) => h.to_state === "rejected") || {}).note || "refused"; return { key, title, cls: "refused", status: `${kind}: refused by the validator (${esc(note)}) · ${when}`, p }; }
-    if (key === "watch") return { key, title, cls: v.applied ? "on" : "proposal", status: `${v.applied ? "watchlist active, no traffic effect" : esc(v.last)} · ${when}`, p };
+    if (key === "watch") return { key, title, cls: v.applied ? "on" : "proposal", status: `${!v.applied ? esc(stateWord(v.last)) : ["expired", "rolled_back"].includes(v.last) ? "was watched, no effect on traffic" : "being watched, no effect on traffic"} · ${when}`, p };
     if (!v.applied) return { key, title, cls: "proposal", status: `${kind}: proposed, never applied${p.mode_at_creation === "monitor" && p.intent.origin === "ai" ? " (monitor mode records the AI's proposal only)" : ""} · ${when}`, p };
     const gone = ["expiring", "expired", "rolled_back"].includes(v.last);
-    return { key, title, cls: gone ? "done" : "on", status: `${kind}: ${esc(v.last.replace("_", " "))} · ${when} · by ${esc(p.intent.origin)}`, p };
+    return { key, title, cls: gone ? "done" : "on", status: `${kind}: ${esc(stateWord(v.last))} · ${when} · ${esc(decidedBy(p.intent.origin))}`, p };
   };
   const rungs = [rung("watch", "Watch", pick("watch")), rung("rate", "Rate limit", pick("rate")), rung("block", "Block", pick("block"))];
   const enforcedP = ps.filter((p) => polView(p).applied && POLICY_STAGE[p.intent.kind] !== "watch");
   const vp = enforcedP.find((p) => (p.verification || {}).readback === true || Object.keys(p.verification || {}).length) || null;
   const ver = vp
-    ? { key: "verified", title: "Verified on the backend", cls: (vp.verification || {}).readback === true ? "on" : "proposal", status: `${esc(vp.intent.kind)}: ${Object.entries(vp.verification).map(([k, x]) => `${esc(k)}=${esc(x)}`).join(", ")}`, p: vp }
-    : { key: "verified", title: "Verified on the backend", cls: "off", status: "no enforced restriction to verify" };
+    ? { key: "verified", title: "Verified on the device", cls: (vp.verification || {}).readback === true ? "on" : "proposal", status: `${esc(kindWord(vp.intent.kind))}: ${verificationFacts(vp.verification, vp.intent.kind).map(esc).join(", ")}`, p: vp }
+    : { key: "verified", title: "Verified on the device", cls: "off", status: "no enforced restriction to verify" };
   const lifted = (p) => ["expired", "rolled_back"].includes(polView(p).last);
   const exp = enforcedP.every(lifted) ? enforcedP[enforcedP.length - 1] : null;
   const expRung = exp
-    ? { key: "expired", title: "Expired", cls: "done", status: `${esc(exp.intent.kind)} ${esc(polView(exp).last.replace("_", " "))} · ${tShort(exp.expires_at || exp.updated_at)}` }
+    ? { key: "expired", title: polView(exp).last === "rolled_back" ? "Removed early" : "Expired", cls: "done", status: `${esc(kindWord(exp.intent.kind))} ${polView(exp).last === "rolled_back" ? "taken off before its time ran out" : "ended by itself"} · ${tShort(polView(exp).last === "rolled_back" ? polView(exp).hist.at(-1).at : exp.expires_at || exp.updated_at)}` }
     : { key: "expired", title: "Expired", cls: "off", status: enforcedP.length ? `scheduled${inForceUntil(ip) ? " for " + tShort(new Date(inForceUntil(ip)).toISOString()) : ""}` : "restrictions always expire on their own" };
   return [...rungs, ver, expRung];
 }
@@ -342,10 +342,10 @@ function drawRiskChart(series, rules) {
   const mut = css.getPropertyValue("--muted").trim() || "#666";
   const lines = [rules.watch, rules.rate_limit, rules.block].filter((v) => v != null);
   riskPlot = new uPlot({
-    width: el.clientWidth || 300, height: 84, pxAlign: false,
+    width: el.clientWidth || 300, height: 132, pxAlign: false,
     legend: { show: false }, cursor: { show: false }, select: { show: false },
     scales: { x: { time: true }, y: { range: [0, 100] } },
-    axes: [{ show: false }, { size: 28, stroke: mut, font: "10px system-ui", grid: { show: false }, ticks: { show: false }, splits: () => lines }],
+    axes: [{ size: 20, stroke: mut, font: "10px system-ui", grid: { show: false }, ticks: { show: false }, space: 90, values: (u, s) => s.map((x) => new Date(x * 1000).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", ...(s.at(-1) - s[0] < 300 ? { second: "2-digit" } : {}) })) }, { size: 28, stroke: mut, font: "10px system-ui", grid: { show: false }, ticks: { show: false }, splits: () => lines }],
     series: [{}, { stroke: ink, width: 1.8, points: { show: false } }],
     hooks: { draw: [(u) => {
       const c = u.ctx; c.save(); c.strokeStyle = axis; c.setLineDash([4, 4]); c.lineWidth = 1;
@@ -385,7 +385,7 @@ function verdictFor(ip, lad) {
   else { cls = "hold"; head = `Validated, state ${esc(v.last)}.`; }
   const rs = (target.intent.reason_codes || []).map(esc).join(", ");
   const legit = x && x.legitimate_traffic;
-  return { p: target, html: `<div class="verdict ${cls}"><b>${esc(target.intent.kind)}</b> · ${head}${notes.length > 1 ? ` ${notes.slice(1).map(esc).join("; ")}` : ""}${rs ? `<br><span class="muted">reason codes: ${rs}</span>` : ""}${legit && legit.other_sources_success_ratio != null ? `<br><span class="muted">other users during enforcement: ${fmt(100 * legit.other_sources_success_ratio, 1)}% of ${legit.other_sources_requests_2min} requests succeeded</span>` : ""}</div>` };
+  return { p: target, html: `<div class="verdict ${cls}"><b>${esc(kindWord(target.intent.kind))}</b> · ${head}${notes.length > 1 ? ` ${notes.slice(1).map(esc).join("; ")}` : ""}${rs ? `<br><span class="muted">reason codes: ${rs}</span>` : ""}${legit && legit.other_sources_success_ratio != null ? `<br><span class="muted">other users during enforcement: ${fmt(100 * legit.other_sources_success_ratio, 1)}% of ${legit.other_sources_requests_2min} requests succeeded</span>` : ""}</div>` };
 }
 function learnedPanel(ip, a) {
   const sh = L.d.shadow, ch = L.d.challenger;
@@ -539,7 +539,12 @@ function stageState(ip) {
   };
   let current = null;
   for (const [k] of STAGES) if (!done[k]) { current = k; break; }
-  return { done, current, until: detected ? inForceUntil(ip) : null };
+  // Who decided and how it ended are recorded facts: an operator's block is never called the AI's, nor an early removal an expiry.
+  const acted = ["block", "rate"].map((k) => r(k)).filter((x) => x.p), top = acted.find((x) => ["on", "done"].includes(x.cls)) || acted[0];
+  const words = {};
+  if (done.decide && top.p.intent.origin !== "ai") words.decide = ["Decided", `${top.key === "block" ? "block" : "rate limit"} ${decidedBy(top.p.intent.origin)}`];
+  if (done.expire && r("expired").title === "Removed early") words.expire = ["Removed early", "taken off before its time ran out"];
+  return { done, current, words, until: detected ? inForceUntil(ip) : null };
 }
 function narrate(ip) {
   const view = viewOf(ip), s = view.s, a = view.a, zone = zoneOf(ip), lad = ladderFor(ip), watch = watchLine();
@@ -588,7 +593,8 @@ function renderStory() {
   if (sel && (srcs.some((x) => x.source_ip === sel) || L.R || L.pinned || sel === L.lastAttacker)) {
     const st = stageState(sel);
     line = narrate(sel);
-    strip = `<ol class="stages" aria-label="Response progress for ${esc(sel)}">${STAGES.map(([k, t, d], i) => {
+    strip = `<ol class="stages" aria-label="Response progress for ${esc(sel)}">${STAGES.map(([k, t0, d0], i) => {
+      const [t, d] = st.words[k] || [t0, d0];
       const held = k === "expire" && st.until && !st.done[k];
       const cls = st.done[k] ? "done" : held ? "held" : st.current === k ? "now" : "";
       return `<li class="${cls}" title="${esc(d)}"><span class="n">${i + 1}</span><span class="t">${esc(t)}${held ? ` <span class="lifts" data-until="${Number(st.until)}">${liftsIn(st.until)}</span>` : ""}</span><span class="d">${esc(d)}</span></li>`;
@@ -623,14 +629,14 @@ function openHelp() {
 function renderFeed() {
   const rules = (L.d.cfg && L.d.cfg.risk) || {}, lim = asOf(), out = [];
   const keepIp = (ip) => !protectedIp(ip);
-  for (const a of L.d.assessments) if (a.score >= (rules.rate_limit ?? 45) && keepIp(a.source_ip) && T(a.assessed_at) <= lim && (!L.R || (a.source_ip === L.R.ip && T(a.assessed_at) >= L.R.t0))) out.push({ t: T(a.assessed_at), cls: "k-risk", html: `<b>${esc(a.source_ip)}</b> risk ${fmt(a.score, 0)} ${esc(a.band)} (${esc(a.corroborating_categories.join(", ") || "no independent category")})` });
+  for (const a of L.d.assessments) if (a.score >= (rules.rate_limit ?? 45) && keepIp(a.source_ip) && T(a.assessed_at) <= lim && (!L.R || (a.source_ip === L.R.ip && T(a.assessed_at) >= L.R.t0))) out.push({ t: T(a.assessed_at), cls: "k-risk", html: `<b>${esc(a.source_ip)}</b> risk ${fmt(a.score, 0)} ${esc(a.band)} (${esc(categoryWords(a.corroborating_categories) || "no independent evidence")})` });
   for (const p of L.d.policies) {
     const ip = polTarget(p); if (!ip || protectedIp(ip) || (L.R && ip !== L.R.ip)) continue;
     const kind = p.intent.kind;
     for (const h of p.history || []) {
       if (T(h.at) > lim || h.to_state === "validated" || h.to_state === "applying" || h.to_state === "applied_unverified" || h.to_state === "expiring") continue;
       if (kind === "watch" && ip !== L.sel) continue;
-      out.push({ t: T(h.at), cls: h.to_state === "rejected" || h.to_state === "failed" ? "k-bad" : "k-pol", html: `<b>${esc(kind)}</b> on ${esc(ip)}: ${esc(h.to_state.replace("_", " "))}${h.note ? ` (${esc(h.note)})` : ""}` });
+      out.push({ t: T(h.at), cls: h.to_state === "rejected" || h.to_state === "failed" ? "k-bad" : "k-pol", html: `<b>${esc(kindWord(kind))}</b> on ${esc(ip)}: ${esc(stateWord(h.to_state))}${h.note ? ` (${esc(h.note)})` : ""}` });
     }
   }
   out.sort((a, b) => b.t - a.t);
@@ -662,8 +668,8 @@ function renderDock() {
     <span class="segs"><button type="button" class="seg${L.paused ? " on" : ""}" data-pause aria-pressed="${L.paused}" title="Freeze the screen (Space)">${L.paused ? "Paused" : "Pause"}</button><button type="button" class="seg" data-help title="How to read this screen (H)">How to read this</button></span>
     <span class="spacer"></span>
     ${cfg && cfg.enabled && admin ? `<button type="button" class="primary" data-launcher aria-haspopup="dialog" ${live ? "disabled" : ""}>Launch an attack</button>${live ? `<button type="button" class="danger" data-demo-abort>Abort</button>` : ""}`
-      : `${cfg && !cfg.enabled ? `<span class="muted">disabled in this lab's config</span>` : admin ? `<span class="muted">loading</span>` : `<span class="warn-text">Your token is "${esc(ROLE)}": launching needs an admin token.</span> <button type="button" class="primary" data-need-token>Enter admin token</button>`}`}
-    <span class="runstate">${dm ? `${esc(st)}${dm.scenario ? ` · ${esc(demoName(dm.scenario))}` : ""}` : ""}</span>`;
+      : `${cfg && !cfg.enabled ? `<span class="muted">disabled in this lab's config</span>` : admin ? `<span class="muted">loading</span>` : `<span class="warn-text" title="Launching an attack needs an admin token">View only (${esc(ROLE)} token)</span> <button type="button" class="primary" data-need-token>Enter admin token</button>`}`}
+    <span class="runstate">${dm && st !== "idle" ? `${live ? "" : "Last attack run: "}${esc(st)}${dm.scenario ? ` · ${esc(demoName(dm.scenario))}` : ""}` : ""}</span>`;
   if (html === dockKey) return;
   dockKey = html; const d = $("#dock"); d.innerHTML = html;
   const nt = $("[data-need-token]", d); if (nt) nt.addEventListener("click", () => { const f = $("#token-form"); f.hidden = false; $("#token-input").focus(); });

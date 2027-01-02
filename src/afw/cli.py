@@ -1073,6 +1073,78 @@ def lab_provision_fw(project: str = "AI-Adaptive-Firewall", force: bool = False)
     )
 
 
+@lab_app.command("provision-web-name")
+def lab_provision_web_name(
+    address: str,
+    remove: Annotated[bool, typer.Option(help="take the address off the list")] = False,
+    project: str = "AI-Adaptive-Firewall",
+) -> None:
+    """Let FW01's own pages accept logins opened through ADDRESS (ADR-058)."""
+    from afw.lab.console import SerialConsole
+    from afw.lab.gns3 import Gns3Client, Gns3Error
+    from afw.lab.provision_fw import FwShell
+    from afw.lab.provision_webname import set_web_name
+
+    c = Gns3Client.from_env()
+    p = c.find_project(project)
+    if p is None:
+        raise Gns3Error(f"project {project} not found")
+    fw = c.node_by_name(p["project_id"])["FW01"]
+    con = SerialConsole(fw.get("console_host") or "127.0.0.1", int(fw["console"]))
+    try:
+        sh = FwShell(con, typer.echo)
+        sh.login()
+        try:
+            set_web_name(sh, address, remove=remove, log=typer.echo)
+        finally:
+            sh.logout()
+    except RuntimeError as exc:  # a refused login or a failed step: one line, not a traceback
+        typer.echo(f"Nothing was finished: {exc}", err=True)
+        raise typer.Exit(1) from None
+    finally:
+        con.close()
+
+
+@lab_app.command("reset-fw-password")
+def lab_reset_fw_password(
+    allow_short: Annotated[
+        bool, typer.Option(help="accept a short password; for an isolated lab only")
+    ] = False,
+) -> None:
+    """Give FW01's root account a new password when the stored one is no longer accepted."""
+    import secrets
+
+    from afw.lab.fw_password import problem, reset_root
+    from afw.lab.provision_ids import client
+
+    typer.echo("FW01's current root password stops working for everyone who uses it.")
+    typer.confirm("Continue?", abort=True)
+    password = typer.prompt(
+        "New password (press Enter to have a strong one made)",
+        default="",
+        hide_input=True,
+        show_default=False,
+    )
+    if password:
+        if why := problem(password, allow_short=allow_short):
+            typer.echo(f"Nothing was changed: {why}", err=True)
+            raise typer.Exit(1)
+        if typer.prompt("The same again", hide_input=True) != password:
+            typer.echo("Nothing was changed: the two did not match", err=True)
+            raise typer.Exit(1)
+    try:
+        with client() as c:
+            reset_root(
+                c,
+                password or secrets.token_urlsafe(18),
+                allow_short=allow_short,
+                log=typer.echo,
+            )
+    except (RuntimeError, OSError) as exc:
+        typer.echo(str(exc), err=True)
+        raise typer.Exit(1) from None
+
+
 @lab_app.command("provision-geo")
 def lab_provision_geo(
     project: str = "AI-Adaptive-Firewall",

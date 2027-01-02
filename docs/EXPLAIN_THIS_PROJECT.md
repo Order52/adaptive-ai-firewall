@@ -28,11 +28,11 @@ Client → OPNsense firewall (FW01) → WAF (reverse proxy) → App → DB
 
 - **Telemetry**: OPNsense, the WAF, and an IDS all stream signed events over mTLS to a central controller.
 - **Windowing**: events are grouped per-source into short time windows (request rate, endpoint spread, status codes, etc.).
-- **Detectors** (3, run in parallel, trained per-app):
+- **Detectors** (trained per app on ordinary users; `robust_stats` decides):
   - `robust_stats` — statistical outlier detection (median/MAD-based).
-  - `isolation_forest` — tree-based anomaly detection.
-  - `half_space_trees` — online/streaming anomaly detection.
-- **Evidence score**: detector outputs are combined into a 0–100 risk score with a confidence band (`elevated`, `high`, etc.) — explicitly described as an *evidence score*, not a probability of attack.
+  - `isolation_forest` — tree-based anomaly detection. Used only when the strategy is set to `ml`.
+  - `half_space_trees` — online/streaming anomaly detection. Learns in the background; decides nothing.
+- **Evidence score**: the deciding detector's result and the WAF, login and intrusion evidence are added into a 0–100 risk score with a confidence band (`elevated`, `high`, etc.) — explicitly described as an *evidence score*, not a probability of attack.
 - **Validator**: before anything is applied, sanity-checks the proposal (e.g. never touches protected/management addresses).
 - **Enforcement**: depending on mode, either logs the proposal, asks a human to approve it, or auto-applies it within tight bounds — then verifies the change actually took effect on the real backend (read-back, and for outbound geo-blocks, an egress probe too).
 
@@ -68,7 +68,7 @@ Dashboard (live HTTPS, mTLS lab CA) shows Overview/Threats/Policies tabs. We bro
 
 ## Likely prof questions, short answers
 
-- **"Is this really ML or just thresholds?"** — Three real unsupervised models (stats, isolation forest, streaming trees) combined into one evidence score; shown live via `model_status`/`risk_assessments`.
+- **"Is this really ML or just thresholds?"** — The model that decides is statistical: it learned from ordinary users what normal looks like for this site, and nobody wrote its limits by hand. Two tree-based models do **not** decide: the isolation forest is switched off, and the streaming trees only learn in the background. That is a measured choice: in the recorded test runs the machine-learning strategy caught the attacker but restricted all six legitimate users, and the statistical one restricted none (ADR-045). A fourth model recognises whole sessions unlike any user's; it only observes. We chose the one that treats users correctly.
 - **"Why monitor mode, not auto?"** — Measured false-positive rate on novel legitimate traffic is too high right now; shown live, not asserted.
 - **"What's actually novel vs. off-the-shelf?"** — Not a new detection algorithm; the contribution is the safety-tiered adaptation pipeline (shadow learning → validated promotion → bounded auto-enforcement) plus making the whole thing operable through an AI agent via MCP with the same safety rails as a human operator.
 - **"What would you do with more time?"** — Broaden/retrain the model on more diverse benign traffic to cut the false-positive rate, then graduate from monitor → assisted mode with real approval data.

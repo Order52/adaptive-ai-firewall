@@ -1,0 +1,108 @@
+{
+ "date": "2027-01-01",
+ "evidence": "artifacts/evidence/session-detector-2027-01-01/v3/hundred-users-20270101.json",
+ "requests": 38216,
+ "users": {
+  "total": 100,
+  "flagged": 0,
+  "upper_bound_95": 0.037
+ },
+ "attackers": {
+  "sources": 18,
+  "judged": 10,
+  "recognised": 10,
+  "median_seconds": 10.0
+ },
+ "attacks": [
+  {
+   "type": "command_injection",
+   "sources": 1,
+   "judged": 1,
+   "recognised": 1,
+   "median_seconds": 10.0,
+   "alone_judged": 1,
+   "alone_recognised": 0,
+   "alone_median_seconds": null
+  },
+  {
+   "type": "content_discovery",
+   "sources": 1,
+   "judged": 1,
+   "recognised": 1,
+   "median_seconds": 10.0,
+   "alone_judged": 1,
+   "alone_recognised": 1,
+   "alone_median_seconds": 10.0
+  },
+  {
+   "type": "credential_bruteforce",
+   "sources": 1,
+   "judged": 1,
+   "recognised": 1,
+   "median_seconds": 10.0,
+   "alone_judged": 1,
+   "alone_recognised": 1,
+   "alone_median_seconds": 10.0
+  },
+  {
+   "type": "credential_bruteforce_distributed",
+   "sources": 8,
+   "judged": 0,
+   "recognised": 0,
+   "median_seconds": null,
+   "alone_judged": 0,
+   "alone_recognised": 0,
+   "alone_median_seconds": null
+  },
+  {
+   "type": "credential_spraying",
+   "sources": 1,
+   "judged": 1,
+   "recognised": 1,
+   "median_seconds": 20.0,
+   "alone_judged": 1,
+   "alone_recognised": 1,
+   "alone_median_seconds": 20.0
+  },
+  {
+   "type": "path_traversal",
+   "sources": 1,
+   "judged": 1,
+   "recognised": 1,
+   "median_seconds": 10.0,
+   "alone_judged": 0,
+   "alone_recognised": 0,
+   "alone_median_seconds": null
+  },
+  {
+   "type": "scraping",
+   "sources": 3,
+   "judged": 3,
+   "recognised": 3,
+   "median_seconds": 10.0,
+   "alone_judged": 3,
+   "alone_recognised": 3,
+   "alone_median_seconds": 10.0
+  },
+  {
+   "type": "sql_injection",
+   "sources": 1,
+   "judged": 1,
+   "recognised": 1,
+   "median_seconds": 10.0,
+   "alone_judged": 1,
+   "alone_recognised": 1,
+   "alone_median_seconds": 85.0
+  },
+  {
+   "type": "xss",
+   "sources": 1,
+   "judged": 1,
+   "recognised": 1,
+   "median_seconds": 10.0,
+   "alone_judged": 0,
+   "alone_recognised": 0,
+   "alone_median_seconds": null
+  }
+ ]
+}

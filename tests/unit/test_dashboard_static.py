@@ -2,8 +2,15 @@
 
 from __future__ import annotations
 
+import json
 import re
+import shutil
+import subprocess
 from pathlib import Path
+
+import pytest
+
+from afw.policy.service import AFFECTING_STATES
 
 STATIC = Path(__file__).resolve().parents[2] / "src" / "afw" / "dashboard" / "static"
 
@@ -163,3 +170,118 @@ def test_presenter_view_keeps_the_controls_the_demo_clicks():
     ]
     for needed in ("[data-demo]", "[data-demo-abort]", "[data-mode]", "#modebar", ".dock {"):
         assert not any(needed in sel for sel in hidden), needed
+
+
+def _remote_install() -> str:
+    path = STATIC.parents[3] / "lab" / "host" / "remote-access" / "install.sh"
+    return path.read_text(encoding="utf-8")
+
+
+def test_every_lab_page_link_has_a_listener_on_the_same_port():
+    """Links follow the address in the browser, so both ways in must use one set of ports."""
+    js = _read("devices.js")
+    pages = dict(re.findall(r"^  (\w+): \{ label: .*?port: (\d+)", js, re.MULTILINE))
+    assert set(pages) == {"gns3", "fw01", "usr01", "desk01", "rental"}
+    install = _remote_install()
+    for name, port in pages.items():
+        assert f"|{port}|" in install or f"RENTAL_PORT={port}" in install, name
+
+
+def test_each_desktop_link_opens_its_own_machine():
+    """DESK01's button used to open USR01's desktop: one port per machine, here and on the host."""
+    js, install = _read("devices.js"), _remote_install()
+    for node in ("USR01", "DESK01"):
+        port = re.search(rf"{node.lower()}: \{{ label: \"{node} desktop\".*?port: (\d+)", js)
+        assert port, node
+        assert f'{node}: ["{node.lower()}"]' in js
+        assert f'"{node.lower()}|{node}|{port[1]}"' in install
+
+
+def _node(*files: str, run: str) -> object:
+    """Run the page's own code in Node and return what ``run`` prints as JSON."""
+    node = shutil.which("node")
+    if node is None:
+        pytest.skip("node is not installed")
+    code = "\n".join(files) + f"\nconsole.log(JSON.stringify({run}));"
+    out = subprocess.run([node, "-"], input=code, capture_output=True, text=True, check=True)
+    return json.loads(out.stdout)
+
+
+def test_a_refresh_leaves_an_opened_section_open():
+    """Every refresh replaced the HTML: a section closed while somebody was reading it."""
+    app = _read("app.js")
+    fn = app[app.index("const DRAWN") :].split("\n}\n")[0] + "\n}"
+    draws, kept, other = _node(
+        fn,
+        run="""(() => {
+          const el = {draws: 0, sections: [],
+            set innerHTML(html) {
+              this.draws += 1;
+              this.sections = html.split(',').map((title) => {
+                const d = {open: false};
+                d.summary = {textContent: title, parentElement: d};
+                return d;
+              });
+            },
+            querySelectorAll(q) {
+              return this.sections.filter((d) => !q.includes('[open]') || d.open)
+                .map((d) => d.summary);
+            }};
+          setHtml(el, 'limits,speed');
+          el.sections[0].open = true;
+          setHtml(el, 'limits,speed');
+          const draws = el.draws;
+          setHtml(el, 'limits,speed,new');
+          return [draws, el.sections[0].open, el.sections[1].open];
+        })()""",
+    )
+    assert draws == 1, "unchanged content must not be drawn again"
+    assert kept and not other
+
+
+def test_requests_are_drawn_along_the_cables():
+    """The way back from the WAF skipped its switch, so the dots flew beside the cable."""
+    js = _read("live.js")
+    there = re.search(r"const ids = \[(.+?)\];", js)
+    back = re.search(r"if \(reached && !blocked\) ids\.push\((.+?)\);", js)
+    assert there and back
+    hops = re.findall(r'"([A-Z0-9-]+)"', f"{there[1]}, {back[1]}")
+    assert hops == ["FW01", "SW-DMZ", "WAF01", "SW-DMZ", "FW01", "SW-APP", "APP01"]
+
+
+def test_old_events_carry_their_date():
+    """A time alone reads as today; yesterday's block once looked like tonight's."""
+    js = _read("app.js")
+    short = "const tShort = " + js.split("const tShort = ")[1].split("\n};")[0] + "\n};"
+    got = _node(
+        short,
+        run="[new Date(), new Date(Date.now() - 864e5)].map((d) => "
+        "[tShort(d.toISOString()), d.toLocaleDateString([], { day: 'numeric', month: 'short' })])",
+    )
+    (today, today_date), (yesterday, yesterday_date) = got  # type: ignore[misc]
+    assert today_date not in today and yesterday.startswith(yesterday_date)
+
+
+def test_device_panel_shows_every_state_that_still_touches_the_device():
+    js = _read("devices.js")
+    held = set(re.findall(r'"(\w+)"', js.split("const HELD = [")[1].split("]")[0]))
+    assert held == {s.value for s in AFFECTING_STATES}
+
+
+def test_a_long_block_stays_listed_after_120_newer_policies():
+    js = _read("devices.js")
+    fn = "function policiesTouching" + js.split("function policiesTouching")[1].split("\n}\n")[0]
+    block = "{ policy_id: 'old', intent: { kind: 'source_block' } }"
+    newer = "{ policy_id: 'new', intent: { kind: 'watch' } }"
+    data = (
+        f"const L = {{ d: {{ overview: {{ active_policies: [{block}] }}, policies: [{newer}] }} }};"
+    )
+    assert _node(data, fn + "\n}", run="policiesTouching('FW01').map((p) => p.policy_id)") == [
+        "old"
+    ]
+
+
+def test_dropped_connection_count_uses_drops_only():
+    # pf_other counts passes, outbound and IPv6 lines: it is not a number of blocks
+    line = next(x for x in _read("app.js").splitlines() if '"Blocked at the firewall"' in x)
+    assert "pf_block_client" in line and "pf_block_protected" in line and "pf_other" not in line

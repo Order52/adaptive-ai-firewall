@@ -11,7 +11,15 @@ const fmt = (n, d = 2) => {
   const s = Number(n).toFixed(d);
   return s.includes(".") ? s.replace(/\.?0+$/, "") || "0" : s;
 };
-const tShort = (iso) => (iso ? new Date(iso).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" }) : "–");
+// A time alone means "today": anything older carries its date, so old events never look current.
+const tShort = (iso) => {
+  if (!iso) return "–";
+  const d = new Date(iso), now = new Date(), t = d.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" });
+  if (d.toDateString() === now.toDateString()) return t;
+  return `${d.toLocaleDateString([], { day: "numeric", month: "short", ...(d.getFullYear() === now.getFullYear() ? {} : { year: "numeric" }) })}, ${t}`;
+};
+// {"a": 2, "b": 1} as "a 2, b 1", and an empty object as a word instead of "{}".
+const counts = (o) => Object.entries(o || {}).map(([k, v]) => `${k} ${typeof v === "object" ? JSON.stringify(v) : v}`).join(", ") || "none";
 
 let TOKEN = "";
 try { TOKEN = localStorage.getItem("afw_token") || ""; } catch (_) { /* storage blocked */ }
@@ -57,6 +65,14 @@ const STATE = {
   failed: "var(--critical)", rejected: "var(--critical)", pending_approval: "var(--warning)", validated: "var(--neutral)",
   expired: "var(--neutral)", expiring: "var(--neutral)", rolled_back: "var(--neutral)", rollback_pending: "var(--warning)",
 };
+// Redraw only what changed, and leave an opened section open.
+const DRAWN = new WeakMap();
+function setHtml(el, html) {
+  if (DRAWN.get(el) === html) return;
+  const open = new Set([...el.querySelectorAll("details[open] > summary")].map((s) => s.textContent));
+  DRAWN.set(el, html); el.innerHTML = html;
+  el.querySelectorAll("details > summary").forEach((s) => { if (open.has(s.textContent)) s.parentElement.open = true; });
+}
 const badge = (color, label) => `<span class="badge"><i style="background:${color}"></i>${esc(label)}</span>`;
 
 // ------------------------------------------------------------ tooltip
@@ -72,7 +88,7 @@ function lineChart(el, points, { key, label, yMax, refs = [], unit = "" }) {
   const xs = points.map((p) => new Date(p.t).getTime());
   const x0 = xs[0], x1 = Math.max(xs[xs.length - 1], x0 + 1);
   const ys = points.map((p) => Number(p[key]) || 0);
-  const top = yMax ?? Math.max(1, ...ys) * 1.15;
+  const top = yMax ?? Math.max(2, Math.ceil((Math.max(...ys) * 1.15) / 2) * 2); // even, so the middle tick is a whole number
   const X = (t) => L + ((t - x0) / (x1 - x0)) * (W - L - R);
   const Y = (v) => T + (1 - v / top) * (H - T - B);
   const ticks = [0, top / 2, top];
@@ -136,15 +152,15 @@ async function renderBaseline() {
 // ------------------------------------------------------------ renderers
 function renderTiles(o) {
   const r = o.resources, prof = o.profile;
-  const iforest = o.models.find((m) => m.detector === "isolation_forest");
-  const mv = iforest ? iforest.version.split("-") : null;
+  // The model that decides under this strategy, not merely one that is loaded.
+  const ml = o.strategy === "ml", deciding = o.strategy === "static" ? null : o.models.find((m) => m.detector === (ml ? "isolation_forest" : "robust_stats"));
   const tiles = [
     ["Operating mode", o.mode, `strategy: ${o.strategy}`],
     ["Trusted profile", prof ? `v${prof.version}` : "none", prof ? `${prof.windows} windows · ${prof.sources} sources · ${prof.hash}` : "train & promote a profile"],
-    ["ML model", mv ? mv.slice(0, 2).join("-") : "none", iforest ? `${mv[2] || ""} · thr ${fmt(iforest.threshold, 3)} · ${iforest.sha256}` : "no trusted model", true],
+    ["Deciding now", STRATEGY_WORDS[o.strategy] || plain(o.strategy), deciding ? `raises an alarm from ${fmt(deciding.threshold, 2)} · file ${String(deciding.sha256).slice(0, 12)}` : ml || o.strategy === "statistical" ? "no trusted model" : "no model", true],
     ["Live sources", o.live_sources.length, `${o.live_sources.filter((s) => s.risk >= 45).length} elevated or higher`],
     ["Active policies", o.active_policies.length, `${o.pending_approval} pending approval`],
-    ["Controller RSS", `${fmt(r.controller_rss_mb, 0)} MB`, `host avail ${r.system_mem_available_mb} MB · tick p50 ${fmt(r.tick_ms_p50, 1)} ms`],
+    ["Controller memory", `${fmt(r.controller_rss_mb, 0)} MB`, `${r.system_mem_available_mb} MB free · one cycle takes ${fmt(r.tick_ms_p50, 1)} ms`],
   ];
   $("#tiles").innerHTML = tiles.map(([l, v, n, sm]) => `<div class="tile"><div class="label">${esc(l)}</div><div class="value${sm ? " sm" : ""}">${esc(v)}</div><div class="note">${esc(n)}</div></div>`).join("");
   const deg = o.telemetry_degraded;
@@ -175,10 +191,10 @@ async function renderPolicies() {
     const t = p.intent.target;
     const target = t.source_ip || t.route || `${t.country_code} ${t.direction}${t.simulated ? " (SIMULATED)" : ""}`;
     const v = p.verification || {};
-    const ver = Object.keys(v).length ? Object.entries(v).map(([k, x]) => `${esc(k)}=${esc(x)}`).join("<br>") : "–";
-    return `<tr><td>${tShort(p.updated_at)}</td><td>${esc(p.intent.kind)}${p.intent.rate_profile ? ` (${esc(p.intent.rate_profile)})` : ""}${(p.intent.reason_codes || []).includes("interim_until_approved") ? `<br><span class="muted">temporary, until you decide on the longer block</span>` : ""}</td><td class="mono">${esc(target)}</td>
-      <td>${badge(STATE[p.state] || "var(--neutral)", p.state)}</td><td>${esc(p.intent.origin)} / ${esc(p.mode_at_creation)}</td>
-      <td class="mono">${ver}</td><td>${p.expires_at ? tShort(p.expires_at) : "–"}</td>
+    const ver = verificationFacts(v, p.intent.kind).map(esc).join("<br>") || "–";
+    return `<tr><td>${tShort(p.updated_at)}</td><td>${esc(kindWord(p.intent.kind))}${p.intent.rate_profile ? ` (${esc(p.intent.rate_profile)})` : ""}${(p.intent.reason_codes || []).includes("interim_until_approved") ? `<br><span class="muted">temporary, until you decide on the longer block</span>` : ""}</td><td class="mono">${esc(target)}</td>
+      <td>${badge(STATE[p.state] || "var(--neutral)", stateWord(p.state))}</td><td>${esc(originWord(p.intent.origin))}, ${esc(p.mode_at_creation)} mode</td>
+      <td>${ver}</td><td>${p.expires_at ? tShort(p.expires_at) : "–"}</td>
       <td class="acts"><button type="button" data-explain="${esc(p.policy_id)}">Explain</button>${canOperate() && p.state === "pending_approval" ? ` <button type="button" class="primary" data-act="approve" data-id="${esc(p.policy_id)}">Approve</button> <button type="button" data-act="reject" data-id="${esc(p.policy_id)}">Reject</button>` : ""}${canOperate() && ["enforced", "applied_unverified", "applying"].includes(p.state) ? ` <button type="button" data-act="revoke" data-id="${esc(p.policy_id)}">Revoke</button>` : ""}</td></tr>`;
   }).join("");
   tb.querySelectorAll("[data-explain]").forEach((b) => b.addEventListener("click", () => explain(b.dataset.explain)));
@@ -207,51 +223,19 @@ async function explain(id) {
   $("#explain-card").scrollIntoView({ behavior: "smooth" });
 }
 
-async function renderAdaptation() {
-  let a;
-  try { a = await api("/api/adaptation"); } catch (_) { return; }
-  const mon = a.monitor;
-  const reports = a.drift_reports.slice(0, 5).map((d) => `<div class="ev"><b>${tShort(d.detected_at)}</b> · ${esc(d.signals.join(", "))} · <b>${esc(d.assessment)}</b> (${d.distinct_sources} sources)<br><span class="mono">${esc(JSON.stringify(d.details))}</span></div>`).join("");
-  const evals = a.evaluations.slice(0, 3).map((e) => `<div class="ev"><b>Candidate profile v${e.candidate_profile_version}</b> — ${badge(e.passed ? "var(--neutral)" : "var(--critical)", e.passed ? "validation-FPR gate passed" : "gate failed")}<br>${e.checks.map((c) => `<span class="check">${c.passed ? "pass" : "FAIL"} ${esc(c.name)} ${c.value !== null ? `= ${fmt(c.value, 4)}` : ""}${c.limit !== null ? ` (limit ${fmt(c.limit, 4)})` : ""}</span>`).join("<br>")}</div>`).join("");
-  const caveat = `<div class="sub" style="margin-top:6px">“Passed” here is the bootstrap validation-FPR gate only — <b>not</b> a generalization or sensitivity qualification. On unseen users and the predeclared selection gates (P6/P7/A3, <code>RESULTS.md</code>) no candidate has qualified; none is promoted.</div>`;
-  $("#adaptation").innerHTML = `${mon ? `<dl class="kv"><dt>shadow windows accepted</dt><dd>${mon.accepted_windows}</dd><dt>rejected (reputation gate)</dt><dd class="mono">${esc(JSON.stringify(mon.rejected))}</dd><dt>new routes (sources)</dt><dd class="mono">${esc(JSON.stringify(mon.new_routes))}</dd><dt>new app versions</dt><dd class="mono">${esc(JSON.stringify(mon.new_versions))}</dd><dt>shadow anomaly rate</dt><dd>${fmt(mon.shadow_anomaly_rate, 3)}</dd></dl>` : `<div class="empty">No trusted profile loaded.</div>`}
-    <h3>Drift reports</h3>${reports || `<div class="empty">None.</div>`}<h3>Candidate evaluations</h3>${evals ? evals + caveat : `<div class="empty">None.</div>`}`;
-}
-
-async function renderModels() {
-  let ms, ps;
-  try { [ms, ps] = await Promise.all([api("/api/models"), api("/api/profiles")]); } catch (_) { return; }
-  const qual = { trusted: "in use (enforcing in enforce mode)", candidate: "registered — NOT qualified for promotion", retired: "superseded" };
-  const prof = ps.map((p) => `<tr><td>v${p.version}</td><td>${badge(p.status === "trusted" ? "var(--good)" : p.status === "candidate" ? "var(--warning)" : "var(--neutral)", p.status)}</td><td class="sub">${esc(qual[p.status] || "")}</td><td class="num">${p.provenance.n_windows}</td><td class="num">${p.provenance.n_sources}</td><td>${esc(p.provenance.dataset_ids.join(", "))}</td></tr>`).join("");
-  const mods = ms.slice(0, 12).map((m) => { const v = m.validation_metrics; return `<tr><td>${esc(m.detector)}</td><td>p${m.profile_version}</td><td>${esc(m.status)}</td><td class="num">${fmt(v.fpr, 4)}</td><td class="num">${fmt(v.recall, 3)}</td><td class="num">${fmt(v.roc_auc, 3)}</td><td class="num">${fmt(v.mean_latency_us, 0)}</td><td class="num">${v.model_bytes ? fmt(v.model_bytes / 1024, 0) : "–"}</td></tr>`; }).join("");
-  $("#models").innerHTML = `<div class="table-wrap short"><table><thead><tr><th>Profile</th><th>Status</th><th>Qualification</th><th class="num">Windows</th><th class="num">Sources</th><th>Datasets</th></tr></thead><tbody>${prof || `<tr><td colspan="6" class="empty">No profiles.</td></tr>`}</tbody></table></div>
-    <p class="sub">“Candidate” means registered, <b>not</b> that it passed promotion. Qualification is the predeclared generalization + sensitivity evaluation (P1/P6/P7/A3→A4, <code>RESULTS.md</code>): no candidate has qualified, so <b>v2 stays trusted and nothing is promoted</b>. Val FPR below is the bootstrap gate only.</p>
-    <div class="table-wrap short" style="margin-top:6px"><table><thead><tr><th>Detector</th><th>Profile</th><th>Status</th><th class="num">Val FPR</th><th class="num">Val recall</th><th class="num">AUC</th><th class="num">µs/score</th><th class="num">KiB</th></tr></thead><tbody>${mods || `<tr><td colspan="8" class="empty">No models.</td></tr>`}</tbody></table></div>`;
-}
-
-async function renderExperiments() {
-  let ex;
-  try { ex = await api("/api/experiments"); } catch (_) { return; }
-  if (!ex.length) { $("#experiments").innerHTML = `<div class="empty">No experiment results recorded.</div>`; return; }
-  const keys = ["strategy", "scenario", "datasets", "precision", "recall", "fpr", "attack_sources_blocked", "benign_sources_restricted", "median_first_attack_to_block_s", "attack_requests_exposed", "notes"];
-  $("#experiments").innerHTML = `<div class="table-wrap"><table><thead><tr><th>Experiment</th>${keys.map((k) => `<th>${esc(k.replaceAll("_", " "))}</th>`).join("")}</tr></thead><tbody>${ex.slice(0, 60).map((r) => `<tr><td>${esc(r.experiment)}</td>${keys.map((k) => `<td class="${typeof r[k] === "number" ? "num" : ""}">${esc(typeof r[k] === "number" ? fmt(r[k], 3) : Array.isArray(r[k]) ? r[k].join(", ") : r[k] ?? "–")}</td>`).join("")}</tr>`).join("")}</tbody></table></div>`;
-}
-
 function renderTelemetry(o) {
   const t = o.telemetry;
   const sensors = Object.entries(t.sensors || {}).map(([role, s]) => `<dt>sensor ${esc(role)} (mTLS heartbeat)</dt><dd>${badge(s.stale ? "var(--critical)" : s.heartbeat_age_s === null ? "var(--warning)" : "var(--good)", s.stale ? "STALE — evidence degraded" : s.heartbeat_age_s === null ? "awaiting first heartbeat" : `${fmt(s.heartbeat_age_s, 0)} s ago`)}</dd>`).join("");
   if (!Object.keys(t.age_s).length && !Object.keys(t.counts).length && !sensors) {
-    $("#telemetry").innerHTML = `<div class="empty">No telemetry received yet (WAF / app / IDS feeds).</div>`;
+    setHtml($("#telemetry"), `<div class="empty">No telemetry received yet (WAF / app / IDS feeds).</div>`);
     return;
   }
-  $("#telemetry").innerHTML = `<dl class="kv">${sensors}${Object.entries(t.age_s).filter(([k]) => !k.startsWith("heartbeat:")).map(([k, v]) => `<dt>${esc(k)} last seen</dt><dd>${badge(v < 60 ? "var(--good)" : "var(--warning)", `${fmt(v, 0)} s ago`)}</dd>`).join("")}
-    ${Object.entries(t.counts).sort().map(([k, v]) => `<dt>${esc(k)}</dt><dd class="num">${v}</dd>`).join("")}</dl>`;
+  setHtml($("#telemetry"), `<dl class="kv">${sensors}${Object.entries(t.age_s).filter(([k]) => !k.startsWith("heartbeat:")).map(([k, v]) => `<dt>${esc(plain(k))} last message</dt><dd>${badge(EVENT_DRIVEN.includes(k) ? "var(--neutral)" : v < 60 ? "var(--good)" : "var(--warning)", `${fmt(v, 0)} s ago${EVENT_DRIVEN.includes(k) ? " (only sent when something happens)" : ""}`)}</dd>`).join("")}</dl>
+    <details class="more"><summary>Messages counted since the controller started</summary><dl class="kv">${Object.entries(t.counts).sort().map(([k, v]) => `<dt>${esc(k)}</dt><dd class="num">${v}</dd>`).join("")}</dl></details>`);
 }
 
 const kvList = (o) => `<dl class="kv">${Object.entries(o).map(([k, v]) => `<dt>${esc(k)}</dt><dd class="mono">${esc(typeof v === "object" && v !== null ? JSON.stringify(v) : v ?? "–")}</dd>`).join("")}</dl>`;
 const checks = (cs) => cs.map((c) => `<span class="check">${c.passed ? "pass" : "FAIL"} ${esc(c.name)}${c.value !== null && c.value !== undefined ? ` = ${fmt(c.value, 4)}` : ""}${c.limit !== null && c.limit !== undefined ? ` (limit ${fmt(c.limit, 4)})` : ""}${c.detail ? ` — ${esc(c.detail)}` : ""}</span>`).join("<br>");
-
-const nz = (o) => (o && Object.keys(o).length ? o : "none since controller start");
 
 async function renderSessions() {
   let d;
@@ -268,41 +252,11 @@ async function renderSessions() {
     : `<div class="empty">No session has crossed the line since the last start.</div>`}`;
 }
 
-async function renderShadow() {
-  let sh;
-  try { sh = await api("/api/learning/shadow?limit=200"); } catch (_) { return; }
-  const st = sh.status;
-  if (!st) { $("#shadow").innerHTML = `<div class="empty">Online learning disabled.</div>`; return; }
-  const ch = st.challenger || {};
-  const ag = sh.agreement;
-  const learned = sh.recent_learned.slice(0, 6).map((w) => `<tr><td>${tShort(w.learned_at)}</td><td class="mono">${esc(w.source_ip)}</td><td class="num">${fmt(w.champion_score, 3)}</td><td class="num">${w.n_learned_after}</td><td class="mono">${esc(w.fingerprint.slice(0, 12))}</td></tr>`).join("");
-  $("#shadow").innerHTML = `${kvList({
-    mode: st.mode, champion: st.champion_model,
-    "challenger learned / window": `${ch.n_learned ?? 0} / ${ch.window_size ?? "–"}${ch.warm ? "" : " (cold)"}`,
-    "last checkpoint": st.last_checkpoint ? `#${st.last_checkpoint.seq} · n=${st.last_checkpoint.n_learned} · ${tShort(st.last_checkpoint.created_at)}` : "none",
-    quarantine: st.quarantine, "eligible (by stage)": nz(st.counts), "excluded (reason)": nz(st.excluded),
-  })}
-  <h3>Champion vs challenger (last ${ag ? ag.windows : 0} warm windows)</h3>${ag ? kvList({ "both normal": ag.both_normal, "both anomalous": ag.both_anomalous, "champion only": ag.champion_only_anomalous, "challenger only": ag.challenger_only_anomalous }) + `<div class="sub">${esc(ag.note)}</div>` : `<div class="empty">No warm shadow scores yet.</div>`}
-  <h3>Recently learned windows (provenance fingerprint)</h3>${learned ? `<div class="table-wrap short"><table><thead><tr><th>Learned</th><th>Source</th><th class="num">Champion</th><th class="num">n</th><th>Fingerprint</th></tr></thead><tbody>${learned}</tbody></table></div>` : `<div class="empty">Nothing learned: no window passed eligibility.</div>`}`;
-}
-
-async function renderChallenger() {
-  let c;
-  try { c = await api("/api/learning/challenger"); } catch (_) { return; }
-  const p = c.probation;
-  const prob = p ? kvList({ status: p.status, model: p.model_id, parent: p.parent_model_id, until: p.until, windows: p.windows, anomalous: p.anomalous, "baseline rate": fmt(p.baseline_rate, 3) }) : `<div class="empty">No active probation (champion unchanged by online learning).</div>`;
-  const evals = c.evaluations.map((e) => `<div class="ev"><b>${tShort(e.evaluated_at)}</b> ${badge(e.passed ? "var(--good)" : "var(--critical)", e.passed ? "gate passed — candidate frozen, awaiting admin" : "gate failed — not promotable")} · learned ${e.n_learned}<br>${checks(e.checks)}</div>`).join("");
-  const hist = c.history.map((h) => `<div class="ev">${badge(h.status === "active" ? "var(--warning)" : h.status === "rolled_back" ? "var(--critical)" : "var(--good)", h.status)} ${esc(h.model_id)} ${h.reason ? `— ${esc(h.reason)}` : ""}</div>`).join("");
-  const lastFail = (c.evaluations[0]?.checks || []).filter((x) => !x.passed).map((x) => x.name);
-  const summary = `<div class="sub" style="margin-bottom:8px">Lifecycle state: <b>no model promoted</b> (champion unchanged by online learning). The gate is exercised live and ${c.evaluations.length && !c.evaluations[0].passed ? `<b>refuses</b> the challenger${lastFail.length ? ` (${esc(lastFail.join(", "))})` : ""}` : "has no passing candidate"}; a pass needs attack-recall data (team runs) and a human promotion. Promote/probation/rollback mechanics are covered by the M3 lifecycle tests.</div>`;
-  $("#challenger").innerHTML = `${summary}<h3>Probation</h3>${prob}<h3>Gate evaluations</h3>${evals || `<div class="empty">No evaluations yet.</div>`}<h3>Promotion history</h3>${hist || `<div class="empty">No promotions (nothing has qualified).</div>`}`;
-}
-
 async function renderIdsOnly() {
   let as;
   try { as = await api("/api/assessments?limit=400"); } catch (_) { return; }
   const ids = as.filter((a) => a.view === "ids_only").slice(0, 12);
-  $("#ids-only").innerHTML = ids.length ? `<div class="table-wrap short"><table><thead><tr><th>Assessed</th><th>Source</th><th>Score</th><th>Evidence</th></tr></thead><tbody>${ids.map((a) => { const [c, l] = BAND[a.band] || BAND.none; return `<tr><td>${tShort(a.assessed_at)}</td><td class="mono">${esc(a.source_ip)}</td><td>${badge(c, `${fmt(a.score, 1)} ${l}`)}</td><td>${a.evidence.map((e) => esc(e.code)).join(", ")}</td></tr>`; }).join("")}</tbody></table></div>` : `<div class="empty">No IDS-only assessments in the recent history.</div>`;
+  $("#ids-only").innerHTML = ids.length ? `<div class="table-wrap short"><table><thead><tr><th>Assessed</th><th>Source</th><th>Score</th><th>Evidence</th></tr></thead><tbody>${ids.map((a) => { const [c, l] = BAND[a.band] || BAND.none; return `<tr><td>${tShort(a.assessed_at)}</td><td class="mono">${esc(a.source_ip)}</td><td>${badge(c, `${fmt(a.score, 1)} ${l}`)}</td><td>${a.evidence.map((e) => esc(evidenceWord(e.code))).join(", ")}</td></tr>`; }).join("")}</tbody></table></div>` : `<div class="empty">No IDS-only assessments in the recent history.</div>`;
 }
 
 function renderGeo(o) {
@@ -337,11 +291,11 @@ async function renderNetwork() {
   const verdicts = (n.recent || []).filter((v) => v.unfamiliar || v.strong).slice(0, 8);
   const rows = verdicts.map((v) => `<tr><td>${tShort(v.window_end)}</td><td class="mono">${esc(v.source_ip)}</td>
     <td>${badge(v.strong ? "var(--serious)" : "var(--warning)", v.strong ? "strong" : "unfamiliar")}</td>
-    <td class="num">${fmt(v.score, 2)}</td><td class="mono">${esc((v.reasons || []).slice(0, 3).join("; ")) || "–"}</td></tr>`).join("");
+    <td class="num">${fmt(v.score, 2)}</td><td>${esc((v.reasons || []).slice(0, 3).map(networkReason).join("; ")) || "–"}</td></tr>`).join("");
   $("#network").innerHTML = `<dl class="kv">
       <dt>mode</dt><dd>${esc(n.mode || "–")}</dd>
       <dt>calibration</dt><dd>${cal}</dd>
-      <dt>validation</dt><dd class="sub">benign false-unfamiliar rate only (NV2); recall needs attack runs</dd>
+      <dt>validation</dt><dd class="sub">flagged the attacker in 6 of 6 recorded scan and SSH-guessing test runs, replayed offline; false alarms measured separately on normal traffic (NV2)</dd>
       <dt>tracked sources</dt><dd class="num">${w.tracked_sources ?? 0}</dd>
       <dt>windows too late / dropped</dt><dd class="num">${w.too_late ?? 0} / ${w.dropped ?? 0}</dd>
       <dt>verdicts since start</dt><dd>${unfam} unfamiliar, ${strong} strong</dd>
@@ -430,7 +384,7 @@ async function renderFirewall() {
   const rows = (Array.isArray(pol) ? pol : []).slice(0, 5).map((p) => {
     const t = p.intent.target;
     const target = t.source_ip || t.route || `${t.country_code} ${t.direction}${t.simulated ? " (SIMULATED)" : ""}`;
-    return `<tr><td>${tShort(p.updated_at)}</td><td>${esc(p.intent.kind)}</td><td class="mono">${esc(target)}</td><td>${badge(STATE[p.state] || "var(--neutral)", p.state)}</td></tr>`;
+    return `<tr><td>${tShort(p.updated_at)}</td><td>${esc(kindWord(p.intent.kind))}</td><td class="mono">${esc(target)}</td><td>${badge(STATE[p.state] || "var(--neutral)", stateWord(p.state))}</td></tr>`;
   }).join("");
   $("#fw-live").innerHTML = `<div class="fwgrid">
     ${box("FW01 OPNsense", `${dot(fw.reachable)}${fw.reachable ? "reachable" : "UNREACHABLE"}`, esc(fw.error || "API answering; rules read back"))}
@@ -647,7 +601,11 @@ async function loadProtected() {
 }
 
 // ------------------------------------------------------------ status banner
-function computeStatus(o, h, dets) {
+// Amber means "a person should look". A single weak signal is not that: ordinary users raise some every
+// hour (up to 23 unusual windows in two minutes, more than some attackers), and a banner that is always
+// amber is not read. It turns amber when the AI wanted to act, when the WAF, login or intrusion evidence
+// put a source on the watch list, or when the session detector, which flagged 0 of 100 users, saw somebody.
+function computeStatus(o, h, dets, pols = [], sessions = null) {
   const bad = [], warn = [], good = [];
   const be = (n) => (h.backends || []).find((b) => b.backend === n) || {};
   if (!be("opnsense").reachable) bad.push("FW01 firewall API is not reachable"); else good.push("FW01 firewall reachable");
@@ -663,13 +621,24 @@ function computeStatus(o, h, dets) {
   const hot = (o.live_sources || []).filter((s) => s.risk >= 45);
   hot.forEach((s) => warn.push(`Suspicious source ${s.source_ip || s.source} (risk ${fmt(s.risk, 0)})`));
   const recent = (dets || []).filter((d) => !isProtected(d.source_ip)).filter((d) => Date.now() - new Date(d.window_end).getTime() < 15 * 60 * 1000);
-  if (recent.length) warn.push(`${recent.length} anomalous window${recent.length > 1 ? "s" : ""} in the last 15 min`);
+  const lately = (iso) => Date.now() - new Date(iso).getTime() < 15 * 60 * 1000, n = (k, w) => `${k} ${w}${k > 1 ? "s" : ""}`;
+  const judged = sessions && ["observing", "acting"].includes(sessions.state);
+  const strange = judged ? sessions.sightings.filter((s) => lately(s.last_seen) && !isProtected(s.source_ip)) : [];
+  if (strange.length) warn.push(`${n(strange.length, "source")} behaved unlike any user: ${strange.slice(0, 3).map((s) => s.source_ip).join(", ")}`);
+  const watchedFor = new Set((pols || []).filter((p) => p.intent.kind === "watch" && lately(p.created_at) && !(p.intent.reason_codes || []).includes("anomaly_only_observe")).map((p) => p.intent.target.source_ip));
+  if (watchedFor.size) warn.push(`${n(watchedFor.size, "source")} watched after an alert: ${[...watchedFor].slice(0, 3).join(", ")}`);
+  // Without a working session detector nothing else tells a scraper from a user, so every unusual window counts.
+  if (recent.length) (judged ? good : warn).push(`${recent.length} unusual window${recent.length > 1 ? "s" : ""} in the last 15 min, listed under Threats`);
+  const acted = new Set((pols || []).filter((p) => p.intent.origin === "ai" && p.intent.kind !== "watch" && lately(p.created_at)).map((p) => p.intent.target.source_ip || p.intent.kind));
+  if (acted.size) warn.push(`The AI decided to restrict ${acted.size} source${acted.size > 1 ? "s" : ""} in the last 15 min`);
   if (o.pending_approval) warn.push(`${o.pending_approval} decision${o.pending_approval > 1 ? "s" : ""} waiting for your approval`);
-  if (o.active_policies.length) good.push(`${o.active_policies.length} active restriction${o.active_policies.length > 1 ? "s" : ""}`);
-  good.push(o.mode === "monitor" ? "monitor mode: the AI is not enforcing anything" : `${o.mode} mode`);
+  const held = o.active_policies.filter((p) => p.intent.kind !== "watch").length, watched = o.active_policies.length - held;
+  if (held) good.push(`${held} active restriction${held > 1 ? "s" : ""}`);
+  if (watched) good.push(`${watched} source${watched > 1 ? "s" : ""} on the watch list`);
+  good.push(o.mode === "monitor" ? "monitor mode: the AI only records" : `${o.mode} mode`);
   const level = bad.length ? "bad" : hot.length ? "alert" : warn.length ? "warn" : "ok";
   const title = { bad: "System needs attention", alert: "Possible malicious activity", warn: "Watch: something needs a look", ok: "All clear" }[level];
-  const sub = { bad: "A component is down or silent; detection may be blind.", alert: "A source is behaving like an attacker. Open Threats.", warn: "Nothing dangerous detected, but review the items below.", ok: "No suspicious activity. Firewall, WAF and sensors are healthy." }[level];
+  const sub = { bad: "A component is down or silent; detection may be blind.", alert: "A source is behaving like an attacker. Open Threats.", warn: "No source is attacking right now; review the items below.", ok: "No source needs action. Firewall, WAF and sensors are healthy." }[level];
   return { level, title, sub, items: [...bad, ...warn].concat(level === "ok" || !bad.length ? good : []) };
 }
 async function renderStatus() {
@@ -678,7 +647,11 @@ async function renderStatus() {
   let h = {}, dets = [];
   try { h = await api("/api/health"); } catch (_) { /* keep empty */ }
   try { dets = await api("/api/detections?limit=30&anomalous=true"); } catch (_) { /* optional */ }
-  const s = computeStatus(overview, h, dets);
+  let pols = [];
+  try { pols = await api("/api/policies?limit=60"); } catch (_) { /* optional */ }
+  let sessions = null;
+  try { sessions = await api("/api/sessions?limit=20"); } catch (_) { /* treated as not working */ }
+  const s = computeStatus(overview, h, dets, pols, sessions);
   const el = $("#status");
   el.className = "status " + s.level;
   el.querySelector(".status-title").textContent = s.title;
@@ -694,7 +667,7 @@ async function renderDetections() {
   try { ds = await api("/api/detections?limit=25&anomalous=true"); } catch (_) { return; }
   const tb = $("#detections tbody");
   if (!ds.length) { tb.innerHTML = `<tr><td colspan="5" class="empty">No anomalous windows recorded. The detectors are running; they flag nothing right now.</td></tr>`; return; }
-  tb.innerHTML = ds.map((d) => `<tr><td>${tShort(d.window_end)}</td><td class="mono">${esc(d.source_ip)}${isProtected(d.source_ip) ? " " + badge("var(--neutral)", "lab infrastructure") : ""}</td><td>${esc(d.detector)}</td><td class="num">${fmt(d.score, 3)} / ${fmt(d.threshold, 3)}</td><td class="num">${esc(d.n_requests)}</td></tr>`).join("");
+  tb.innerHTML = ds.map((d) => `<tr><td>${tShort(d.window_end)}</td><td class="mono">${esc(d.source_ip)}${isProtected(d.source_ip) ? " " + badge("var(--neutral)", "lab infrastructure") : ""}</td><td>${esc(DETECTOR_WORDS[d.detector] || plain(d.detector))}</td><td class="num">${fmt(d.score, 3)} / ${fmt(d.threshold, 3)}</td><td class="num">${esc(d.n_requests)}</td></tr>`).join("");
 }
 function renderNetSummary() {
   const c = ((overview || {}).telemetry || {}).counts || {};
@@ -704,7 +677,7 @@ function renderNetSummary() {
     ${box("DNS lookups", c.net_dns, "names resolved by lab clients")}
     ${box("TLS sessions", c.net_tls, "encrypted sessions observed")}
     ${box("Unfamiliar behaviour", c.net_unfamiliar, "windows unlike the benign baseline")}
-    ${box("Firewall-dropped packets", c.pf_other, "pf log lines received")}
+    ${box("Blocked at the firewall", (c.pf_block_client || 0) + (c.pf_block_protected || 0), "inbound IPv4 packets pf blocked (logged)")}
     ${box("Telemetry messages", c.received, "all sensors, since start")}
   </div>`;
 }
@@ -801,7 +774,7 @@ const liveShowing = () => { const t = document.querySelector('.tab[data-tab="liv
 async function slow(force) {
   if (document.hidden) return;
   if (liveShowing() && !force) { renderStatus(); return; }
-  renderStatus(); renderDetections(); renderConfig(); renderControls(); renderFirewall(); renderPolicies(); renderAdaptation(); renderShadow(); renderSessions(); renderChallenger(); renderIdsOnly(); renderModels(); renderNetwork(); renderAuthCtl(); renderExperiments(); renderAudit(); renderDemo(); if (selected) renderBaseline(); }
+  renderStatus(); renderDetections(); renderConfig(); renderControls(); renderFirewall(); renderPolicies(); renderLearning(); renderResults(); renderSessions(); renderIdsOnly(); renderNetwork(); renderAuthCtl(); renderExperiments(); renderAudit(); renderDemo(); if (selected) renderBaseline(); }
 
 loadRole().then(() => { refresh(); slow(); });
 setInterval(refresh, 2000);

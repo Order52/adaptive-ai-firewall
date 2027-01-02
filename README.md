@@ -13,17 +13,17 @@ closes the loop between them:
 
 > **Observe → Detect → Correlate → Decide → Validate → Enforce → Verify → Learn.**
 
-Three unsupervised ML detectors turn raw traffic into a 0–100 evidence score. A
+A model that learned only from ordinary users scores how unusual each source behaves. That is added to what the
+WAF, the login guard and the intrusion sensor saw, as one 0–100 evidence score. A
 non-ML validator has final veto power over every action. A background "shadow"
 model continuously retrains itself and is evaluated against the live one — but a
 challenger can only replace the live model after it passes a safety gate **and** a
 human approves the promotion. Nothing the system learns from live traffic ever
 reaches the real firewall unsupervised.
 
-![Operator dashboard, live on real lab traffic](docs/figures/fig-e-dashboard-live.png)
-*The operator dashboard, rendered live against real lab traffic — operating mode,
-trusted model, live risk scores, policy lifecycle, model/profile versions, and the
-audit trail, all on one screen.*
+![The dashboard during a web attack on the lab](docs/figures/fig-g-dashboard-attack.png)
+*The dashboard during a real attack in the lab, in presenter view: who is attacking, the evidence and
+its score, what the AI decided, and the restriction read back from the device.*
 
 ## Start here
 
@@ -37,6 +37,8 @@ audit trail, all on one screen.*
 | Full milestone-by-milestone status and acceptance gates | [`docs/PROJECT_STATUS.md`](docs/PROJECT_STATUS.md) |
 | The direct final-report answer: demonstrated, failed, still open, vs. the original vision | [`docs/FINAL_REPORT.md`](docs/FINAL_REPORT.md) |
 | How this is tested, scanned, and shipped as a container | [`docs/CI_CD.md`](docs/CI_CD.md) |
+| Test cases and test reports, including what was not tested | [`docs/qa/`](docs/qa/README.md) |
+| How to change something here: branches, tests, reviews | [`CONTRIBUTING.md`](CONTRIBUTING.md) |
 
 ## What's real vs. simulated
 
@@ -90,7 +92,7 @@ docker run -p 8080:8080 -v $PWD/config:/app/config:ro \
   ghcr.io/order52/adaptive-ai-firewall:latest
 ```
 
-Dashboard over an SSH tunnel:
+Dashboard, topology and desktops from another computer: `docs/REMOTE_ACCESS.md`. Dashboard only, over an SSH tunnel:
 ```bash
 ssh -N -L 18080:10.77.50.10:8080 gns3@<host>
 # then open https://localhost:18080/
@@ -222,7 +224,7 @@ The "Start here" table above covers what most readers need. Everything else:
 |---|---|
 | `docs/VALIDATION_MATRIX.md` | Every acceptance criterion → tests → evidence |
 | `docs/COMPONENT_INVENTORY.md` | Nodes, ports, source tree, entry points |
-| `docs/ARCHITECTURE_DECISIONS.md` | Architecture decision records (ADR-001…057) |
+| `docs/ARCHITECTURE_DECISIONS.md` | Architecture decision records (ADR-001…058) |
 | `docs/AI_RESEARCH.md` | Research question, contribution, detectors, leakage controls |
 | `docs/ADAPTATION_DESIGN.md` | Online learning, promotion gate, rollback, in depth |
 | `docs/EXPERIMENTS.md` / `docs/RESULTS.md` | Methodology and measured results, including negative ones |

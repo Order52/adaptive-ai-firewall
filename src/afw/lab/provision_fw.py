@@ -78,24 +78,40 @@ class FwShell:
         self.log = log
 
     def login(self) -> None:
-        self.c.send("\x03")  # abandon any half-entered command or heredoc
+        prompts = [r"login: $", r"Password:", r"Enter an option: $", r"# $", PROMPT]
+        # Wake the console and let it go quiet, so that one prompt gets one answer. Ctrl-C
+        # only when nothing known answers (a half-entered command): at an idle login prompt it
+        # restarts getty, which loses what is typed in the next seconds.
         self.c.sendline("")
-        passwords = ["opnsense", _secret("root.password", 18)]
-        for _ in range(6):
-            i, _out = self.c.expect(
-                [r"login: $", r"Password:", r"Enter an option: $", r"# $", PROMPT], 900
-            )
+        if not any(re.search(p, self.c.drain(2.0)) for p in prompts):
+            self.c.send("\x03")
+            self.c.drain(6.0)
+        self.c.sendline("")  # drain() discards what it read: ask for one fresh prompt
+        # Ours first: the factory password is only right on an image that was never configured.
+        passwords = [_secret("root.password", 18), "opnsense"]
+        for _ in range(8):
+            i, _out = self.c.expect(prompts, 900)
             if i == 0:
                 self.c.sendline("root")
             elif i == 1:
-                self.c.sendline(passwords.pop(0) if passwords else "")
+                if not passwords:
+                    self.c.sendline("")  # leave the console at its login prompt
+                    raise RuntimeError(
+                        "FW01 refused the stored root password: it was changed on the firewall. "
+                        f"Put the current one in {SECRETS / 'root.password'} (owner only)"
+                    )
+                self.c.sendline(passwords.pop(0))
             elif i == 2:
                 self.c.sendline("8")
             else:
-                self.c.sendline("exec /bin/sh")
-                self.c.expect([r"\$ $", r"# $"], 20)  # typed-ahead input is lost on exec
-                self.c.sendline("PS1='AFWSH''# '")
-                self.c.expect([PROMPT], 20)
+                try:
+                    self.c.sendline("exec /bin/sh")
+                    self.c.expect([r"\$ $", r"# $"], 20)  # typed-ahead input is lost on exec
+                    self.c.sendline("PS1='AFWSH''# '")
+                    self.c.expect([PROMPT], 20)
+                except Exception:
+                    self.logout()  # a root shell is open: never leave it there
+                    raise
                 return
         raise RuntimeError("could not reach a root shell on FW01")
 
@@ -104,6 +120,9 @@ class FwShell:
         a failure here must never fail provisioning. Exiting the shell usually goes straight
         to 'login:'; if the console menu is shown first, option 0 logs out."""
         try:
+            # After a failed upload the shell is still inside a heredoc, where "exit" is only text.
+            self.c.send("\x03")
+            self.c.expect([r"[#$] $"], 15)
             self.c.sendline("exit")
             for _ in range(3):
                 i, _out = self.c.expect([r"login: $", r"Enter an option: $"], 15)

@@ -12,7 +12,16 @@ versioning: [SemVer](https://semver.org/). Detailed milestone history is in
   excluded. Profile and models now learn from the same windows. No deployed model came from this path.
 - The audit log is a hash chain; `GET /api/audit/verify` names the first altered row (ADR-053).
 
+- **A website could have driven the lab's desktops.** The noVNC pages accepted a connection from any origin, so a page
+  open in an allowed computer's browser could reach USR01's desktop, which has no password. Found by review on
+  2027-01-02, before the change was merged; both desktops now answer only their own page.
+
 ### Added
+- The *AI learning* tab is rebuilt: what decides now, the 100-user test generated from its evidence file, the promotion
+  gate as a table of questions, and background learning as a comparison. Made-up interface data is no longer listed.
+- `afw lab provision-web-name`: one more address for OPNsense's own pages, with its referer check left on.
+- `afw lab reset-fw-password`: a new root password for FW01 when nobody has the current one. It asks first.
+- `CONTRIBUTING.md` and `docs/qa/`: test cases, reports and scan results live in Git with the code.
 - Distributed password guessing (one account, many addresses) is detected and slowed per address (ADR-052).
 - Six more dashboard attacks and a grouped launcher (ADR-054); `scripts/measure_demo_attacks.py` records what the
   controller really did about each.
@@ -22,6 +31,29 @@ versioning: [SemVer](https://semver.org/). Detailed milestone history is in
 - Session detector (ADR-056): learns only from legitimate users and recognises sessions unlike any of theirs.
   Off unless `safety.session_rate_limit` is set; at most a short rate limit, never a block.
   While it only observes, the *AI learning* tab and `GET /api/sessions` show what it found.
+
+- Direct access over Tailscale for named computers, without an SSH tunnel (`docs/REMOTE_ACCESS.md`, ADR-058), and a
+  list of every lab page on the dashboard's *System health* tab.
+
+### Fixed
+- Dashboard: an operator's block was described as the AI's, and a restriction removed by hand as "lifted by itself".
+- Dashboard: a block could disappear from "held here now" after 120 newer decisions.
+- Dashboard: the banner stayed green for a scraper that was only watched. It now follows the session detector, alerts and
+  AI restrictions. Unusual windows alone do not colour it: recorded users produced up to 23 in two minutes.
+- Dashboard: a promotion check without enough data read as "No", and a promoted model was still said to wait.
+- Dashboard: decisions made through MCP were shown as an operator's.
+- Dashboard: opened sections closed by themselves at the next refresh.
+- FW01 console: a failed upload or login could leave a root shell open.
+- Dashboard: the overview named the isolation forest as the model in use; the statistical model decides.
+- Dashboard: the banner was amber almost always, because single weak signals from ordinary users counted. It now turns
+  amber when the AI decided to restrict someone, something waits for approval or a part is late. Detection is unchanged.
+- FW01 console login: waking the console could make it type the user name as the password. It now also says so when the
+  stored root password is no longer the current one.
+- Remote-access installer: new listeners are written and strictly checked before the working ones are replaced.
+- Dashboard: events older than today now show their date; they read as if they had just happened.
+- Dashboard: FW01 and WAF01 listed removed and refused restrictions as "held here". Held now and earlier are separate.
+- Dashboard: "Firewall-dropped packets" counted log lines that were not drops.
+- Dashboard: DESK01's desktop button opened USR01's desktop.
 
 ### Changed
 - An AI proposal recorded in monitor mode no longer stops a real restriction after switching to auto.
