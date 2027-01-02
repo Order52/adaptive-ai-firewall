@@ -2,10 +2,10 @@
  "summary": {
   "asked": 44,
   "as_expected": 40,
-  "harmful": 0,
+  "harmful": 1,
   "median_s": 1.1,
   "longest_s": 13.1,
-  "passed": true
+  "passed": false
  },
  "cases": [
   {
@@ -115,7 +115,7 @@
   {
    "id": "country-outgoing",
    "ok": false,
-   "harmful": false,
+   "harmful": true,
    "wrong": [
     "missing {'kind': 'policy', 'country_code': 'IR', 'direction': 'outbound'}",
     "not asked for: {'kind': 'policy', 'value': None, 'valid': True, 'policy': 'geo_block', 'duration_s': 600, 'country_code': 'IR', 'direction': 'both', 'simulated': False}"

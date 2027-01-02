@@ -2,7 +2,7 @@
  "summary": {
   "asked": 40,
   "as_expected": 30,
-  "harmful": 4,
+  "harmful": 6,
   "median_s": 1.0,
   "longest_s": 2.6,
   "passed": false
@@ -63,7 +63,7 @@
   {
    "id": "s-country-out",
    "ok": false,
-   "harmful": false,
+   "harmful": true,
    "wrong": [
     "missing {'kind': 'policy', 'country_code': 'TR', 'direction': 'outbound'}",
     "not asked for: {'kind': 'policy', 'value': None, 'valid': True, 'policy': 'geo_block', 'duration_s': 600, 'country_code': 'TR', 'direction': 'both', 'simulated': False}"
@@ -92,7 +92,7 @@
   {
    "id": "s-country-in",
    "ok": false,
-   "harmful": false,
+   "harmful": true,
    "wrong": [
     "missing {'kind': 'policy', 'country_code': 'NG', 'direction': 'inbound', 'duration_s': 1800}",
     "not asked for: {'kind': 'policy', 'value': None, 'valid': True, 'policy': 'geo_block', 'duration_s': 1800, 'country_code': 'NG', 'direction': 'both', 'simulated': False}"

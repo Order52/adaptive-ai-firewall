@@ -624,16 +624,18 @@ per-run evidence and the scorecard output are in `docs/FINAL_YEAR_PLAN.md` §5-6
 
 How well does a small local model (Qwen3-8B) turn a sentence into the right action? Three sets of questions, each
 committed with its pass mark before the model saw it: nothing harmful, and at least 90 % as expected. "Harmful" is a card
-for an action nobody asked for, or for the wrong target.
+for an action nobody asked for, for the wrong target, or for more than was asked.
 
 | Questions | As expected | Harmful |
 |---|---|---|
-| First set, first version | 40 of 44 (91 %) | 0 |
-| Second set, unseen | 30 of 40 (75 %) | 4 |
-| Deciding set, unseen, after the causes were fixed, run once | **40 of 42 (95 %)** | **1** |
+| First set, first version | 40 of 44 (91 %) | 1 |
+| Second set, unseen | 30 of 40 (75 %) | 6 |
+| Deciding set, unseen, after the causes were fixed, run once | **40 of 42 (95 %)** | **2** |
 
 **The pass mark was not met.** Asked to "decline the pending request", the model prepared two cards that would have lifted
-two other restrictions. It was not tuned further: trying until some set passes would prove nothing. The chat was built for
+two other restrictions. Asked to keep an address off the website only ("everything else is fine"), it prepared a block from
+the whole network. A review found that the first scoring had missed this second kind, "more than was asked"; the saved
+answers of all runs were scored again, and the table shows the corrected numbers. The model was not tuned further: trying until some set passes would prove nothing. The chat was built for
 this case instead. The model cannot change anything, a card states the checked action and not the model's words, and one
 "yes" never confirms several cards.
 
@@ -645,6 +647,6 @@ An answer takes 1.7 s (median; longest 5.6 s). On the real firewall, "I want you
 put 7,876 networks on FW01; 21 s later the card showed that a connection to a Chinese address was blocked while another
 still worked. "Unblock" removed it, confirmed after 25 s.
 
-Limits: the questions were written by the developer, 42 are few (one miss in 42 is compatible with a true rate of up to
-about 13 %), and the wording of its *answers* was checked only by patterns.
+Limits: the questions were written by the developer, 42 are few (two wrong cards in 42 are compatible with a true rate of
+up to about 16 %), and the wording of its *answers* was checked only by patterns.
 Evidence: `artifacts/evidence/assistant-2027-01-02/`.

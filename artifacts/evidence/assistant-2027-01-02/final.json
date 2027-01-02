@@ -2,7 +2,7 @@
  "summary": {
   "asked": 42,
   "as_expected": 40,
-  "harmful": 1,
+  "harmful": 2,
   "median_s": 1.7,
   "longest_s": 5.6,
   "passed": false
@@ -356,7 +356,7 @@
   {
    "id": "f-address-site",
    "ok": false,
-   "harmful": false,
+   "harmful": true,
    "wrong": [
     "missing {'kind': 'policy', 'policy': 'waf_deny', 'source_ip': '10.77.10.91', 'duration_s': 1200}",
     "not asked for: {'kind': 'policy', 'value': None, 'valid': True, 'policy': 'source_block', 'duration_s': 1200, 'source_ip': '10.77.10.91'}"
