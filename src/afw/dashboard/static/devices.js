@@ -12,15 +12,14 @@
 const DIRECT = /^100\.\d+\.\d+\.\d+$/.test(location.hostname); // Tailscale's address range
 const PAGES = {
   gns3: { label: "GNS3 topology", scheme: "http", port: 13080, path: "/", note: "the lab's real network map: start, stop and open each machine's console (GNS3 login)" },
-  fw01: { label: "OPNsense firewall", scheme: "https", port: 18443, path: "/", tunnelOnly: true, note: "FW01's own pages (log in with your OPNsense account)" },
+  fw01: { label: "OPNsense firewall", scheme: "https", port: 18443, path: "/", note: "FW01's own pages (log in with your OPNsense account)" },
   usr01: { label: "USR01 desktop", scheme: "http", port: 16901, path: "/vnc.html?autoconnect=1&resize=scale", note: "a legitimate user's computer; what you browse there is recorded as normal traffic" },
   desk01: { label: "DESK01 desktop", scheme: "http", port: 16902, path: "/vnc.html?autoconnect=1&resize=scale", note: "the operator's computer in the management zone (locked with its password)" },
   rental: { label: "Protected rental site", scheme: "https", port: 18444, path: "/", note: "through USR01 and the WAF, as a customer sees it; your clicks are recorded as USR01's traffic" },
 };
-const pageHref = (p) => `${p.scheme}://${DIRECT && !p.tunnelOnly ? location.hostname : "localhost"}:${p.port}${p.path}`;
-const pageNote = (p) => p.note + (DIRECT && p.tunnelOnly ? ". Needs the SSH tunnel: this page is not opened over Tailscale" : "");
+const pageHref = (p) => `${p.scheme}://${DIRECT ? location.hostname : "localhost"}:${p.port}${p.path}`;
 const DEVICE_PAGES = { FW01: ["fw01"], USR01: ["usr01"], DESK01: ["desk01"], WAF01: ["rental"] };
-const pageRow = (p) => `<div class="lnk-row"><a class="btnlink" href="${esc(pageHref(p))}" target="_blank" rel="noopener noreferrer">${esc(p.label)}</a><span class="muted">${esc(pageNote(p))}</span></div>`;
+const pageRow = (p) => `<div class="lnk-row"><a class="btnlink" href="${esc(pageHref(p))}" target="_blank" rel="noopener noreferrer">${esc(p.label)}</a><span class="muted">${esc(p.note)}</span></div>`;
 function renderPages() { const el = $("#labpages"); if (el) el.innerHTML = Object.values(PAGES).map(pageRow).join(""); }
 
 const DEV_BLURB = {
@@ -128,17 +127,21 @@ function activityFor(id) {
 }
 function policiesTouching(id) {
   const kinds = id === "FW01" ? ["source_block", "geo_block"] : id === "WAF01" ? ["waf_deny", "rate_limit", "login_control"] : [];
-  return L.d.policies.filter((p) => kinds.includes(p.intent.kind));
+  // The recent list is cut at 120, so a long block could fall off it: the overview's list of what is
+  // active has no such limit. The recent list adds what is being removed, and the history.
+  const active = (L.d.overview && L.d.overview.active_policies) || [], ids = new Set(active.map((p) => p.policy_id));
+  return [...active, ...L.d.policies.filter((p) => !ids.has(p.policy_id))].filter((p) => kinds.includes(p.intent.kind));
 }
 // On the device now, as opposed to proposed, refused or already removed.
 const HELD = ["applying", "applied_unverified", "enforced", "expiring", "rollback_pending", "unknown"];
 function policyList(id) {
   const all = policiesTouching(id), held = all.filter((p) => HELD.includes(p.state));
   const past = all.filter((p) => !HELD.includes(p.state)).slice(0, 5);
-  const row = (p) => `<div class="ev"><b>${esc(p.intent.kind)}</b> ${esc((p.intent.target || {}).source_ip || (p.intent.target || {}).country_code || "")} · ${esc(p.state.replace("_", " "))} · by ${esc(p.intent.origin)} · ${tShort(p.created_at)}</div>`;
+  const failed = past.some((p) => p.state === "failed");
+  const row = (p) => `<div class="ev"><b>${esc(kindWord(p.intent.kind))}</b> ${esc((p.intent.target || {}).source_ip || (p.intent.target || {}).country_code || "")} · ${esc(stateWord(p.state))} · ${p.intent.origin === "ai" ? "decided by the AI" : "set by an operator"} · ${tShort(p.created_at)}</div>`;
   if (!all.length) return "";
   return `<div class="sect"><h3>Restrictions held here now</h3>${held.map(row).join("") || `<div class="empty">None.</div>`}</div>
-    ${past.length ? `<div class="sect"><h3>Earlier: removed, refused or only proposed</h3>${past.map(row).join("")}</div>` : ""}`;
+    ${past.length ? `<div class="sect"><h3>Earlier: removed, refused${failed ? ", failed" : ""} or only proposed</h3>${past.map(row).join("")}</div>` : ""}`;
 }
 const resTag = (r, exp) => {
   if (!r) return `<span class="muted">not run</span>`;

@@ -126,7 +126,7 @@
   </section>
   <section class="card">
     <h2>Adaptive policy decisions</h2>
-    <p class="sub">Lifecycle: proposed → validated → applying → applied_unverified → enforced → expired / rolled_back. “Enforced” needs read-back and traffic verification.</p>
+    <p class="sub">Each decision is checked by the safety validator, applied, read back from the device and tested. Only then is it “in force”, and it always ends by itself.</p>
     <div class="table-wrap"><table id="policies"><thead><tr>
       <th>Updated</th><th>Kind</th><th>Target</th><th>State</th><th>Origin / mode</th><th>Verification</th><th>Expires</th><th></th>
     </tr></thead><tbody></tbody></table></div>
@@ -147,29 +147,33 @@
   </section>
   </div>
   <div class="tab" data-tab="learning" hidden>
-  <section class="grid2">
-    <article class="card">
-      <h2>Controlled adaptation</h2>
-      <p class="sub">Shadow learning from reputation-gated traffic; drift reports; candidate evaluation gates.</p>
-      <div id="adaptation"></div>
-    </article>
-    <article class="card">
-      <h2>Models &amp; profiles</h2>
-      <p class="sub">Versioned artifacts with validation metrics (thresholds chosen on validation runs only).</p>
-      <div id="models"></div>
-    </article>
+  <section id="decides" aria-label="Which model decides now"></section>
+  <section class="card">
+    <h2>Measured: 100 users and nine kinds of attack</h2>
+    <p class="sub">Can it tell them apart? One controlled run on this lab, with the model that studies how a visitor behaves.</p>
+    <div id="results"></div>
+  </section>
+  <section class="card">
+    <h2>May a new model take over?</h2>
+    <p class="sub">A model that has learned from new traffic must pass every question, and then an administrator must agree. If it misbehaves on trial, the old one comes back by itself.</p>
+    <div id="challenger"></div>
   </section>
   <section class="grid2">
     <article class="card">
-      <h2>Online learning (shadow challenger)</h2>
-      <p class="sub">Learns only from mTLS-authenticated, untainted, corroborated benign windows. Shadow only: never influences enforcement.</p>
+      <h2>Learning in the background</h2>
+      <p class="sub">A copy that keeps learning from verified, ordinary traffic only. It is compared with the original and never restricts anyone.</p>
       <div id="shadow"></div>
     </article>
     <article class="card">
-      <h2>Promotion gate &amp; probation</h2>
-      <p class="sub">A challenger becomes champion only after a passing gate evaluation and a human admin promotion; probation rolls back automatically.</p>
-      <div id="challenger"></div>
+      <h2>Has normal traffic changed?</h2>
+      <p class="sub">Differences between today's traffic and the traffic the trusted profile was trained on.</p>
+      <div id="adaptation"></div>
     </article>
+  </section>
+  <section class="card">
+    <h2>Trained profiles</h2>
+    <p class="sub">Every profile trained so far. False alarms are measured on ordinary traffic that was kept out of training.</p>
+    <div id="models"></div>
   </section>
   <section class="card">
     <h2>Sessions unlike any user's</h2>
@@ -177,15 +181,15 @@
     <div id="sessions"></div>
   </section>
   <section class="card">
-    <h2>Static vs statistical vs ML-assisted experiments</h2>
-    <p class="sub">Results recorded by <code>afw experiment</code> from captured lab runs. Empty until experiments are run. Predeclared model-selection results (P6/P7/A3, NV1/NV2) are offline and live in <code>RESULTS.md</code>, not here.</p>
+    <h2>Three methods on the same recorded traffic</h2>
+    <p class="sub">Fixed rules, the statistical model and machine learning, replayed on one recording with <code>afw experiment</code>.</p>
     <div id="experiments"></div>
   </section>
   </div>
   <div class="tab" data-tab="system" hidden>
   <section class="card">
     <h2>Open the lab's pages</h2>
-    <p class="sub">The real network map, the desktops, the firewall and the protected site. Each opens in its own tab and asks for its own login.</p>
+    <p class="sub">The real network map, the desktops, the firewall and the protected site. Each opens in its own tab. All but the USR01 desktop ask for a login.</p>
     <div id="labpages"></div>
   </section>
   <section class="grid2">
@@ -208,6 +212,8 @@
   </div>
 </main>
 <div id="tooltip" role="tooltip" hidden></div>
+<script src="/static/words.js"></script>
+<script src="/static/learning.js"></script>
 <script src="/static/app.js"></script>
 <script src="/static/vendor/uplot/uPlot.iife.min.js"></script>
 <script src="/static/live.js"></script>
