@@ -118,7 +118,7 @@ def test_refused_and_forbidden_cards_cannot_be_confirmed():
         ("done('rejected')", "Refused by the safety check.", "bad"),
         ("new Error('another restriction is being applied')", "Not done. Another", "bad"),
         ("done('applied_unverified')", "still confirming it", "done"),
-        ("done('rollback_pending')", "Not done. The same restriction", "bad"),
+        ("done('rollback_pending')", "Nothing was changed. The same restriction", "bad"),
     ],
 )
 def test_a_result_is_reported_as_it_is(result: str, says: str, tone: str):
@@ -252,3 +252,58 @@ def test_the_panel_is_reachable_and_hidden_when_signed_out():
         "/api/assistant",
         "/api/policies/",
     }
+
+
+def test_a_block_that_is_already_in_force_is_not_reported_as_done():
+    r = _run(
+        "const old = {state: 'enforced', expires_at: '2027-01-02T08:41:35Z',"
+        " intent: {kind: 'source_block', duration_s: 300}, verification: {readback: true}};"
+        "const asked20 = card({body: {...body('10.77.10.40'), duration_s: 1200}});"
+        "replies.push(cards({...asked20, valid: false, policy: old, problems: ['end it first']}));"
+        "await chatSay('make it 20 minutes');"
+        "return {log: $('#chat-log').innerHTML, late: chatOutcome(asked20, old)};"
+    )
+    assert "already in force until" in r["log"] and "nd it first" in r["log"]
+    assert "data-chat-yes" not in r["log"] and "safety check" not in r["log"]
+    # the same when it came into force between the card and the click
+    assert r["late"][0] == "bad" and "Nothing was changed" in r["late"][1]
+
+
+def test_cards_say_how_much_and_how_long():
+    r = _run(
+        "const i = {kind: 'rate_limit', rate_profile: 'strict', duration_s: 3600,"
+        " target: {type: 'source', source_ip: '10.77.10.51'}};"
+        "return [chatAction(card({kind: 'approve', policy: {policy_id: 'p', intent: i}})).detail,"
+        " chatAction(card({body: {...i}})).title];"
+    )
+    assert r == ["Slow down a lot: 10.77.10.51, for 1 hour", "Slow down a lot: 10.77.10.51"]
+
+
+@pytest.mark.parametrize("kind", ["attack", "stop_attack"])
+def test_an_attack_that_did_not_start_or_stop_is_not_called_a_success(kind: str):
+    r = _run(
+        f"return chatOutcome(card({{kind: '{kind}'}}), {{state: 'error', error: 'ssh timed out'}});"
+    )
+    assert r == ["bad", "Not done. Ssh timed out."]
+
+
+def test_nothing_is_asked_while_an_action_is_being_carried_out():
+    r = _run(
+        "let finish; replies.push(cards(card())); await chatSay('block it');"
+        "replies.push(new Promise((ok) => { finish = ok; }));"
+        "const doing = chatSay('yes'); await 0; const before = asked.length;"
+        "$('#chat-text').value = 'and another'; chatSend(); await 0;"
+        "const during = {sent: asked.length - before, kept: $('#chat-text').value,"
+        " off: $('#chat-send').disabled};"
+        "finish(done('enforced')); await doing;"
+        "return {...during, after: $('#chat-send').disabled};"
+    )
+    assert r == {"sent": 0, "kept": "and another", "off": True, "after": False}
+
+
+def test_what_was_left_out_is_shown():
+    r = _run(
+        "replies.push({...cards(card()), missed: ['nothing matches PE']});"
+        "await chatSay('block it and unblock Peru'); return $('#chat-log').innerHTML;"
+    )
+    assert "Part of this was not prepared: nothing matches PE." in r and "data-chat-yes" in r

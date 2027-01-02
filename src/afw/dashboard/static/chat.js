@@ -12,14 +12,16 @@ const CHAT_MAX = 1000; // characters in one message, as the controller allows
 const minutesWord = (s) => (s % 3600 === 0 ? `${s / 3600} hour${s === 3600 ? "" : "s"}` : s % 60 ? `${s} seconds` : `${s / 60} minute${s === 60 ? "" : "s"}`);
 const chatTime = (iso) => new Date(iso).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" });
 
+const chatWhat = (i) => `${kindWord(i.kind)}${i.rate_profile === "strict" ? " a lot" : ""}: ${targetWord(i.target)}`;
 // The action as a title, one line of detail, and the label of the button that does it.
 function chatAction(p) {
-  const i = p.policy && p.policy.intent, what = i ? `${kindWord(i.kind)}: ${targetWord(i.target)}` : "";
+  const i = p.policy && p.policy.intent, what = i ? chatWhat(i) : "";
+  const proposed = i && i.duration_s ? `${what}, for ${minutesWord(i.duration_s)}` : what;
   switch (p.kind) {
-    case "policy": return { title: `${kindWord(p.body.kind)}: ${targetWord(p.body.target)}`, detail: `For ${minutesWord(p.body.duration_s)}. It ends by itself.`, label: p.body.kind === "rate_limit" ? "Slow it down" : "Block it", danger: true };
+    case "policy": return { title: chatWhat(p.body), detail: `For ${minutesWord(p.body.duration_s)}. It ends by itself.`, label: p.body.kind === "rate_limit" ? "Slow it down" : "Block it", danger: true };
     case "revoke": return { title: "End this restriction", detail: what, label: "End it now" };
-    case "approve": return { title: "Approve what the AI proposed", detail: what, label: "Approve", danger: true };
-    case "reject": return { title: "Reject what the AI proposed", detail: what, label: "Reject" };
+    case "approve": return { title: "Approve what the AI proposed", detail: proposed, label: "Approve", danger: true };
+    case "reject": return { title: "Reject what the AI proposed", detail: proposed, label: "Reject" };
     case "mode": return { title: `Switch to ${MODE_WORDS[p.value][0]} mode`, detail: `${MODE_WORDS[p.value][1]}${p.value === "auto" ? ` ${AUTO_WARNING}` : ""}`, label: `Switch to ${MODE_WORDS[p.value][0]}`, danger: p.value === "auto" };
     case "attack": return { title: `Launch a test attack: ${demoName(p.value)}`, detail: "From the lab's attacker machine to the lab's own website. Nothing leaves the lab.", label: "Launch", danger: true };
     default: return { title: "Stop the test attack", detail: "The attack tool is stopped and the attacker machine is restarted.", label: "Stop it", danger: true };
@@ -27,10 +29,13 @@ function chatAction(p) {
 }
 const chatPath = (p) => ({ policy: "/api/policies", mode: "/api/mode", attack: `/api/demo/start/${encodeURIComponent(p.value)}`, stop_attack: "/api/demo/abort" }[p.kind] || `/api/policies/${encodeURIComponent(p.policy.policy_id)}/${p.kind}`);
 
+// Why the same restriction cannot be asked for again now.
+const chatStanding = (q) => (["rollback_pending", "expiring"].includes(q.state) ? "The same restriction is just being removed. Ask again in a minute." : `This is already in force${q.expires_at ? ` until ${chatTime(q.expires_at)}` : ""}.`);
 const CHAT_UNDERWAY = ["applying", "applied_unverified", "rollback_pending", "expiring"];
 // What happened, in one sentence. "good" only when the controller says so.
 function chatOutcome(p, r) {
   if (p.kind === "mode") return ["good", `${MODE_WORDS[r.mode][0]} mode is on.`];
+  if (r.state === "error") return ["bad", `Not done. ${sentence(r.error || "The attacker machine did not answer")}.`];
   if (p.kind === "attack") return ["good", "The attack is starting. Watch it on the live page."];
   if (p.kind === "stop_attack") return ["good", "The attack is being stopped."];
   if (p.kind === "reject") return ["good", "Rejected. It will not be applied."];
@@ -43,9 +48,10 @@ function chatOutcome(p, r) {
   if (r.state === "applied_unverified" && v.readback === true && v.traffic_inbound) {
     return ["good", `In force. It ends at ${chatTime(r.expires_at)}. Checked: ${verificationFacts(Object.fromEntries(Object.entries(v).filter(([k]) => k !== "traffic")), r.intent.kind).join(", ")}.`];
   }
+  if (p.kind === "policy" && r.intent.duration_s && r.intent.duration_s !== p.body.duration_s) return ["bad", `Nothing was changed. ${chatStanding(r)}`];
   if (["rollback_pending", "expiring"].includes(r.state)) {
     // Asked again while the same restriction is still being lifted: the controller answers with that one.
-    return p.kind === "revoke" ? ["done", "Being removed. The firewall is still confirming it."] : ["bad", "Not done. The same restriction is just being removed. Ask again in a minute."];
+    return p.kind === "revoke" ? ["done", "Being removed. The firewall is still confirming it."] : ["bad", `Nothing was changed. ${chatStanding(r)}`];
   }
   if (["applying", "applied_unverified"].includes(r.state)) return ["done", "Applied. The firewall is still confirming it, which can take a minute."];
   return [tone, `${sentence(stateWord(r.state))}.${until}${facts.length ? ` Checked: ${facts.join(", ")}.` : ""}${why ? ` ${why}` : ""}`];
@@ -55,6 +61,7 @@ function chatCard(m, n) {
   const a = chatAction(m.p), list = (xs) => xs.map((x) => `<p class="chat-note">${esc(noteWord(x))}</p>`).join("");
   let end = "";
   if (!m.p.allowed) end = `<p class="chat-result bad">Your token may not do this. It needs an ${esc(ROLE_WORDS[m.p.needs].toLowerCase())} token.</p>`;
+  else if (!m.p.valid && m.p.kind === "policy" && m.p.policy) end = `<p class="chat-result bad">${esc(chatStanding(m.p.policy))}</p>${CHAT_UNDERWAY.slice(2).includes(m.p.policy.state) ? "" : list(m.p.problems)}`;
   else if (!m.p.valid) end = `<p class="chat-result bad">The safety check refuses this.</p>${list(m.p.problems)}`;
   else if (m.state === "open") end = `<div class="chat-acts"><button type="button" class="${a.danger ? "danger" : "primary"}" data-chat-yes="${n}">${esc(a.label)}</button><button type="button" data-chat-no="${n}">Cancel</button></div>`;
   else if (m.state === "doing") end = `<p class="chat-result">Applying and checking it…</p>`;
@@ -78,7 +85,7 @@ function renderChat() {
   const last = CHAT.log[CHAT.log.length - 1], news = CHAT.busy ? "Thinking" : !last || last.role === "user" ? "" : last.role === "card" ? `${chatAction(last.p).title}. ${last.state === "open" ? "Waiting for you to confirm." : last.note || "Refused."}` : last.text;
   if ($("#chat-news").textContent !== news) $("#chat-news").textContent = news;
   $("#chat-text").disabled = off;
-  $("#chat-send").disabled = off || !!CHAT.busy;
+  $("#chat-send").disabled = off || !!CHAT.busy || chatActing();
 }
 
 async function chatCheck() {
@@ -134,11 +141,12 @@ async function chatFollow(m, id) {
   m.note = "Sent, but the firewall has not confirmed it yet. The Protection page shows its state."; renderChat();
 }
 function chatDrop(n) { const m = CHAT.log[n]; if (m && m.state === "open") { m.state = "no"; m.note = "Cancelled. Nothing was changed."; } }
+const chatActing = () => CHAT.log.some((m) => m.state === "doing"); // what became of it is not known yet
 const chatOpenCards = () => CHAT.log.flatMap((m, n) => (m.role === "card" && m.state === "open" ? [n] : []));
 
 async function chatSay(text) {
   text = text.trim();
-  if (!text || CHAT.busy || CHAT.state !== "ready") return;
+  if (!text || CHAT.busy || chatActing() || CHAT.state !== "ready") return;
   const open = chatOpenCards();
   // Yes and no are decided here. The AI never sees them.
   CHAT.log.push({ role: "user", text, local: open.length > 0 && (CHAT_YES.test(text) || CHAT_NO.test(text)) });
@@ -156,6 +164,7 @@ async function chatSay(text) {
     const r = await api("/api/assistant", { method: "POST", signal: mine.signal, body: JSON.stringify({ messages: chatHistory() }) });
     if (r.text) CHAT.log.push({ role: "assistant", text: r.text });
     for (const p of r.proposals) CHAT.log.push({ role: "card", p, state: p.allowed && p.valid ? "open" : "refused", note: "" });
+    if ((r.missed || []).length) CHAT.log.push({ role: "assistant", bad: true, text: `Part of this was not prepared: ${r.missed.join("; ")}.` });
   } catch (e) {
     CHAT.log.push({ role: "assistant", bad: true, text: mine.signal.aborted ? "Stopped. Nothing was changed." : sentence(cleanError(e)) });
   }
@@ -164,7 +173,7 @@ async function chatSay(text) {
   if (CHAT.open && !first) $("#chat-text").focus({ preventScroll: true });
 }
 
-function chatSend() { const t = $("#chat-text"), text = t.value; if (CHAT.busy || !text.trim()) return; t.value = ""; chatSay(text); }
+function chatSend() { const t = $("#chat-text"), text = t.value; if (CHAT.busy || chatActing() || !text.trim()) return; t.value = ""; chatSay(text); }
 
 $("#chat-btn").addEventListener("click", () => setChat(!CHAT.open));
 $("#chat-close").addEventListener("click", () => setChat(false));

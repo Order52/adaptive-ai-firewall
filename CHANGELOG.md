@@ -24,7 +24,7 @@ versioning: [SemVer](https://semver.org/). Detailed milestone history is in
 
 ### Added
 - **A chat on the dashboard** (ADR-059, `docs/ASSISTANT.md`): a language model on the lab's own server looks things up and
-  prepares actions as cards; a person confirms them. Measured on unseen questions: 40 of 42 as expected, one wrong card.
+  prepares actions as cards; a person confirms them. Measured on unseen questions: 40 of 42 as expected, two wrong cards.
 - The *AI learning* tab is rebuilt: what decides now, the 100-user test generated from its evidence file, the promotion
   gate as a table of questions, and background learning as a comparison. Made-up interface data is no longer listed.
 - `afw lab provision-web-name`: one more address for OPNsense's own pages, with its referer check left on.

@@ -85,6 +85,13 @@ def test_an_empty_form_asks_nobody():
     assert got["error"] == "Paste your token first." and got["asked"] == []
 
 
+@pytest.mark.parametrize("typed", ["abc\u200b", "a bc", "ключ"])
+def test_a_hidden_character_is_named_as_the_problem(typed: str):
+    """The browser refuses to send it, which used to read as "the controller does not answer"."""
+    got = _sign_in("[200]", typed)
+    assert "special character" in got["error"] and got["asked"] == [] and got["stored"] == {}
+
+
 def test_nothing_is_requested_while_signed_out():
     """Polling without a token would trip the lockout and then refuse the right token too."""
     got = _run(

@@ -33,6 +33,7 @@ from afw.domain.policy import (
     RateProfile,
     SourceTarget,
 )
+from afw.domain.risk import RiskAssessment
 
 ASKED_IN_CHAT = "asked in the chat"
 LIVE = timedelta(minutes=2)
@@ -168,9 +169,10 @@ class Tool:
 class Toolbox:
     c: Container
     who: Principal
-    said: str  # everything written in this conversation: addresses must come from somewhere
+    said: str  # everything the person wrote: addresses must come from somewhere
     ordered: bool = True  # False: the person only asks, so the tools that prepare do not exist
     proposals: list[Proposal] = field(default_factory=list)
+    missed: list[str] = field(default_factory=list)  # asked for, but not prepared
 
     def tools(self) -> dict[str, Tool]:
         every = self._every_tool()
@@ -234,6 +236,12 @@ class Toolbox:
 
     def call(self, name: str, args: Any) -> dict[str, Any]:
         """Run one tool. Whatever the model got wrong comes back as a sentence, never as a crash."""
+        result = self._run(name, args)
+        if name not in READING and "error" in result:
+            self.missed.append(str(result["error"]))
+        return result
+
+    def _run(self, name: str, args: Any) -> dict[str, Any]:
         tool = self.tools().get(name)
         if tool is None:
             return {"error": f"there is no tool {name[:40]}"}
@@ -282,7 +290,7 @@ class Toolbox:
         mine = [p for p in self.c.policies_repo.recent(200) if _target(p) == str(a.address)]
         out: dict[str, Any] = {
             "address": str(a.address),
-            "decisions": [_plain(p) for p in mine[:5]],
+            "decisions": [_plain(p) | self._reasons(p) for p in mine[:5]],
         }
         if not seen:
             return out | {"activity": "never seen using the website"}
@@ -291,8 +299,14 @@ class Toolbox:
             "last_seen": last.window_end.isoformat(timespec="seconds"),
             "risk": round(last.score),
             "level": str(last.band),
-            "why": [f"{WHY_WORDS[e.category]}: +{e.points:g} points" for e in last.evidence],
+            "why_this_risk": _evidence(last),
         }
+
+    def _reasons(self, p: Policy) -> dict[str, Any]:
+        """Why this was decided then, which need not be why the risk is what it is now."""
+        about = p.intent.risk_assessment_id
+        then = self.c.analysis.get_assessment(about) if about else None
+        return {"risk_then": round(then.score), "decided_because": _evidence(then)} if then else {}
 
     def _recent(self, _: NoArgs) -> dict[str, Any]:
         return {"decisions": [_plain(p) for p in self.c.policies_repo.recent(10)]}
@@ -312,11 +326,13 @@ class Toolbox:
         return {"prepared": True, "next": "nothing has changed yet: the person must confirm"}
 
     def _known(self, address: IPv4Address) -> bool:
-        """A mistyped digit would restrict somebody else, so an address must have been mentioned."""
+        """A mistyped digit would restrict somebody else, so the person must have written the
+        address, or the firewall must have dealt with it. That the model wrote it is not enough."""
         text = str(address)
         return (
             text in self.said.split()
             or any(s["address"] == text for s in self._sources())
+            or any(_target(p) == text for p in self.c.policies_repo.recent(200))
             or any(_target(p) == text for p in [*self.c.policy_service.active(), *self._waiting()])
         )
 
@@ -336,22 +352,24 @@ class Toolbox:
         allowed = self._may(Role.OPERATOR)
         proposal = Proposal(kind="policy", needs="operator", allowed=allowed, body=body)
         if allowed:
-            verdict = self.c.policy_service.simulate(
-                PolicyIntent(
-                    kind=kind,
-                    app_id=app.app_id,
-                    service=app.service,
-                    target=target,
-                    duration_s=minutes * 60,
-                    rate_profile=profile,
-                    origin=PolicyOrigin.OPERATOR,
-                    requested_by=self.who.name,
-                    reason_codes=(ASKED_IN_CHAT,),
-                ),
-                degraded=self.c.controller.degraded(),
+            intent = PolicyIntent(
+                kind=kind,
+                app_id=app.app_id,
+                service=app.service,
+                target=target,
+                duration_s=minutes * 60,
+                rate_profile=profile,
+                origin=PolicyOrigin.OPERATOR,
+                requested_by=self.who.name,
+                reason_codes=(ASKED_IN_CHAT,),
             )
+            verdict = self.c.policy_service.simulate(intent, self.c.controller.degraded())
             proposal.valid = verdict.ok
             proposal.problems, proposal.notes = list(verdict.errors), list(verdict.notes)
+            standing = self.c.policy_service.unchanged(intent)
+            if standing is not None:  # the controller would change nothing, so nothing is promised
+                proposal.valid, proposal.policy = False, _shown(standing)
+                proposal.problems = ["to change how long it lasts, end it first and then ask again"]
         return self._add(proposal)
 
     def _restrict(self, a: RestrictArgs) -> dict[str, Any]:
@@ -376,18 +394,23 @@ class Toolbox:
         hits = [p for p in found if want == "ALL" or _target(p) == want]
         if not hits:
             return {"error": f"nothing matches {target}", "there_is": _list(found)}
-        results = [
-            self._add(
-                Proposal(
-                    kind=kind,
-                    needs="operator",
-                    allowed=self._may(Role.OPERATOR),
-                    policy=p.model_dump(mode="json", include={"policy_id", "intent", "expires_at"}),
-                    body={} if kind == "approve" else {"reason": ASKED_IN_CHAT},
-                )
+        room = MAX_PROPOSALS - len(self.proposals)
+        if len(hits) > room:
+            self.missed.append(f"{len(hits) - room} more: {MAX_PROPOSALS} is the most at once")
+        results = []
+        for p in hits[:room]:
+            card = Proposal(
+                kind=kind,
+                needs="operator",
+                allowed=self._may(Role.OPERATOR),
+                policy=_shown(p),
+                body={} if kind == "approve" else {"reason": ASKED_IN_CHAT},
             )
-            for p in hits
-        ]
+            if kind == "approve":
+                verdict = self.c.policy_service.check_approval(p)
+                card.valid, card.problems = verdict.ok, list(verdict.errors)
+                card.notes = list(verdict.notes)
+            results.append(self._add(card))
         return {"results": results}
 
     def _end(self, a: TargetArgs) -> dict[str, Any]:
@@ -438,6 +461,15 @@ def _target(p: Policy) -> str:
     if isinstance(t, SourceTarget):
         return str(t.source_ip)
     return t.country_code if isinstance(t, CountryTarget) else "page rule"
+
+
+def _shown(p: Policy) -> dict[str, Any]:
+    """What a card shows of a decision."""
+    return p.model_dump(mode="json", include={"policy_id", "intent", "expires_at", "state"})
+
+
+def _evidence(ra: RiskAssessment) -> list[str]:
+    return [f"{WHY_WORDS[e.category]}: +{e.points:g} points" for e in ra.evidence]
 
 
 def _list(found: list[Policy]) -> list[dict[str, Any]]:

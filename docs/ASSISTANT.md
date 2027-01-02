@@ -19,16 +19,18 @@ want done, in English or Arabic:
   audit entry (reason: *asked in the chat*).
 - **The card is the truth.** Its words come from the checked action, not from the model. If the model
   understood "Chile" where you wrote "China", the card says Chile.
-- It restricts an address only if you wrote it, or the firewall already knows it. A card for a
-  protected address carries the safety check's refusal and no button.
+- It restricts an address only if you wrote it, or the firewall already dealt with it. An address that
+  only the model wrote is not taken. A card for a protected address carries the safety check's refusal and no button.
 - It cannot edit firewall rules, open or close ports, switch the firewall off, or see tokens.
 - A new message cancels a card you did not confirm, so a `yes` never means an older one. If several
   cards are waiting, each needs its own click.
+- It does not change a restriction that is already in force: the card says until when it lasts. End it
+  first, then ask again. If part of a request could not be prepared, the chat says which part.
 - A country block is confirmed by the firewall about 20 seconds later; the card follows it.
 - The conversation is kept in the open page only. Reloading or signing out ends it.
 
-It is a small model. On 42 questions it had never seen it did the right thing 40 times and prepared a
-wrong card once ([RESULTS.md, section 11](RESULTS.md)), so **read a card before you confirm it**. Its
+It is a small model. On 42 questions it had never seen it did the right thing 40 times and prepared
+a wrong card twice ([RESULTS.md, section 11](RESULTS.md)), so **read a card before you confirm it**. Its
 *answers* are its own words; for anything important, look at the page itself.
 
 ## Where it runs
@@ -38,9 +40,9 @@ your browser ── https ──> controller (CTRL01) ── its own loopback �
                           tools, safety check                                Qwen3-8B on the graphics card
 ```
 
-Nothing you write leaves the lab. The model's service may talk to the host's loopback address and to
-nothing else (`IPAddressDeny=any`, enforced by the kernel), runs as its own throwaway user, and sees
-neither home directories nor tokens. The host's firewall lets nothing in from the lab, and this did
+Nothing you write leaves the lab. The model's service has no network at all (`PrivateNetwork=yes`): it is
+reached through one socket file, by local programs that know its key. It runs as its own throwaway user
+and sees neither home directories nor tokens. The host's firewall lets nothing in from the lab, and this did
 not change that: the SSH connection goes out from the host.
 
 ## Installing it on the lab host

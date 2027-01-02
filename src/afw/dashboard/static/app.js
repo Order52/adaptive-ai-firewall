@@ -57,6 +57,8 @@ async function signIn(e) {
   e.preventDefault();
   const token = $("#token-input").value.trim(), button = $("#token-submit");
   if (!token) { tokenError("Paste your token first."); $("#token-input").focus(); return; }
+  // A hidden character from a chat or a document cannot even be sent.
+  if (!/^[\x21-\x7e]+$/.test(token)) { tokenError("That is not a token: it has a space or a special character in it. Copy it again."); $("#token-input").select(); return; }
   button.disabled = true; tokenError("");
   let problem = "";
   try {

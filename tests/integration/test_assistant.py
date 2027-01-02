@@ -14,6 +14,8 @@ import pytest
 from test_api import client_with_tokens
 
 from afw.assistant.chat import MAX_CHARS, MAX_ROUNDS, AssistantUnavailable, LocalModel
+from afw.domain.policy import Policy, PolicyIntent, PolicyKind, PolicyOrigin, SourceTarget
+from afw.policy.validator import Verdict
 
 
 def call(name: str, **args: Any) -> dict[str, Any]:
@@ -369,3 +371,89 @@ def test_a_crowd_does_not_take_the_controllers_workers(served):
 def test_hidden_thoughts_and_markdown_are_removed(chat):
     r = chat(Script("<think>secret plan</think>**All** quiet."), "hi").json()
     assert r["text"] == "All quiet."
+
+
+def _in_force(chat, ip: str = "10.77.10.40", kind: str = "source_block") -> dict[str, Any]:
+    body = {"kind": kind, "target": {"type": "source", "source_ip": ip}, "duration_s": 300}
+    return dict(chat.client.post("/api/policies", json=body, headers=chat.tokens["op"]).json())
+
+
+def _intent(chat, seconds: int, origin: PolicyOrigin, ip: str = "10.77.10.40") -> PolicyIntent:
+    app = chat.c.cfg.applications[0]
+    return PolicyIntent(
+        kind=PolicyKind.SOURCE_BLOCK,
+        app_id=app.app_id,
+        service=app.service,
+        target=SourceTarget(source_ip=ip),
+        duration_s=seconds,
+        origin=origin,
+        requested_by="test",
+    )
+
+
+def test_a_card_never_promises_what_the_controller_would_ignore(chat):
+    """Asking for longer while the same block is in force changes nothing, so the card says so."""
+    standing = _in_force(chat)
+    longer = Script([call("restrict_address", **BLOCK, minutes=20)])
+    (card,) = chat(longer, "make the block of 10.77.10.40 20 minutes").json()["proposals"]
+    assert not card["valid"] and card["policy"]["policy_id"] == standing["policy_id"]
+    assert card["policy"]["expires_at"] and "end it first" in card["problems"][0]
+    other = Script([call("restrict_address", **BLOCK | {"action": "slow_down"})])
+    assert chat(other, "slow down 10.77.10.40").json()["proposals"][0]["valid"]
+
+
+def test_the_prediction_is_what_submitting_does(chat):
+    """A person may replace the AI's action by a longer one, not by a shorter one."""
+    svc = chat.c.policy_service
+    chat.client.post("/api/mode", json={"mode": "auto"}, headers=chat.tokens["admin"])
+    first: Policy = svc.submit(_intent(chat, 300, PolicyOrigin.AI))
+    assert first.state.value == "enforced"
+    shorter = _intent(chat, 60, PolicyOrigin.OPERATOR)
+    longer = _intent(chat, 1200, PolicyOrigin.OPERATOR)
+    assert svc.unchanged(longer) is None
+    assert svc.unchanged(shorter).policy_id == first.policy_id
+    assert svc.submit(shorter).policy_id == first.policy_id
+    assert svc.submit(longer).policy_id != first.policy_id
+
+
+def test_an_address_that_only_the_model_wrote_is_not_taken(chat):
+    made_up = call("restrict_address", address="10.77.10.44", action="block_from_network")
+    turns = [
+        {"role": "user", "content": "block the attacker"},
+        {"role": "assistant", "content": "Do you mean 10.77.10.44?"},
+        {"role": "user", "content": "yes"},
+    ]
+
+    def ask() -> Any:
+        chat.client.app.state.model = Script([made_up], "Which address?")
+        r = chat.client.post(
+            "/api/assistant", json={"messages": turns}, headers=chat.tokens["admin"]
+        )
+        return r.json()["proposals"]
+
+    assert ask() == []
+    _in_force(chat, "10.77.10.44", "waf_deny")
+    assert ask()[0]["valid"]  # now the firewall itself has dealt with that address
+
+
+def test_what_could_not_be_prepared_is_said(chat):
+    both = [call("restrict_address", **BLOCK), call("end_restriction", target="PE")]
+    r = chat(Script(both), "block 10.77.10.40 and unblock Peru").json()
+    assert len(r["proposals"]) == 1 and r["missed"] == ["nothing matches PE"]
+    for n in range(12):
+        _in_force(chat, f"10.77.10.{100 + n}", "waf_deny")
+    r = chat(Script([call("end_restriction", target="all")]), "unblock all").json()
+    assert len(r["proposals"]) == 10 and r["missed"] == ["2 more: 10 is the most at once"]
+
+
+def test_an_approval_card_carries_the_safety_checks_verdict(chat, monkeypatch):
+    svc = chat.c.policy_service
+    chat.client.post("/api/mode", json={"mode": "assisted"}, headers=chat.tokens["admin"])
+    svc.submit(_intent(chat, 300, PolicyOrigin.AI, "10.77.10.51"))
+    yes = Script([call("decide_waiting", decision="approve")])
+    (card,) = chat(yes, "approve it").json()["proposals"]
+    assert card["valid"] and card["policy"]["intent"]["duration_s"] == 300
+    full = Verdict(ok=False, errors=("no room left",))
+    monkeypatch.setattr(svc, "check_approval", lambda p: full)
+    (card,) = chat(yes, "approve it").json()["proposals"]
+    assert not card["valid"] and card["problems"] == ["no room left"]

@@ -159,6 +159,7 @@ class ChatReply(BaseModel):
     text: str  # empty when there are proposals: the page words those itself
     proposals: list[Proposal]
     looked_up: list[str]
+    missed: list[str] = []  # parts of the request for which there is no card
 
 
 class AssistantUnavailable(RuntimeError):
@@ -172,9 +173,13 @@ class LocalModel:
     """The language model on the lab host (llama.cpp server), reached through an SSH connection
     that ends on this machine's loopback. No message leaves the lab."""
 
-    def __init__(self, url: str, key_file: Path) -> None:
+    def __init__(self, url: str, key_file: Path, socket: Path | None = None) -> None:
         self._key_file = key_file
-        self._http = httpx.Client(base_url=url, timeout=httpx.Timeout(60.0, connect=3.0))
+        self._http = httpx.Client(
+            base_url=url,
+            timeout=httpx.Timeout(60.0, connect=3.0),
+            transport=httpx.HTTPTransport(uds=str(socket)) if socket else None,
+        )
         self._one = threading.Lock()  # one graphics card: one question at a time
         # Waiting questions hold a worker of the API each, and the dashboard needs those.
         self._room = threading.BoundedSemaphore(3)
@@ -230,9 +235,10 @@ class LocalModel:
 
 
 def _words(turns: list[Turn]) -> str:
-    """The conversation as separate words, so that 10.0.0.1 is not found inside 10.0.0.12
-    or 10.0.0.1/24."""
-    return " ".join(re.findall(r"[\w.:/-]*\w", " ".join(t.content for t in turns)))
+    """What the person wrote, as separate words, so that 10.0.0.1 is not found inside 10.0.0.12 or
+    10.0.0.1/24. Not what the model wrote: it may have made an address up."""
+    said = " ".join(t.content for t in turns if t.role == "user")
+    return " ".join(re.findall(r"[\w.:/-]*\w", said))
 
 
 def _latest(turns: list[Turn]) -> list[Turn]:
@@ -281,6 +287,7 @@ def answer(c: Container, who: Principal, turns: list[Turn], complete: Complete) 
         messages.append(
             {"role": "assistant", "content": said.get("content") or "", "tool_calls": calls}
         )
+        box.missed.clear()  # the model may have put it right since
         for call in calls:
             name, args = _parse(call)
             looked_up.append(name)
@@ -290,7 +297,9 @@ def answer(c: Container, who: Principal, turns: list[Turn], complete: Complete) 
             )
         if box.proposals:
             # The page words these from the checked data. The model does not get to describe them.
-            return ChatReply(text="", proposals=box.proposals, looked_up=looked_up)
+            return ChatReply(
+                text="", proposals=box.proposals, looked_up=looked_up, missed=box.missed
+            )
     return ChatReply(
         text="I could not work that out. Say it in another way, or use the page itself.",
         proposals=[],
