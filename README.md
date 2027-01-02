@@ -21,10 +21,9 @@ challenger can only replace the live model after it passes a safety gate **and**
 human approves the promotion. Nothing the system learns from live traffic ever
 reaches the real firewall unsupervised.
 
-![Operator dashboard, live on real lab traffic](docs/figures/fig-e-dashboard-live.png)
-*The operator dashboard, rendered live against real lab traffic — operating mode,
-trusted model, live risk scores, policy lifecycle, model/profile versions, and the
-audit trail, all on one screen.*
+![The dashboard during a web attack on the lab](docs/figures/fig-g-dashboard-attack.png)
+*The dashboard during a real attack in the lab, in presenter view: who is attacking, the evidence and
+its score, what the AI decided, and the restriction read back from the device.*
 
 ## Start here
 

@@ -43,8 +43,8 @@ An audit for failures in operation found eight; all are fixed and tested, also o
 An unplanned power cut of the whole lab the same day showed two more: VMs took two minutes to boot (now about 6 s), and a sensor sent
 its whole log again, which paused automatic protection. Both are fixed and tested live. Testing a
 power cut during a controller outage (F9) then failed three times: waiting requests were lost. After the fixes, 3,000 of 3,000 arrived.
-759 unit and integration tests (743 on 2027-01-01), 79 % coverage. All nine presentation requirements pass on this build
-(`artifacts/evidence/requirements-2027-01-01-run4/`). An earlier run that day failed the 100 ms limit at 117 ms: garbage-collection
+808 unit and integration tests (743 on 2027-01-01), 79 % coverage. All nine presentation requirements pass on the build of
+2027-01-02 (`artifacts/evidence/requirements-2027-01-02-run4/`; every run of that day, and what was found: `qa/REPORT_2027-01-02.md`). On 2027-01-01 an earlier run failed the 100 ms limit at 117 ms: garbage-collection
 pauses, older than these changes, now removed.
 
 **Since 2026-11-21 (first attack-side and live-adaptation measurements;
