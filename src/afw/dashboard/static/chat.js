@@ -58,7 +58,10 @@ function chatCard(m, n) {
   else if (!m.p.valid) end = `<p class="chat-result bad">The safety check refuses this.</p>${list(m.p.problems)}`;
   else if (m.state === "open") end = `<div class="chat-acts"><button type="button" class="${a.danger ? "danger" : "primary"}" data-chat-yes="${n}">${esc(a.label)}</button><button type="button" data-chat-no="${n}">Cancel</button></div>`;
   else if (m.state === "doing") end = `<p class="chat-result">Applying and checking it…</p>`;
-  else end = `<p class="chat-result ${m.state}">${esc(m.note)}</p>`;
+  else {
+    const [head, checked] = m.note.split(" Checked: ");
+    end = `<p class="chat-result ${m.state}">${esc(head)}</p>${checked ? `<p class="chat-note">Checked: ${esc(checked)}</p>` : ""}`;
+  }
   return `<div class="chat-card" role="group" aria-label="${esc(a.title)}"><h3>${esc(a.title)}</h3><p>${esc(a.detail)}</p>${m.state === "open" ? list(m.p.notes) : ""}${end}</div>`;
 }
 
