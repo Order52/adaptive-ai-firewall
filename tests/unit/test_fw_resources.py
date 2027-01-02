@@ -7,8 +7,10 @@ source of truth so a rebuild cannot silently bring the Suricata OOM back.
 
 from __future__ import annotations
 
+import re
 from pathlib import Path
 
+import pytest
 import yaml
 
 from afw.lab import provision_fw as pf
@@ -69,6 +71,9 @@ class ScriptedConsole:
     def __init__(self, replies: list[int]) -> None:
         self.replies, self.sent = list(replies), []
 
+    def send(self, s: str) -> None:
+        self.sent.append(s)
+
     def sendline(self, s: str) -> None:
         self.sent.append(s)
 
@@ -82,15 +87,15 @@ def _shell(replies):
 
 
 def test_logout_goes_straight_to_the_login_prompt():
-    sh, msgs = _shell([0])  # 'login:' right after exit
+    sh, msgs = _shell([0, 0])  # shell prompt, then 'login:' right after exit
     sh.logout()
-    assert sh.c.sent == ["exit"] and not msgs
+    assert sh.c.sent == ["\x03", "exit"] and not msgs
 
 
 def test_logout_uses_menu_option_zero_when_the_menu_appears_first():
-    sh, msgs = _shell([1, 0])  # menu, then 'login:'
+    sh, msgs = _shell([0, 1, 0])  # shell prompt, menu, then 'login:'
     sh.logout()
-    assert sh.c.sent == ["exit", "0"] and not msgs
+    assert sh.c.sent == ["\x03", "exit", "0"] and not msgs
 
 
 def test_logout_failure_never_fails_provisioning():
@@ -131,3 +136,47 @@ def test_console_login_answers_each_prompt_once(monkeypatch):
 
     pf.FwShell(Console(), print).login()  # type: ignore[arg-type]
     assert sent[:5] == ["", "", "root", "ours", "8"]
+
+
+def test_logout_leaves_a_half_entered_upload_before_it_types_exit():
+    """Inside a heredoc "exit" is only text: the root shell stayed open on the console."""
+
+    class Heredoc:
+        inside, open_shell, log = True, True, ""
+
+        def send(self, s: str) -> None:
+            if s == "\x03":
+                self.inside, self.log = False, "AFWSH# "
+
+        def sendline(self, s: str) -> None:
+            if s == "exit" and not self.inside:
+                self.open_shell, self.log = False, "login: "
+
+        def expect(self, patterns: list[str], timeout: float = 0):
+            for i, p in enumerate(patterns):
+                if re.search(p, self.log):
+                    return i, self.log
+            raise TimeoutError
+
+    con = Heredoc()
+    pf.FwShell(con, print).logout()  # type: ignore[arg-type]
+    assert not con.open_shell
+
+
+def test_a_login_that_fails_after_the_shell_opened_logs_out(monkeypatch):
+    monkeypatch.setattr(pf, "_secret", lambda *_: "ours")
+    closed: list[bool] = []
+    monkeypatch.setattr(pf.FwShell, "logout", lambda self: closed.append(True))
+
+    class Console(ScriptedConsole):
+        def drain(self, quiet_s: float = 1.0) -> str:
+            return "root@FW01:~ # "
+
+        def expect(self, patterns: list[str], timeout: float = 0):
+            if not self.replies:
+                raise TimeoutError("prompt never came")
+            return super().expect(patterns, timeout)
+
+    with pytest.raises(TimeoutError):
+        pf.FwShell(Console([3]), print).login()  # type: ignore[arg-type]
+    assert closed == [True]

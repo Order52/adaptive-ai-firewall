@@ -104,10 +104,14 @@ class FwShell:
             elif i == 2:
                 self.c.sendline("8")
             else:
-                self.c.sendline("exec /bin/sh")
-                self.c.expect([r"\$ $", r"# $"], 20)  # typed-ahead input is lost on exec
-                self.c.sendline("PS1='AFWSH''# '")
-                self.c.expect([PROMPT], 20)
+                try:
+                    self.c.sendline("exec /bin/sh")
+                    self.c.expect([r"\$ $", r"# $"], 20)  # typed-ahead input is lost on exec
+                    self.c.sendline("PS1='AFWSH''# '")
+                    self.c.expect([PROMPT], 20)
+                except Exception:
+                    self.logout()  # a root shell is open: never leave it there
+                    raise
                 return
         raise RuntimeError("could not reach a root shell on FW01")
 
@@ -116,6 +120,9 @@ class FwShell:
         a failure here must never fail provisioning. Exiting the shell usually goes straight
         to 'login:'; if the console menu is shown first, option 0 logs out."""
         try:
+            # After a failed upload the shell is still inside a heredoc, where "exit" is only text.
+            self.c.send("\x03")
+            self.c.expect([r"[#$] $"], 15)
             self.c.sendline("exit")
             for _ in range(3):
                 i, _out = self.c.expect([r"login: $", r"Enter an option: $"], 15)
