@@ -57,6 +57,11 @@
 - name: Session detector model (ADR-056)
   ansible.builtin.copy: {src: "{{ repo_root }}/config/session_model.json", dest: /etc/afw/session_model.json, mode: "0644"}
   notify: restart controller
+# Only where the host runs the language model (lab/host/assistant/install.sh makes this key).
+- name: Key for the chat's local language model (ADR-059)
+  ansible.builtin.copy: {src: "{{ assistant_key }}", dest: /etc/afw/secrets/assistant.key, owner: root, group: afwctl, mode: "0640"}
+  when: assistant_key is file
+  notify: restart controller
 - name: Controller unit
   ansible.builtin.template: {src: afw-controller.service.j2, dest: /etc/systemd/system/afw-controller.service, mode: "0644"}
   notify: restart controller

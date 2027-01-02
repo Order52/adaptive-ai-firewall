@@ -16,6 +16,11 @@ Environment=AFW_API_TOKENS_FILE=/etc/afw/secrets/api_tokens.yaml
 Environment=AFW_TLS_CERT=/etc/afw/secrets/ctrl01.pem
 Environment=AFW_TLS_KEY=/etc/afw/secrets/ctrl01.key
 {% endif %}
+{% if assistant_key is file %}
+# The chat's language model runs on the lab host; afw-assistant-link brings it to this loopback port.
+Environment=AFW_ASSISTANT_URL=http://127.0.0.1:8090
+Environment=AFW_ASSISTANT_KEY_FILE=/etc/afw/secrets/assistant.key
+{% endif %}
 WorkingDirectory=/var/lib/afw
 ExecStartPre=/opt/afw/venv/bin/afw db upgrade
 ExecStart=/opt/afw/venv/bin/afw serve --host {{ ctrl_ip }} --port 8080
