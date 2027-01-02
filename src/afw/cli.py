@@ -1098,6 +1098,9 @@ def lab_provision_web_name(
             set_web_name(sh, address, remove=remove, log=typer.echo)
         finally:
             sh.logout()
+    except RuntimeError as exc:  # a refused login or a failed step: one line, not a traceback
+        typer.echo(f"Nothing was finished: {exc}", err=True)
+        raise typer.Exit(1) from None
     finally:
         con.close()
 

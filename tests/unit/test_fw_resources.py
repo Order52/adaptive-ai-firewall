@@ -180,3 +180,36 @@ def test_a_login_that_fails_after_the_shell_opened_logs_out(monkeypatch):
     with pytest.raises(TimeoutError):
         pf.FwShell(Console([3]), print).login()  # type: ignore[arg-type]
     assert closed == [True]
+
+
+def test_a_refused_firewall_login_is_one_line_not_a_traceback(monkeypatch):
+    from typer.testing import CliRunner
+
+    from afw.cli import app
+    from afw.lab import console, gns3
+
+    class Lab:
+        def find_project(self, name):
+            return {"project_id": "p"}
+
+        def node_by_name(self, pid):
+            return {"FW01": {"console_host": "127.0.0.1", "console": 1}}
+
+    class Port:
+        closed = False
+
+        def __init__(self, *_):
+            pass
+
+        def close(self):
+            Port.closed = True
+
+    def refuse(self):
+        raise RuntimeError("FW01 refused the stored root password")
+
+    monkeypatch.setattr(gns3.Gns3Client, "from_env", classmethod(lambda cls: Lab()))
+    monkeypatch.setattr(console, "SerialConsole", Port)
+    monkeypatch.setattr(pf.FwShell, "login", refuse)
+    r = CliRunner().invoke(app, ["lab", "provision-web-name", "192.0.2.1"])
+    assert r.exit_code == 1 and Port.closed
+    assert "refused the stored root password" in r.output and "Traceback" not in r.output
