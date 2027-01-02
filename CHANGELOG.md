@@ -20,6 +20,7 @@ versioning: [SemVer](https://semver.org/). Detailed milestone history is in
 - The *AI learning* tab is rebuilt: what decides now, the 100-user test generated from its evidence file, the promotion
   gate as a table of questions, and background learning as a comparison. Made-up interface data is no longer listed.
 - `afw lab provision-web-name`: one more address for OPNsense's own pages, with its referer check left on.
+- `afw lab reset-fw-password`: a new root password for FW01 when nobody has the current one. It asks first.
 - `CONTRIBUTING.md` and `docs/qa/`: test cases, reports and scan results live in Git with the code.
 - Distributed password guessing (one account, many addresses) is detected and slowed per address (ADR-052).
 - Six more dashboard attacks and a grouped launcher (ADR-054); `scripts/measure_demo_attacks.py` records what the

@@ -52,7 +52,8 @@ address.
 2. *System → Settings → Administration → Alternate Hostnames*: add `100.103.204.8`, then *Save* at the bottom.
 
 `uv run afw lab provision-web-name 100.103.204.8` does the same over the serial console when the stored FW01 root
-password is the current one; `--remove` takes it away. Do **not** tick *Disable HTTP_REFERER enforcement check*: that
+password is the current one; `--remove` takes it away. If nobody has the current password,
+`uv run afw lab reset-fw-password` sets a new one. Do **not** tick *Disable HTTP_REFERER enforcement check*: that
 turns the protection off for every address.
 
 ## SSH tunnel
