@@ -53,8 +53,10 @@ def test_a_failed_verification_is_never_worded_as_a_success():
         " 'source_block')"
     )
     assert len(bad) == 3 and all("NOT" in x for x in bad)
-    # a rate limit does not block: its WAF self-test passed, and that is what the page says
-    assert _js("verificationFacts({traffic: 'blocked'}, 'rate_limit')") == ["WAF self-test passed"]
+    # a rate limit does not block: the web firewall's own test passed, and the page says that
+    assert _js("verificationFacts({traffic: 'blocked'}, 'rate_limit')") == [
+        "the web firewall's own test passed"
+    ]
     assert _js("verificationFacts({traffic: 'blocked'}, 'source_block')") == [
         "test traffic was blocked"
     ]
@@ -158,7 +160,7 @@ def _banner(*cases: str) -> list[list[str]]:
 def test_banner_stays_green_for_a_noisy_user_and_still_counts_the_windows():
     """Ordinary users gave up to 23 unusual windows in two minutes, more than some attackers."""
     ((level, items),) = _banner("O, H, weak, [userWatch], calm")
-    assert level == "ok" and "23 unusual windows" in items
+    assert level == "ok" and "23 unusual checks" in items
 
 
 def test_banner_turns_amber_for_every_sign_that_users_do_not_give():
@@ -171,7 +173,7 @@ def test_banner_turns_amber_for_every_sign_that_users_do_not_give():
     )
     assert scraper[0] == "warn" and "behaved unlike any user: 10.77.10.1" in scraper[1]
     assert scan[0] == "warn" and "watched after an alert" in scan[1]
-    assert limited[0] == "warn" and "decided to restrict 1 source" in limited[1]
+    assert limited[0] == "warn" and "decided to restrict 1 address" in limited[1]
     assert hot[0] == "alert" and down[0] == "bad"
 
 
@@ -237,5 +239,5 @@ def test_traffic_change_panel_claims_only_what_was_compared():
     html = _js(page % ("{accepted_windows: 5}", d % "login_rate" + "," + d % "req_bytes_p95"))
     assert html.count("<tr>") == 3  # the head and two different findings
     assert "login rate" in html and "request size" in html
-    assert "not known" in html and "a few sources</td>" not in html
-    assert "only a few sources:" in html
+    assert "not known" in html and "a few addresses</td>" not in html
+    assert "only a few addresses:" in html

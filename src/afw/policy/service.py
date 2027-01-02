@@ -246,6 +246,41 @@ class PolicyService:
             intent, mode, self._enforcing_count(), self.clock(), degraded_telemetry=degraded
         )
 
+    def check_approval(self, policy: Policy) -> Verdict:
+        """The verdict ``approve`` would reach now."""
+        return self.validator.validate(
+            policy.intent, OperatingMode.ASSISTED, self._enforcing_count(), self.clock()
+        )
+
+    def unchanged(self, intent: PolicyIntent) -> Policy | None:
+        """The restriction a person's request would leave exactly as it is, because the same one is
+        already in force or just being removed: ``submit`` answers with that one."""
+        key = idempotency_key(intent)
+        owner = self._owner(key)
+        if owner is not None:
+            return None if self._outlasts(owner, intent, self.clock()) else owner
+        last = self.repo.by_idempotency_key(key)
+        ending = last is not None and last.state in (S.EXPIRING, S.ROLLBACK_PENDING)
+        return last if last and ending and last.intent.origin is not PolicyOrigin.AI else None
+
+    def _owner(self, key: str) -> Policy | None:
+        return next(
+            (p for p in self.repo.in_states(OWNING_STATES) if p.idempotency_key == key), None
+        )
+
+    @staticmethod
+    def _outlasts(owner: Policy, intent: PolicyIntent, now: datetime) -> bool:
+        """A person asking for longer than the AI's enforced action replaces it; anything else is
+        already in force."""
+        return (
+            intent.origin in (PolicyOrigin.OPERATOR, PolicyOrigin.MCP)
+            and owner.intent.origin is PolicyOrigin.AI
+            and owner.state is S.ENFORCED
+            and owner.expires_at is not None
+            and intent.duration_s is not None
+            and now + timedelta(seconds=intent.duration_s) > owner.expires_at
+        )
+
     def submit(self, intent: PolicyIntent, degraded: bool = False) -> Policy:
         if intent.origin in (PolicyOrigin.OPERATOR, PolicyOrigin.MCP):
             self._settle()
@@ -315,24 +350,12 @@ class PolicyService:
         with self._lock:
             now = self.clock()
             key = idempotency_key(intent)
-            owner = next(
-                (p for p in self.repo.in_states(OWNING_STATES) if p.idempotency_key == key), None
-            )
+            owner = self._owner(key)
             human = intent.origin in (PolicyOrigin.OPERATOR, PolicyOrigin.MCP)
             supersede: Policy | None = None
             if owner is not None:
-                # A person asking for longer than the AI's enforced action replaces it;
-                # anything else is already in force: idempotent no-op.
-                outlasts = (
-                    human
-                    and owner.intent.origin is PolicyOrigin.AI
-                    and owner.state is S.ENFORCED
-                    and owner.expires_at is not None
-                    and intent.duration_s is not None
-                    and now + timedelta(seconds=intent.duration_s) > owner.expires_at
-                )
-                if not outlasts:
-                    return owner
+                if not self._outlasts(owner, intent, now):
+                    return owner  # idempotent no-op
                 supersede = owner
             existing = None if owner is not None else self.repo.by_idempotency_key(key)
             bridging = INTERIM in intent.reason_codes  # stands beside the proposal
@@ -434,9 +457,7 @@ class PolicyService:
             if p.state is not S.PENDING_APPROVAL:
                 raise PolicyError(f"policy is {p.state}, not pending approval")
             now = self.clock()
-            verdict = self.validator.validate(
-                p.intent, OperatingMode.ASSISTED, self._enforcing_count(), now
-            )
+            verdict = self.check_approval(p)
             if verdict.errors and all(e.startswith(ACTIVE_LIMIT) for e in verdict.errors):
                 # passes by itself: the proposal must survive it
                 raise PolicyError(f"{verdict.errors[0]}; the proposal stays pending")

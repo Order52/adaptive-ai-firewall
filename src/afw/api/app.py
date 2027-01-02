@@ -24,6 +24,13 @@ from afw import __version__
 from afw.api.auth import Principal, Role, TokenStore, require
 from afw.api.hardening import HardeningMiddleware
 from afw.api.ops import readiness, render_metrics
+from afw.assistant.chat import (
+    AssistantUnavailable,
+    ChatReply,
+    ChatRequest,
+    LocalModel,
+    answer,
+)
 from afw.container import Container
 from afw.domain.adaptation import Feedback, FeedbackLabel
 from afw.domain.common import new_id, utcnow
@@ -952,6 +959,26 @@ def create_app(c: Container) -> FastAPI:
     @app.get("/api/resources")
     def res(_: Viewer) -> dict[str, Any]:
         return resources(c)
+
+    # ------------------------------------------------------------- assistant
+    # It reads and prepares; it never changes anything (ADR-059). Confirmed actions arrive at the
+    # normal routes with the person's own token.
+    s = c.settings
+    app.state.model = LocalModel(s.assistant_url, s.assistant_key_file) if s.assistant_url else None
+
+    @app.get("/api/assistant")
+    def assistant_status(_: Viewer) -> dict[str, bool]:
+        model = app.state.model
+        return {"configured": model is not None, "ready": model is not None and model.ready()}
+
+    @app.post("/api/assistant")
+    def assistant_chat(req: ChatRequest, who: Viewer) -> ChatReply:
+        if app.state.model is None:
+            raise HTTPException(503, "The assistant is not set up on this controller.")
+        try:
+            return answer(c, who, req.messages, app.state.model.complete)
+        except AssistantUnavailable as exc:
+            raise HTTPException(503, str(exc)) from exc
 
     # ------------------------------------------------------------------ demo
     # Admin-triggered live demo attacks (ADR-046). Disabled by default

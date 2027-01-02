@@ -1,5 +1,6 @@
 repo_root: "{{ playbook_dir }}/../.."
 afw_home: "{{ lookup('env', 'HOME') }}/.config/afw"
+assistant_key: "{{ afw_home }}/tokens/assistant.key"  # present when the host runs the chat's model
 ctrl_ip: 10.77.50.10
 waf_ip: 10.77.30.10
 app_ip: 10.77.40.10

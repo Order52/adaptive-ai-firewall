@@ -15,7 +15,7 @@ afw lab deploy            # idempotent Ansible (re-run is changed=0 when in sync
 ```
 
 Dashboard: `ssh -N -L 18080:10.77.50.10:8080 gns3@<host>` → `https://localhost:18080/`,
-click **API token**, paste `~/.config/afw/api/dashboard.token`. From a named computer on Tailscale no
+paste the content of `~/.config/afw/api/dashboard.token` and select **Sign in**. From a named computer on Tailscale no
 tunnel is needed: `REMOTE_ACCESS.md`.
 
 ## AI / profiles / models
@@ -47,6 +47,12 @@ AFW_SOURCES=10.77.20.10,10.77.20.11 AFW_DURATION=300 python3 traffic/benign_pers
 - `auto` — AI applies validated, proportional, expiring policies itself.
 
 Change mode (admin): `POST /api/mode {"mode":"assisted"}` or the MCP `set_mode` tool.
+
+## Asking the AI
+
+**Ask the AI** on the dashboard takes orders and questions in plain English or Arabic ("block China for 10 minutes",
+"why is 10.77.10.40 blocked?"). Every change is a card that you confirm; your token's role applies. What it can do, how
+it is installed and what to check when it is away: [`ASSISTANT.md`](ASSISTANT.md).
 
 ## Policies
 

@@ -19,7 +19,11 @@ scripts/preflight.sh                                             # is the lab re
 uv run --with playwright python scripts/verify_requirements.py --browser --live-demo --full
 ```
 
-The last one starts a real attack from the dashboard, switches the AI to *auto* and back to *monitor*, and takes
+```bash
+uv run python scripts/eval_assistant.py --cases tests/assistant/cases_final.yaml   # the chat's real model, 1.5 minutes
+```
+
+The requirements check starts a real attack from the dashboard, switches the AI to *auto* and back to *monitor*, and takes
 about 20 minutes. Nobody else should use the lab meanwhile. Run one at a time.
 
 ## Writing a report

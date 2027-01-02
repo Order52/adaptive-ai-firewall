@@ -1,0 +1,46 @@
+[Unit]
+Description=AFW chat: the local language model (no network at all)
+After=network.target
+
+[Service]
+# Its own throwaway user: it sees the model and its key, and nothing in anybody's home.
+DynamicUser=yes
+SupplementaryGroups=video render
+ProtectHome=tmpfs
+BindReadOnlyPaths=@DATA@
+LoadCredential=api.key:@KEY@
+CacheDirectory=afw-assistant
+Environment=XDG_CACHE_HOME=/var/cache/afw-assistant HOME=/var/cache/afw-assistant
+# The cache of earlier prompts is 8 GB unless told otherwise, and the lab's machines need that memory.
+# One question at a time; 8192 tokens of context keep model and context inside 8 GB of video memory.
+ExecStart=@DATA@/bin/llama-server --model @DATA@/models/Qwen3-8B-Q4_K_M.gguf \
+  --host /run/afw-assistant/model.sock --api-key-file %d/api.key --offline --no-slots \
+  --gpu-layers 99 --ctx-size 8192 --parallel 1 --reasoning-budget 0 \
+  --cache-ram 1024
+Restart=on-failure
+RestartSec=10
+# Questions and answers stay on this machine: the service has no network, not even this machine's
+# loopback with its name server and the lab's consoles. It is reached through one socket file, by
+# local programs that know the key.
+PrivateNetwork=yes
+RestrictAddressFamilies=AF_UNIX AF_NETLINK
+RuntimeDirectory=afw-assistant
+RuntimeDirectoryMode=0755
+UMask=0111
+NoNewPrivileges=yes
+CapabilityBoundingSet=
+ProtectSystem=strict
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+RestrictNamespaces=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+MemoryMax=4G
+Nice=5
+
+[Install]
+WantedBy=multi-user.target

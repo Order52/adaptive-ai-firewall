@@ -1,0 +1,22 @@
+[Unit]
+Description=AFW chat: carry the local language model to the controller over SSH
+# This machine's firewall lets nothing in from the lab, and that stays so: the connection goes out
+# from here, and the model appears on the controller's own loopback.
+After=afw-assistant.service afw-mgmt-tap.service
+Wants=afw-assistant.service
+
+[Service]
+User=@USER@
+ExecStart=/usr/bin/ssh -F @HOME@/.config/afw/ssh_config -N -T -o BatchMode=yes \
+  -o ExitOnForwardFailure=yes -o ServerAliveInterval=15 -o ServerAliveCountMax=3 \
+  -R 127.0.0.1:8090:/run/afw-assistant/model.sock ctrl01
+# The controller may still be starting, or restarting: keep trying.
+Restart=always
+RestartSec=15
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=read-only
+PrivateTmp=yes
+
+[Install]
+WantedBy=multi-user.target

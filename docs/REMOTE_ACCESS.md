@@ -5,7 +5,7 @@ Open the lab's pages*, or any device's panel) follow whichever one you used.
 
 | Page | Direct, over Tailscale | Through the SSH tunnel | Login |
 |---|---|---|---|
-| **Dashboard** | `https://100.103.204.8:18080/` | `https://localhost:18080/` | **API token**: paste a viewer token |
+| **Dashboard** | `https://100.103.204.8:18080/` | `https://localhost:18080/` | Sign in with a viewer token |
 | **GNS3 topology** (the real network map) | `http://100.103.204.8:13080/` | `http://localhost:13080/` | the GNS3 user and password |
 | **USR01 desktop** | `http://100.103.204.8:16901/vnc.html` | `http://localhost:16901/vnc.html` | none |
 | **DESK01 desktop** | `http://100.103.204.8:16902/vnc.html` | `http://localhost:16902/vnc.html` | the VM password, when locked |

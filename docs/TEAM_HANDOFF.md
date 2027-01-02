@@ -258,7 +258,7 @@ results. Attackers are labelled by IP; hosts compromised mid-capture are exclude
 
 | # | Limitation | How to fix | Who / effort |
 |---|---|---|---|
-| 1 | **The current live model (v2) flags most new users as anomalous** (≈84 % of windows on unseen users in tests). Fine for monitor mode, **not safe for enforce mode** | A candidate that passes the gate, which needs attack data (#2) plus lab-domain benign data; until then stay in monitor mode | Team + agent |
+| 1 | **The current live model (v2) finds many new users unusual** (on 16 unseen users: 37 % of windows by the statistical model that decides today, 84 % by the isolation forest; `docs/RESULTS.md` section 3c). Fine for monitor mode, **not safe for enforce mode** | A candidate that passes the gate, which needs attack data (#2) plus lab-domain benign data; until then stay in monitor mode | Team + agent |
 | 2 | **No in-lab attack evidence** (gates B, E) | Run the attack scenarios (§9), then the evaluation commands | **Team**, ~1 afternoon + ~1 day |
 | 3 | **Models are family-specific** (0.11 across families) | Features for slow/bursty/distributed behaviour; train on several families; leave-one-family-out testing; needs more labelled families | Agent, days |
 | 4 | **Tiny independent sample** (3–7 bursts per family) | ≥2 independent runs per family (team runs, or another public dataset); hold a whole run out | Team / agent |
@@ -381,7 +381,7 @@ depends on when the team schedules the runs.
 | Run all checks | `bash scripts/final_verification.sh` → 11/11 (takes ≈7 min) |
 | Re-apply FW01 swap/boot hook | `uv run afw lab provision-fw` |
 | Deploy code changes to CTRL01 | `uv run afw lab deploy --limit ctrl01` |
-| Dashboard from your laptop | `ssh -N -L 18080:10.77.50.10:8080 gns3@<host>` then open `https://localhost:18080/`, click **API token**, paste the *dashboard* token |
+| Dashboard from your laptop | `ssh -N -L 18080:10.77.50.10:8080 gns3@<host>` then open `https://localhost:18080/`, sign in with the *dashboard* token |
 | Run unit tests only | `uv run pytest -o addopts="" -q` (live-lab tests need `AFW_LAB=1`) |
 
 **Using the dashboard and MCP to control the firewall (added 2026-11-05).** The dashboard has six tabs

@@ -38,6 +38,7 @@ its score, what the AI decided, and the restriction read back from the device.*
 | The direct final-report answer: demonstrated, failed, still open, vs. the original vision | [`docs/FINAL_REPORT.md`](docs/FINAL_REPORT.md) |
 | How this is tested, scanned, and shipped as a container | [`docs/CI_CD.md`](docs/CI_CD.md) |
 | Test cases and test reports, including what was not tested | [`docs/qa/`](docs/qa/README.md) |
+| Telling the firewall what to do in your own words | [`docs/ASSISTANT.md`](docs/ASSISTANT.md) |
 | How to change something here: branches, tests, reviews | [`CONTRIBUTING.md`](CONTRIBUTING.md) |
 
 ## What's real vs. simulated
@@ -224,7 +225,7 @@ The "Start here" table above covers what most readers need. Everything else:
 |---|---|
 | `docs/VALIDATION_MATRIX.md` | Every acceptance criterion → tests → evidence |
 | `docs/COMPONENT_INVENTORY.md` | Nodes, ports, source tree, entry points |
-| `docs/ARCHITECTURE_DECISIONS.md` | Architecture decision records (ADR-001…058) |
+| `docs/ARCHITECTURE_DECISIONS.md` | Architecture decision records (ADR-001…059) |
 | `docs/AI_RESEARCH.md` | Research question, contribution, detectors, leakage controls |
 | `docs/ADAPTATION_DESIGN.md` | Online learning, promotion gate, rollback, in depth |
 | `docs/EXPERIMENTS.md` / `docs/RESULTS.md` | Methodology and measured results, including negative ones |

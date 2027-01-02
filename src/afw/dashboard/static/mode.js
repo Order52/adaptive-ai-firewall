@@ -3,25 +3,21 @@
 // still goes through the controller's rules; nothing here widens what "auto" may do. The default
 // stays monitor, and the page asks you to go back to monitor when a demo run ends.
 
-const MODES = [
-  ["monitor", "Monitor", "The AI watches and records. It changes nothing on its own. Restrictions you apply yourself are still enforced and verified."],
-  ["assisted", "Assisted", "The AI proposes restrictions and waits. Nothing is applied until an admin approves it."],
-  ["auto", "Auto", "The AI applies bounded, reversible, expiring actions itself and verifies them on the device."],
-];
+const MODES = Object.entries(MODE_WORDS).map(([k, [name, says]]) => [k, name, says]);
 const MS = { promptedRun: null, watchedRun: null, busy: false };
 const curMode = () => (L.d.health && L.d.health.mode) || (L.d.overview && L.d.overview.mode) || null;
 
 function autoBounds() {
   const s = (L.d.cfg && L.d.cfg.safety) || {};
-  const kinds = (s.auto_kinds || []).filter((k) => k !== "watch").map((k) => k.replaceAll("_", " "));
-  return `Only ${kinds.join(", ") || "the validator's automatic kinds"}; each lasts at most ${s.max_auto_duration_s ?? 300} s and expires on its own; at most ${s.max_auto_actions_per_minute ?? 10} per minute; suspended while telemetry is degraded; protected networks are never touched.`;
+  const kinds = (s.auto_kinds || []).filter((k) => k !== "watch").map((k) => kindWord(k).toLowerCase());
+  return `It may only ${kinds.join(", ") || "do what the safety check allows"}. A block ends by itself after at most ${Math.round((s.max_auto_duration_s ?? 300) / 60)} minutes, with at most ${s.max_auto_actions_per_minute ?? 10} actions a minute. It stops acting if a sensor goes silent, and the lab's own machines are never touched.`;
 }
 async function setMode(m) {
   if (MS.busy) return;
   const cur = curMode();
   if (m === cur) return;
   if (m === "auto") {
-    const ok = await confirmDialog({ title: "Let the AI act on its own?", body: `<p>In <b>auto</b> mode the AI applies bounded, reversible, expiring actions itself and verifies them on the device.</p><p class="hint">${esc(autoBounds())}</p><p>You can revoke any action, and the page will ask you to return to monitor when the demo ends.</p>`, confirmLabel: "Switch to auto", danger: true });
+    const ok = await confirmDialog({ title: "Let the AI act on its own?", body: `<p>In <b>Auto</b> mode the AI slows down or blocks attackers without asking, and checks the result on the device.</p><p>${esc(autoBounds())}</p><p>${esc(AUTO_WARNING)}</p><p>You can end any restriction yourself. After a test attack the page asks whether to go back to Monitor.</p>`, confirmLabel: "Switch to Auto", danger: true });
     if (!ok) return;
   }
   MS.busy = true; renderModeBar();
@@ -30,7 +26,7 @@ async function setMode(m) {
     toast(`Mode is now ${m}`);
     L.d.health = await api("/api/health");
     L.d.overview = await api("/api/overview");
-  } catch (e) { toast(e.message.replace(/^\d+ /, "").replace(/^\{"detail":"?/, "").replace(/"?\}$/, ""), true); }
+  } catch (e) { toast(cleanError(e), true); }
   MS.busy = false; renderModeBar();
 }
 function renderModeBar() {
@@ -41,11 +37,10 @@ function renderModeBar() {
   const admin = ROLE === "admin";
   const def = MODES.find((x) => x[0] === mode) || [mode, mode, ""];
   const away = mode !== "monitor";
-  const html = `<div class="mode-now ${away ? "away" : ""}"><span class="mode-label">Operating mode</span><b class="mode-name">${esc(def[1])}</b><span class="mode-says">${esc(def[2])}</span></div>
-    <div class="seg" role="group" aria-label="Operating mode">${MODES.map(([k, l]) => `<button type="button" class="${k === mode ? "on" : ""}" aria-pressed="${k === mode}" data-mode="${k}" ${admin && !MS.busy ? "" : "disabled"}>${esc(l)}</button>`).join("")}</div>
-    ${admin ? "" : `<span class="hint">Changing the mode needs an admin token.</span>`}
-    ${mode === "auto" ? `<div class="mode-bounds">${esc(autoBounds())}</div>` : ""}
-    ${away && admin ? `<button type="button" class="ghost back" data-mode="monitor" ${MS.busy ? "disabled" : ""}>Back to monitor</button>` : ""}`;
+  const html = `<div class="seg" role="group" aria-label="Operating mode">${MODES.map(([k, l]) => `<button type="button" class="${k === mode ? "on" : ""}" aria-pressed="${k === mode}" data-mode="${k}" ${admin && !MS.busy ? "" : "disabled"}>${esc(l)}</button>`).join("")}</div>
+    <div class="mode-now ${away ? "away" : ""}"><b class="mode-name">${esc(def[1])} mode</b> <span class="mode-says">${esc(def[2])}</span></div>
+    ${admin ? "" : `<span class="hint">Only an administrator can change it.</span>`}
+    ${away && admin ? `<button type="button" class="ghost back" data-mode="monitor" ${MS.busy ? "disabled" : ""}>Back to Monitor</button>` : ""}`;
   if (host.dataset.k === html) return;
   host.dataset.k = html; host.innerHTML = html;
   $$("[data-mode]", host).forEach((b) => b.addEventListener("click", () => setMode(b.dataset.mode)));
@@ -59,7 +54,7 @@ async function modeWatch() {
   const finished = !DEMO_LIVE.has(d.state) && d.state !== "idle";
   if (finished && d.run_id && MS.watchedRun === d.run_id && MS.promptedRun !== d.run_id) {
     MS.promptedRun = d.run_id;
-    const ok = await confirmDialog({ title: "The demo run has ended. Switch back to monitor?", body: `<p>The controller is still in <b>${esc(mode)}</b> mode. Monitor is the safe default: the AI records its decisions and changes nothing on its own.</p>`, confirmLabel: "Back to monitor", danger: false });
+    const ok = await confirmDialog({ title: "The attack is over. Switch back to Monitor?", body: `<p>The AI is still in <b>${esc((MODE_WORDS[mode] || [mode])[0])}</b> mode. Monitor is the safe default: it only records and changes nothing on its own.</p>`, confirmLabel: "Back to Monitor", danger: false });
     if (ok) await setMode("monitor");
   }
 }
