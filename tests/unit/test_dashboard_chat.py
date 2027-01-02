@@ -80,6 +80,17 @@ def test_yes_sends_exactly_the_checked_action_once(yes: str):
     assert "In force." in r["log"] and "the rule is on the device" in r["log"]
 
 
+def test_one_yes_never_confirms_several_cards():
+    """Asked to decline a proposal, the model once prepared two wrong cards (final.json)."""
+    r = _run(
+        "replies.push(cards(card(), card({body: body('10.77.10.41')})), done('enforced'));"
+        " await chatSay('go'); await chatSay('yes'); const before = posted().length;"
+        " await chatDo(2); return {before, posted: posted(), log: $('#chat-log').innerHTML};"
+    )
+    assert r["before"] == 0 and "2 cards are waiting" in r["log"]
+    assert [p[2]["target"]["source_ip"] for p in r["posted"]] == ["10.77.10.41"]
+
+
 @pytest.mark.parametrize("other", ["no", "cancel", "yes but make it longer", "what is this?"])
 def test_anything_but_a_plain_yes_does_nothing(other: str):
     r = _run(

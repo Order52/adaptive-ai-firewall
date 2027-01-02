@@ -114,7 +114,12 @@ async function chatSay(text) {
   const open = chatOpenCards();
   // Yes and no are decided here. The AI never sees them.
   CHAT.log.push({ role: "user", text, local: open.length > 0 && (CHAT_YES.test(text) || CHAT_NO.test(text)) });
-  if (open.length && CHAT_YES.test(text)) { for (const n of open) await chatDo(n); return; }
+  if (open.length && CHAT_YES.test(text)) {
+    if (open.length === 1) return void (await chatDo(open[0]));
+    // One of several cards can be a misunderstanding, so a single word does not confirm them all.
+    CHAT.log.push({ role: "assistant", local: true, text: `${open.length} cards are waiting. Confirm each one with its own button.` });
+    return renderChat();
+  }
   open.forEach(chatDrop); // a new request replaces what was still waiting, so "yes" is never ambiguous
   if (open.length && CHAT_NO.test(text)) { renderChat(); return; }
   const mine = new AbortController();
