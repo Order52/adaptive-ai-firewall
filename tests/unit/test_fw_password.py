@@ -95,7 +95,7 @@ def test_unusable_passwords_never_reach_the_firewall(tmp_path, bad):
 def test_the_command_asks_first_and_makes_a_strong_password_on_enter(monkeypatch):
     used: list[str] = []
     monkeypatch.setattr(provision_ids, "client", lambda: _client(None))
-    monkeypatch.setattr(fp, "reset_root", lambda c, password, log: used.append(password))
+    monkeypatch.setattr(fp, "reset_root", lambda c, password, **_: used.append(password))
     run = CliRunner().invoke
     assert run(app, ["lab", "reset-fw-password"], input="n\n").exit_code == 1 and not used
     assert run(app, ["lab", "reset-fw-password"], input=f"y\n{NEW}\nother\n").exit_code == 1
@@ -104,3 +104,14 @@ def test_the_command_asks_first_and_makes_a_strong_password_on_enter(monkeypatch
     assert made.exit_code == 0 and fp.problem(used[0]) is None and used[0] not in made.output
     typed = run(app, ["lab", "reset-fw-password"], input=f"y\n{NEW}\n{NEW}\n")
     assert typed.exit_code == 0 and used[1] == NEW and NEW not in typed.output
+
+
+def test_a_short_password_needs_the_owner_to_say_so(tmp_path):
+    store, seen = _store(tmp_path), []
+    c = _client(lambda r: httpx.Response(200, json={"result": "saved"}), seen=seen)
+    with pytest.raises(ValueError, match="--allow-short"):
+        fp.reset_root(c, "abc", store=store)
+    assert not seen
+    fp.reset_root(c, "abc", allow_short=True, store=store)
+    assert store.read_text() == "abc" and len(seen) == 1
+    assert fp.problem("", allow_short=True) and fp.problem("a b", allow_short=True)

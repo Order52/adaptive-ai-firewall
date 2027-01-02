@@ -1106,7 +1106,11 @@ def lab_provision_web_name(
 
 
 @lab_app.command("reset-fw-password")
-def lab_reset_fw_password() -> None:
+def lab_reset_fw_password(
+    allow_short: Annotated[
+        bool, typer.Option(help="accept a short password; for an isolated lab only")
+    ] = False,
+) -> None:
     """Give FW01's root account a new password when the stored one is no longer accepted."""
     import secrets
 
@@ -1122,7 +1126,7 @@ def lab_reset_fw_password() -> None:
         show_default=False,
     )
     if password:
-        if why := problem(password):
+        if why := problem(password, allow_short=allow_short):
             typer.echo(f"Nothing was changed: {why}", err=True)
             raise typer.Exit(1)
         if typer.prompt("The same again", hide_input=True) != password:
@@ -1130,7 +1134,12 @@ def lab_reset_fw_password() -> None:
             raise typer.Exit(1)
     try:
         with client() as c:
-            reset_root(c, password or secrets.token_urlsafe(18), log=typer.echo)
+            reset_root(
+                c,
+                password or secrets.token_urlsafe(18),
+                allow_short=allow_short,
+                log=typer.echo,
+            )
     except (RuntimeError, OSError) as exc:
         typer.echo(str(exc), err=True)
         raise typer.Exit(1) from None

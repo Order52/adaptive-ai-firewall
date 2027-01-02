@@ -19,24 +19,31 @@ MIN_LENGTH = 12
 STORE = SECRETS / "opnsense" / "root.password"
 
 
-def problem(password: str) -> str | None:
+def problem(password: str, *, allow_short: bool = False) -> str | None:
     """Why this password cannot be used, or None. It is also typed on a serial console."""
-    if len(password) < MIN_LENGTH:
-        return f"use at least {MIN_LENGTH} characters"
+    if not password:
+        return "it is empty"
+    if len(password) < MIN_LENGTH and not allow_short:
+        return f"use at least {MIN_LENGTH} characters, or --allow-short on an isolated lab"
     if not all("!" <= ch <= "~" for ch in password):
         return "use only letters, digits and signs found on a US keyboard, without spaces"
     return None
 
 
 def reset_root(
-    c: httpx.Client, password: str, *, store: Path = STORE, log: Callable[[str], None] = print
+    c: httpx.Client,
+    password: str,
+    *,
+    allow_short: bool = False,
+    store: Path = STORE,
+    log: Callable[[str], None] = print,
 ) -> None:
     """Set the password on FW01, then make it the stored one.
 
     It is written next to the stored one first: if the answer from FW01 is lost, the password that
     may now be in force is not lost with it.
     """
-    if why := problem(password):
+    if why := problem(password, allow_short=allow_short):
         raise ValueError(why)
     found = [u for u in _rows(c, "/auth/user/search") if u.get("name") == "root"]
     if len(found) != 1:
