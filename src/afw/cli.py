@@ -1073,6 +1073,35 @@ def lab_provision_fw(project: str = "AI-Adaptive-Firewall", force: bool = False)
     )
 
 
+@lab_app.command("provision-web-name")
+def lab_provision_web_name(
+    address: str,
+    remove: Annotated[bool, typer.Option(help="take the address off the list")] = False,
+    project: str = "AI-Adaptive-Firewall",
+) -> None:
+    """Let FW01's own pages accept logins opened through ADDRESS (ADR-058)."""
+    from afw.lab.console import SerialConsole
+    from afw.lab.gns3 import Gns3Client, Gns3Error
+    from afw.lab.provision_fw import FwShell
+    from afw.lab.provision_webname import set_web_name
+
+    c = Gns3Client.from_env()
+    p = c.find_project(project)
+    if p is None:
+        raise Gns3Error(f"project {project} not found")
+    fw = c.node_by_name(p["project_id"])["FW01"]
+    con = SerialConsole(fw.get("console_host") or "127.0.0.1", int(fw["console"]))
+    try:
+        sh = FwShell(con, typer.echo)
+        sh.login()
+        try:
+            set_web_name(sh, address, remove=remove, log=typer.echo)
+        finally:
+            sh.logout()
+    finally:
+        con.close()
+
+
 @lab_app.command("provision-geo")
 def lab_provision_geo(
     project: str = "AI-Adaptive-Firewall",

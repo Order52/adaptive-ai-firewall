@@ -102,3 +102,32 @@ def test_logout_failure_never_fails_provisioning():
     sh = pf.FwShell(Boom([]), msgs.append)  # type: ignore[arg-type]
     sh.logout()  # must not raise
     assert msgs and "skipped" in msgs[0]
+
+
+def test_console_login_answers_each_prompt_once(monkeypatch):
+    """2027-01-02: waking the console drew two login prompts, "root" was typed twice, and the
+    second one went in as the password. The factory password was also tried first."""
+    monkeypatch.setattr(pf, "_secret", lambda *_: "ours")
+    sent: list[str] = []
+
+    class Console:
+        drained = False
+        answers = iter([0, 1, 2, 3, 0, 0])  # login, password, menu, shell, then the two checks
+
+        def send(self, text: str) -> None:
+            raise AssertionError("Ctrl-C at an idle login prompt loses what is typed next")
+
+        def sendline(self, text: str = "") -> None:
+            sent.append(text)
+
+        def drain(self, quiet_s: float = 1.0) -> str:
+            assert sent == [""], "the console must be quiet before anything is typed"
+            self.drained = True
+            return "\r\nlogin: "
+
+        def expect(self, patterns: list[str], timeout: float = 60) -> tuple[int, str]:
+            assert self.drained
+            return next(self.answers), ""
+
+    pf.FwShell(Console(), print).login()  # type: ignore[arg-type]
+    assert sent[:5] == ["", "", "root", "ours", "8"]
