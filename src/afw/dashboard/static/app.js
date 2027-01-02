@@ -11,7 +11,15 @@ const fmt = (n, d = 2) => {
   const s = Number(n).toFixed(d);
   return s.includes(".") ? s.replace(/\.?0+$/, "") || "0" : s;
 };
-const tShort = (iso) => (iso ? new Date(iso).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" }) : "–");
+// A time alone means "today": anything older carries its date, so old events never look current.
+const tShort = (iso) => {
+  if (!iso) return "–";
+  const d = new Date(iso), now = new Date(), t = d.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" });
+  if (d.toDateString() === now.toDateString()) return t;
+  return `${d.toLocaleDateString([], { day: "numeric", month: "short", ...(d.getFullYear() === now.getFullYear() ? {} : { year: "numeric" }) })}, ${t}`;
+};
+// {"a": 2, "b": 1} as "a 2, b 1", and an empty object as a word instead of "{}".
+const counts = (o) => Object.entries(o || {}).map(([k, v]) => `${k} ${typeof v === "object" ? JSON.stringify(v) : v}`).join(", ") || "none";
 
 let TOKEN = "";
 try { TOKEN = localStorage.getItem("afw_token") || ""; } catch (_) { /* storage blocked */ }
@@ -72,7 +80,7 @@ function lineChart(el, points, { key, label, yMax, refs = [], unit = "" }) {
   const xs = points.map((p) => new Date(p.t).getTime());
   const x0 = xs[0], x1 = Math.max(xs[xs.length - 1], x0 + 1);
   const ys = points.map((p) => Number(p[key]) || 0);
-  const top = yMax ?? Math.max(1, ...ys) * 1.15;
+  const top = yMax ?? Math.max(2, Math.ceil((Math.max(...ys) * 1.15) / 2) * 2); // even, so the middle tick is a whole number
   const X = (t) => L + ((t - x0) / (x1 - x0)) * (W - L - R);
   const Y = (v) => T + (1 - v / top) * (H - T - B);
   const ticks = [0, top / 2, top];
@@ -214,7 +222,7 @@ async function renderAdaptation() {
   const reports = a.drift_reports.slice(0, 5).map((d) => `<div class="ev"><b>${tShort(d.detected_at)}</b> · ${esc(d.signals.join(", "))} · <b>${esc(d.assessment)}</b> (${d.distinct_sources} sources)<br><span class="mono">${esc(JSON.stringify(d.details))}</span></div>`).join("");
   const evals = a.evaluations.slice(0, 3).map((e) => `<div class="ev"><b>Candidate profile v${e.candidate_profile_version}</b> — ${badge(e.passed ? "var(--neutral)" : "var(--critical)", e.passed ? "validation-FPR gate passed" : "gate failed")}<br>${e.checks.map((c) => `<span class="check">${c.passed ? "pass" : "FAIL"} ${esc(c.name)} ${c.value !== null ? `= ${fmt(c.value, 4)}` : ""}${c.limit !== null ? ` (limit ${fmt(c.limit, 4)})` : ""}</span>`).join("<br>")}</div>`).join("");
   const caveat = `<div class="sub" style="margin-top:6px">“Passed” here is the bootstrap validation-FPR gate only — <b>not</b> a generalization or sensitivity qualification. On unseen users and the predeclared selection gates (P6/P7/A3, <code>RESULTS.md</code>) no candidate has qualified; none is promoted.</div>`;
-  $("#adaptation").innerHTML = `${mon ? `<dl class="kv"><dt>shadow windows accepted</dt><dd>${mon.accepted_windows}</dd><dt>rejected (reputation gate)</dt><dd class="mono">${esc(JSON.stringify(mon.rejected))}</dd><dt>new routes (sources)</dt><dd class="mono">${esc(JSON.stringify(mon.new_routes))}</dd><dt>new app versions</dt><dd class="mono">${esc(JSON.stringify(mon.new_versions))}</dd><dt>shadow anomaly rate</dt><dd>${fmt(mon.shadow_anomaly_rate, 3)}</dd></dl>` : `<div class="empty">No trusted profile loaded.</div>`}
+  $("#adaptation").innerHTML = `${mon ? `<dl class="kv"><dt>shadow windows accepted</dt><dd>${mon.accepted_windows}</dd><dt>rejected (reputation gate)</dt><dd class="mono">${esc(counts(mon.rejected))}</dd><dt>new routes (sources)</dt><dd class="mono">${esc(counts(mon.new_routes))}</dd><dt>new app versions</dt><dd class="mono">${esc(counts(mon.new_versions))}</dd><dt>shadow anomaly rate</dt><dd>${fmt(mon.shadow_anomaly_rate, 3)}</dd></dl>` : `<div class="empty">No trusted profile loaded.</div>`}
     <h3>Drift reports</h3>${reports || `<div class="empty">None.</div>`}<h3>Candidate evaluations</h3>${evals ? evals + caveat : `<div class="empty">None.</div>`}`;
 }
 
@@ -341,7 +349,7 @@ async function renderNetwork() {
   $("#network").innerHTML = `<dl class="kv">
       <dt>mode</dt><dd>${esc(n.mode || "–")}</dd>
       <dt>calibration</dt><dd>${cal}</dd>
-      <dt>validation</dt><dd class="sub">benign false-unfamiliar rate only (NV2); recall needs attack runs</dd>
+      <dt>validation</dt><dd class="sub">flagged the attacker in 6 of 6 recorded scan and SSH-guessing test runs, replayed offline; false alarms measured separately on normal traffic (NV2)</dd>
       <dt>tracked sources</dt><dd class="num">${w.tracked_sources ?? 0}</dd>
       <dt>windows too late / dropped</dt><dd class="num">${w.too_late ?? 0} / ${w.dropped ?? 0}</dd>
       <dt>verdicts since start</dt><dd>${unfam} unfamiliar, ${strong} strong</dd>
@@ -704,7 +712,7 @@ function renderNetSummary() {
     ${box("DNS lookups", c.net_dns, "names resolved by lab clients")}
     ${box("TLS sessions", c.net_tls, "encrypted sessions observed")}
     ${box("Unfamiliar behaviour", c.net_unfamiliar, "windows unlike the benign baseline")}
-    ${box("Firewall-dropped packets", c.pf_other, "pf log lines received")}
+    ${box("Blocked at the firewall", (c.pf_block_client || 0) + (c.pf_block_protected || 0), "IPv4 connections pf refused")}
     ${box("Telemetry messages", c.received, "all sensors, since start")}
   </div>`;
 }

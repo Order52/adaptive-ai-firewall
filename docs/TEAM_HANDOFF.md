@@ -433,6 +433,8 @@ have a login on the lab host, read `~/.config/afw/LAB_ACCESS.md`. The kinds of l
 
 ### 11.1 ONE command to open every website (Tailscale)
 
+**Without a tunnel:** a computer named on the host opens the same pages directly; see `REMOTE_ACCESS.md`.
+
 The lab lives on the host (Tailscale address **100.103.204.8**). Install Tailscale, join the
 network, then paste **this one command** into a terminal on your own computer and leave it running:
 
@@ -443,6 +445,8 @@ ssh -tt \
     -L 13080:127.0.0.1:3080 \
     -L 18444:127.0.0.1:18444 \
     -L 15901:127.0.0.1:5901 \
+    -L 16901:127.0.0.1:16901 \
+    -L 16902:127.0.0.1:16902 \
     gns3@100.103.204.8 \
     'ssh -F ~/.config/afw/ssh_config -N -L 127.0.0.1:18444:10.77.30.10:443 usr01'
 ```

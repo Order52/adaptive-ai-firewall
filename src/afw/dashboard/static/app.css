@@ -93,8 +93,8 @@ a { color: var(--series-1); }
 .top .push-right { margin-left: auto; display: flex; gap: var(--s-2); }
 
 /* ---- layout primitives ------------------------------------------------------------------- */
-main { padding: var(--s-4) var(--s-5) 3rem; max-width: 1760px; margin: 0 auto; display: grid; gap: var(--s-4); }
-.tab { display: grid; gap: var(--s-4); }
+main { padding: var(--s-4) var(--s-5) 3rem; max-width: 1760px; margin: 0 auto; display: grid; gap: var(--s-4); align-content: start; }
+.tab { display: grid; gap: var(--s-4); align-content: start; }
 .tab[hidden] { display: none; }
 .grid2 { display: grid; gap: var(--s-4); grid-template-columns: repeat(auto-fit, minmax(min(100%, 34rem), 1fr)); }
 .card { box-shadow: var(--shadow); background: var(--surface-1); border: 1px solid var(--border); border-radius: var(--r-2); padding: var(--s-4) var(--s-4); min-width: 0; }
@@ -182,11 +182,11 @@ form.inline input[id=blk-why] { flex: 1 1 9rem; min-width: 0; }
 .status-title { font-size: 1.2rem; font-weight: 650; }
 .status-sub { font-size: 0.93rem; color: var(--text-secondary); }
 .status-reasons { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 0.3rem 1rem; font-size: 0.9rem; color: var(--text-secondary); }
-.status-reasons li::before { content: "/"; margin-right: 0.4rem; color: var(--muted); }
+.status-reasons li::before { content: "•"; margin-right: 0.4rem; color: var(--muted); }
 .status.ok { border-left-color: var(--good); } .status.ok .status-dot { background: var(--good); }
 .status.warn { border-left-color: var(--warning); } .status.warn .status-dot { background: var(--warning); }
 .status.alert, .status.bad { border-left-color: var(--critical); } .status.alert .status-dot, .status.bad .status-dot { background: var(--critical); animation: pulse 1.2s infinite; }
-.fwgrid { display: grid; grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr)); gap: var(--s-3); margin-top: var(--s-2); }
+.fwgrid { display: grid; grid-template-columns: repeat(auto-fit, minmax(11rem, 1fr)); gap: var(--s-3); margin-top: var(--s-2); }
 .fwbox { border: 1px solid var(--border); border-radius: var(--r-1); padding: var(--s-3); background: var(--page); }
 .fwbox .k { font-size: 0.78rem; color: var(--muted); text-transform: uppercase; letter-spacing: 0.06em; }
 .fwbox .v { font-size: 1.4rem; font-weight: 600; margin: 0.1rem 0; }
@@ -283,7 +283,7 @@ form.inline input[id=blk-why] { flex: 1 1 9rem; min-width: 0; }
 .feed { background: var(--surface-1); border: 1px solid var(--border); border-radius: var(--r-2); padding: var(--s-3) var(--s-4); max-height: 15rem; overflow-y: auto; }
 .feed ol { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.2rem; font-size: 0.9rem; }
 .feed time { white-space: nowrap; }
-.feed li { display: grid; grid-template-columns: 6.6rem 1fr; gap: var(--s-3); }
+.feed li { display: grid; grid-template-columns: minmax(6.6rem, max-content) 1fr; gap: var(--s-3); }
 .feed time { font-family: var(--font-data); color: var(--muted); font-size: 0.82rem; }
 .feed li.k-risk b { color: var(--warning); font-weight: 600; } .feed li.k-pol b { color: var(--accent); font-weight: 600; } .feed li.k-bad b { color: var(--critical); font-weight: 600; }
 

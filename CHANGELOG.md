@@ -23,6 +23,15 @@ versioning: [SemVer](https://semver.org/). Detailed milestone history is in
   Off unless `safety.session_rate_limit` is set; at most a short rate limit, never a block.
   While it only observes, the *AI learning* tab and `GET /api/sessions` show what it found.
 
+- Direct access over Tailscale for named computers, without an SSH tunnel (`docs/REMOTE_ACCESS.md`, ADR-058), and a
+  list of every lab page on the dashboard's *System health* tab.
+
+### Fixed
+- Dashboard: events older than today now show their date; they read as if they had just happened.
+- Dashboard: FW01 and WAF01 listed removed and refused restrictions as "held here". Held now and earlier are separate.
+- Dashboard: "Firewall-dropped packets" counted log lines that were not drops.
+- Dashboard: DESK01's desktop button opened USR01's desktop.
+
 ### Changed
 - An AI proposal recorded in monitor mode no longer stops a real restriction after switching to auto.
 - The demo status is cached for 1.5 s, so open dashboards do not each cost an SSH login.

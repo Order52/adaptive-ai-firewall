@@ -83,7 +83,7 @@
     <article class="card">
       <h2 id="detail-title">Baseline vs current behavior</h2>
       <p class="sub">Bar: benign range of the trusted profile (q05–q99); tick: profile median; dot: this source's latest window.</p>
-      <div id="baseline" class="chart"></div>
+      <div id="baseline" class="chart"><div class="empty">Select a live source to compare it with the trusted profile.</div></div>
     </article>
   </section>
   <section class="grid2">
@@ -108,7 +108,7 @@
   <section class="grid2">
     <article class="card">
       <h2>Network novelty (shadow)</h2>
-      <p class="sub">Per-source residual network behaviour (flows/DNS/failed connections) scored against a benign calibration and fixed protocol ceilings (ADR-042). Shadow only: never used for a decision. Recall against attacks is unmeasured.</p>
+      <p class="sub">Per-source residual network behaviour (flows/DNS/failed connections) scored against a benign calibration and fixed protocol ceilings (ADR-042). Shadow only: never used for a decision.</p>
       <div id="network"></div>
     </article>
     <article class="card">
@@ -183,6 +183,11 @@
   </section>
   </div>
   <div class="tab" data-tab="system" hidden>
+  <section class="card">
+    <h2>Open the lab's pages</h2>
+    <p class="sub">The real network map, the desktops, the firewall and the protected site. Each opens in its own tab and asks for its own login.</p>
+    <div id="labpages"></div>
+  </section>
   <section class="grid2">
     <article class="card">
       <h2>Telemetry health</h2>

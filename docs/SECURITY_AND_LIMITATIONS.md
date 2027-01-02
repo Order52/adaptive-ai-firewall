@@ -110,6 +110,9 @@ updates) are covered in `CI_CD.md`.
   lab-CA certificate (since 2026-10-28); clients must be given the lab CA. The CTRL01
   certificate also names `localhost`/`127.0.0.1` for the SSH tunnel, so any client
   that trusts the lab CA accepts it on a local port.
+- **Direct access over Tailscale (ADR-058).** The dashboard, GNS3, the two desktops and the rental site answer
+  computers named by address on the host. Whoever controls a named computer reaches USR01's desktop without a
+  password. Requests through it reach the controller from the host's address, so they share one rate limit.
 - **Single-host scale.** ~7 GB of a 16 GB host; the modular-monolith design scales to
   more apps/sensors/backends by configuration, but large-scale throughput is untested.
 - **ML caveats.** Isolation-Forest/robust-stats scores are anomaly scores, not

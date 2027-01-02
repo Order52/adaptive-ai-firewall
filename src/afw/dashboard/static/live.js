@@ -663,7 +663,7 @@ function renderDock() {
     <span class="spacer"></span>
     ${cfg && cfg.enabled && admin ? `<button type="button" class="primary" data-launcher aria-haspopup="dialog" ${live ? "disabled" : ""}>Launch an attack</button>${live ? `<button type="button" class="danger" data-demo-abort>Abort</button>` : ""}`
       : `${cfg && !cfg.enabled ? `<span class="muted">disabled in this lab's config</span>` : admin ? `<span class="muted">loading</span>` : `<span class="warn-text">Your token is "${esc(ROLE)}": launching needs an admin token.</span> <button type="button" class="primary" data-need-token>Enter admin token</button>`}`}
-    <span class="runstate">${dm ? `${esc(st)}${dm.scenario ? ` · ${esc(demoName(dm.scenario))}` : ""}` : ""}</span>`;
+    <span class="runstate">${dm && st !== "idle" ? `${live ? "" : "Last attack run: "}${esc(st)}${dm.scenario ? ` · ${esc(demoName(dm.scenario))}` : ""}` : ""}</span>`;
   if (html === dockKey) return;
   dockKey = html; const d = $("#dock"); d.innerHTML = html;
   const nt = $("[data-need-token]", d); if (nt) nt.addEventListener("click", () => { const f = $("#token-form"); f.hidden = false; $("#token-input").focus(); });

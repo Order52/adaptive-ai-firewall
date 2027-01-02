@@ -90,7 +90,7 @@ docker run -p 8080:8080 -v $PWD/config:/app/config:ro \
   ghcr.io/order52/adaptive-ai-firewall:latest
 ```
 
-Dashboard over an SSH tunnel:
+Dashboard, topology and desktops from another computer: `docs/REMOTE_ACCESS.md`. Dashboard only, over an SSH tunnel:
 ```bash
 ssh -N -L 18080:10.77.50.10:8080 gns3@<host>
 # then open https://localhost:18080/
@@ -222,7 +222,7 @@ The "Start here" table above covers what most readers need. Everything else:
 |---|---|
 | `docs/VALIDATION_MATRIX.md` | Every acceptance criterion → tests → evidence |
 | `docs/COMPONENT_INVENTORY.md` | Nodes, ports, source tree, entry points |
-| `docs/ARCHITECTURE_DECISIONS.md` | Architecture decision records (ADR-001…057) |
+| `docs/ARCHITECTURE_DECISIONS.md` | Architecture decision records (ADR-001…058) |
 | `docs/AI_RESEARCH.md` | Research question, contribution, detectors, leakage controls |
 | `docs/ADAPTATION_DESIGN.md` | Online learning, promotion gate, rollback, in depth |
 | `docs/EXPERIMENTS.md` / `docs/RESULTS.md` | Methodology and measured results, including negative ones |

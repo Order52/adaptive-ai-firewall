@@ -5,19 +5,24 @@
 // by the USR01 probe agent to targets named in the controller's allow-list (ADR-036). Nothing is
 // simulated here, and a check that could not run says "unavailable", never "blocked".
 
-// How a human reaches each device's own interface. These are the SSH-tunnel ports of the lab's
-// documented access setup (docs/DEPLOYMENT.md); the dashboard stores no credential and does not
-// proxy them: the device UIs open in their own tab, on the operator's own tunnel.
-const ACCESS_LINKS = {
-  FW01: [{ label: "OPNsense web GUI", href: "https://localhost:18443/", note: "tunnel 18443 to FW01:443 (log in with your own OPNsense account)" }],
-  USR01: [{ label: "Desktop (noVNC)", href: "http://localhost:16901/vnc.html", note: "tunnel 16901, a graphical desktop on the lab host" }],
-  DESK01: [{ label: "Desktop (noVNC)", href: "http://localhost:16901/vnc.html", note: "tunnel 16901 (the lab's shared desktop session)" }],
-  WAF01: [{ label: "Protected app via USR01", href: "https://localhost:18444/", note: "tunnel 18444: the WAF and app as a user sees them" }],
-  APP01: [{ label: "GNS3 web UI (node console)", href: "http://localhost:13080/", note: "tunnel 13080: open the node's console there" }],
-  DB01: [{ label: "GNS3 web UI (node console)", href: "http://localhost:13080/", note: "tunnel 13080: open the node's console there" }],
-  ATK01: [{ label: "GNS3 web UI (node console)", href: "http://localhost:13080/", note: "tunnel 13080" }],
-  CTRL01: [{ label: "This dashboard", href: "/", note: "you are already on the controller" }],
+// The lab's own web pages. The port numbers are the same on both ways in (docs/REMOTE_ACCESS.md):
+// the SSH tunnel answers on this computer (localhost), and the host's address-locked listeners answer
+// on its Tailscale address. So a link follows the address this page was opened on. The dashboard
+// stores no device credential and does not proxy a device: each page opens in its own tab.
+const DIRECT = /^100\.\d+\.\d+\.\d+$/.test(location.hostname); // Tailscale's address range
+const PAGES = {
+  gns3: { label: "GNS3 topology", scheme: "http", port: 13080, path: "/", note: "the lab's real network map: start, stop and open each machine's console (GNS3 login)" },
+  fw01: { label: "OPNsense firewall", scheme: "https", port: 18443, path: "/", tunnelOnly: true, note: "FW01's own pages (log in with your OPNsense account)" },
+  usr01: { label: "USR01 desktop", scheme: "http", port: 16901, path: "/vnc.html?autoconnect=1&resize=scale", note: "a legitimate user's computer; what you browse there is recorded as normal traffic" },
+  desk01: { label: "DESK01 desktop", scheme: "http", port: 16902, path: "/vnc.html?autoconnect=1&resize=scale", note: "the operator's computer in the management zone (locked with its password)" },
+  rental: { label: "Protected rental site", scheme: "https", port: 18444, path: "/", note: "through USR01 and the WAF, as a customer sees it; your clicks are recorded as USR01's traffic" },
 };
+const pageHref = (p) => `${p.scheme}://${DIRECT && !p.tunnelOnly ? location.hostname : "localhost"}:${p.port}${p.path}`;
+const pageNote = (p) => p.note + (DIRECT && p.tunnelOnly ? ". Needs the SSH tunnel: this page is not opened over Tailscale" : "");
+const DEVICE_PAGES = { FW01: ["fw01"], USR01: ["usr01"], DESK01: ["desk01"], WAF01: ["rental"] };
+const pageRow = (p) => `<div class="lnk-row"><a class="btnlink" href="${esc(pageHref(p))}" target="_blank" rel="noopener noreferrer">${esc(p.label)}</a><span class="muted">${esc(pageNote(p))}</span></div>`;
+function renderPages() { const el = $("#labpages"); if (el) el.innerHTML = Object.values(PAGES).map(pageRow).join(""); }
+
 const DEV_BLURB = {
   FW01: "The only router between zones. Every path in the lab crosses it, and it holds the block lists (pf tables) the controller writes.",
   WAF01: "Terminates HTTPS for the app, applies the OWASP rules, and holds the rate-limit and deny lists.",
@@ -122,8 +127,18 @@ function activityFor(id) {
   return rows;
 }
 function policiesTouching(id) {
-  const kinds = id === "FW01" ? ["source_block", "geo_block"] : id === "WAF01" ? ["waf_deny", "rate_limit", "watch"] : [];
-  return L.d.policies.filter((p) => kinds.includes(p.intent.kind)).slice(0, 8);
+  const kinds = id === "FW01" ? ["source_block", "geo_block"] : id === "WAF01" ? ["waf_deny", "rate_limit", "login_control"] : [];
+  return L.d.policies.filter((p) => kinds.includes(p.intent.kind));
+}
+// On the device now, as opposed to proposed, refused or already removed.
+const HELD = ["applying", "applied_unverified", "enforced", "expiring", "rollback_pending", "unknown"];
+function policyList(id) {
+  const all = policiesTouching(id), held = all.filter((p) => HELD.includes(p.state));
+  const past = all.filter((p) => !HELD.includes(p.state)).slice(0, 5);
+  const row = (p) => `<div class="ev"><b>${esc(p.intent.kind)}</b> ${esc((p.intent.target || {}).source_ip || (p.intent.target || {}).country_code || "")} · ${esc(p.state.replace("_", " "))} · by ${esc(p.intent.origin)} · ${tShort(p.created_at)}</div>`;
+  if (!all.length) return "";
+  return `<div class="sect"><h3>Restrictions held here now</h3>${held.map(row).join("") || `<div class="empty">None.</div>`}</div>
+    ${past.length ? `<div class="sect"><h3>Earlier: removed, refused or only proposed</h3>${past.map(row).join("")}</div>` : ""}`;
 }
 const resTag = (r, exp) => {
   if (!r) return `<span class="muted">not run</span>`;
@@ -289,8 +304,7 @@ function diagHtml(id) {
 function renderDevice(host) {
   const id = L.dev, d = devInfo(id);
   if (!d) { closeDevice(); return; }
-  const links = ACCESS_LINKS[id] || [];
-  const pols = policiesTouching(id);
+  const links = [...(DEVICE_PAGES[id] || []), "gns3"].map((k) => PAGES[k]);
   const act1 = activityFor(id);
   const showAccess = hasProbe(id);
   const sw = d.kind === "switch" ? `<p>Layer-2 switch for the ${esc(d.zone)} zone. Attached: ${d.nodes.map(esc).join(", ")}. All traffic leaving the zone goes to FW01.</p>` : `<p>${esc(DEV_BLURB[id] || "")}</p>`;
@@ -302,9 +316,9 @@ function renderDevice(host) {
     ${guideHtml()}
     ${showAccess ? `<div class="sect"><h3>Access check: what can this device really reach?</h3>${matrixHtml()}</div><div class="sect"><h3>Country policy and proof</h3>${geoHtml()}</div>` : ""}
     <div class="sect"><h3>What the controller knows</h3><dl class="kv">${act1.map(([k, v]) => `<dt>${esc(k)}</dt><dd>${esc(v)}</dd>`).join("")}</dl></div>
-    ${pols.length ? `<div class="sect"><h3>Restrictions held here</h3>${pols.map((p) => `<div class="ev"><b>${esc(p.intent.kind)}</b> ${esc((p.intent.target || {}).source_ip || (p.intent.target || {}).country_code || "")} · ${esc(p.state)} · by ${esc(p.intent.origin)} · ${tShort(p.created_at)}</div>`).join("")}</div>` : ""}
-    <div class="sect"><h3>Open its own interface</h3>${links.map((l) => `<div class="lnk-row"><a class="btnlink" href="${esc(l.href)}" target="_blank" rel="noopener noreferrer">${esc(l.label)}</a><span class="muted">${esc(l.note)}</span></div>`).join("") || `<div class="empty">No graphical interface.</div>`}
-      <p class="hint">Opens in its own tab through your SSH tunnel. The dashboard stores no device password and does not proxy the device, so a stolen dashboard token cannot become device access. There is deliberately no shell in the browser: use Diagnostics and the access checks below.</p></div>
+    ${policyList(id)}
+    <div class="sect"><h3>Open its own interface</h3>${links.map(pageRow).join("")}
+      <p class="hint">Opens in its own tab${DIRECT ? "" : " through your SSH tunnel"}. The dashboard stores no device password and does not proxy the device, so a stolen dashboard token cannot become device access. There is deliberately no shell in the browser: use Diagnostics and the access checks below.</p></div>
     ${diagHtml(id)}
     ${showAccess ? "" : `<div class="sect"><h3>Access check</h3><div class="empty">No probe agent on this device, so nothing can be measured from it and nothing is shown. Live checks run from ${Object.keys((D.targets && D.targets.devices) || {}).map(esc).join(" and ") || "a device with a probe agent"}.</div></div>`}`;
   if (html === D.lastHtml) return;
@@ -324,6 +338,7 @@ function renderDevice(host) {
 }
 
 // ---- wire the topology: every device and switch is a button
+renderPages();
 (function wire() {
   const mk = (id, g) => {
     g.setAttribute("role", "button"); g.setAttribute("tabindex", "0"); g.setAttribute("aria-label", `${id}: open device panel`);
