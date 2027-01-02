@@ -11,10 +11,10 @@ from typing import Any, Literal
 
 import httpx
 import structlog
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from afw.api.auth import Principal
-from afw.assistant.toolbox import Proposal, Toolbox
+from afw.assistant.toolbox import Call, Proposal, Toolbox
 from afw.container import Container
 
 log = structlog.get_logger(__name__)
@@ -37,6 +37,8 @@ answer only from its result. Never invent addresses, numbers or reasons.
 - If a request has several parts, call one tool for each part.
 - If a follow-up is short ("unblock it", "make it 20 minutes"), take the rest from the \
 conversation.
+- If someone should be restricted but no address is given, call get_status, name the address with \
+the highest risk if there is one, and ask whether it is meant.
 - If no tool can do it, say so in one sentence and name what you can do instead.
 - Answer in the language of the person, in at most four short sentences, in plain words \
 without markdown, tables or tool names. Questions that have nothing to do with this firewall \
@@ -50,13 +52,58 @@ firewall, WAF01 the web firewall, APP01 the car rental website, ATK01 the attack
 machine, USR01 the normal users.
 You can: show the situation, explain an address, slow down or block an address, block a \
 country, end a restriction, approve or reject what the AI proposed, change the mode, and \
-start or stop one of the lab's test attacks."""
+start or stop one of the lab's test attacks.
+The risk score is a sum of points for evidence, not a probability. Restrictions in auto mode start \
+at these scores: """
+
+
+OUTCOMES = {
+    "done": "the person confirmed it, and it was done",
+    "failed": "the person confirmed it, but it did not work",
+    "not_confirmed": "the person did not confirm it, so nothing changed",
+    "refused": "it was refused, so nothing changed",
+}
+
+
+class Past(Call):
+    """An earlier card, and what became of it."""
+
+    outcome: Literal["done", "failed", "not_confirmed", "refused"]
 
 
 class Turn(BaseModel):
+    """What somebody said or, for the assistant, the card it prepared."""
+
     model_config = ConfigDict(extra="forbid")
     role: Literal["user", "assistant"]
-    content: str = Field(min_length=1, max_length=1000)
+    content: str = Field(default="", max_length=1000)
+    card: Past | None = None
+
+    @model_validator(mode="after")
+    def _one_of_them(self) -> Turn:
+        if bool(self.content) == bool(self.card) or (self.card and self.role == "user"):
+            raise ValueError("a turn is either text or the assistant's card")
+        return self
+
+    def size(self) -> int:
+        return len(self.card.model_dump_json() if self.card else self.content)
+
+    def messages(self, n: int) -> list[dict[str, Any]]:
+        if self.card is None:
+            return [{"role": self.role, "content": self.content}]
+        f = {"name": self.card.name, "arguments": json.dumps(self.card.args)}
+        return [
+            {
+                "role": "assistant",
+                "content": "",
+                "tool_calls": [{"id": f"past{n}", "type": "function", "function": f}],
+            },
+            {
+                "role": "tool",
+                "tool_call_id": f"past{n}",
+                "content": json.dumps({"result": OUTCOMES[self.card.outcome]}),
+            },
+        ]
 
 
 class ChatRequest(BaseModel):
@@ -141,7 +188,7 @@ def _words(turns: list[Turn]) -> str:
 def _latest(turns: list[Turn]) -> list[Turn]:
     kept: list[Turn] = []
     for t in reversed(turns):
-        if kept and sum(len(k.content) for k in kept) + len(t.content) > MAX_CHARS:
+        if kept and sum(k.size() for k in kept) + t.size() > MAX_CHARS:
             break
         kept.insert(0, t)
     return kept
@@ -150,8 +197,11 @@ def _latest(turns: list[Turn]) -> list[Turn]:
 def answer(c: Container, who: Principal, turns: list[Turn], complete: Complete) -> ChatReply:
     box = Toolbox(c, who, said=_words(turns))
     tools = box.schema()
-    messages: list[dict[str, Any]] = [{"role": "system", "content": SYSTEM}]
-    messages += [t.model_dump() for t in _latest(turns)]
+    risk = c.cfg.risk
+    scale = f"{risk.watch:g} watched, {risk.rate_limit:g} slowed down, {risk.block:g} blocked."
+    messages: list[dict[str, Any]] = [{"role": "system", "content": SYSTEM + scale}]
+    for n, t in enumerate(_latest(turns)):
+        messages += t.messages(n)
     looked_up: list[str] = []
     for _ in range(MAX_ROUNDS):
         said = complete(messages, tools)

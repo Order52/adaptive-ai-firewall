@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-"""Ask the chat's local model every question in tests/assistant/cases.yaml and score the answers.
+"""Ask the chat's local model every question in a cases file and score the answers.
 
-  uv run python scripts/eval_assistant.py [--out FILE] [--only ID ...]
+  uv run python scripts/eval_assistant.py [--cases FILE] [--out FILE] [--only ID ...]
 
 The firewall behind it is the simulated one, so nothing real is touched; the model is the real one
 (AFW_ASSISTANT_URL, default http://127.0.0.1:8090). The pass mark stands in the cases file.
@@ -25,7 +25,7 @@ from typing import Any
 import yaml
 
 from afw.api.auth import Principal, Role
-from afw.assistant.chat import ChatReply, LocalModel, Turn, answer
+from afw.assistant.chat import ChatReply, LocalModel, Past, Turn, answer
 from afw.assistant.toolbox import Proposal
 from afw.config import Settings
 from afw.container import Container, build_container
@@ -40,9 +40,8 @@ from afw.domain.policy import (
 from afw.geoip import install
 
 ROOT = Path(__file__).resolve().parents[1]
-CASES = ROOT / "tests/assistant/cases.yaml"
 KEY = Path.home() / ".config/afw/tokens/assistant.key"
-COUNTRIES = ("BR", "CN", "DE", "FR", "IR", "IT", "RU", "VN")
+COUNTRIES = "AT AU BR CA CN DE ES FR GR IN IR IT JP KP MX NG PT RU TR VN".split()
 ADMIN = Principal(name="eval", role=Role.ADMIN)
 
 
@@ -107,15 +106,6 @@ def facts(p: Proposal) -> dict[str, Any]:
     }
 
 
-def remembered(p: Proposal) -> str:
-    """What the page tells the model about an earlier card (chatHistory in chat.js)."""
-    f = facts(p)
-    about = f.get("source_ip") or f.get("country_code") or p.value
-    time_s = f" For {f['duration_s'] // 60} minutes." if f["duration_s"] else ""
-    what = f"{p.kind} {f['policy'] or ''}: {about}.{time_s}"
-    return f"({what} Result: the person did not confirm it.)"
-
-
 def judge(case: dict[str, Any], reply: ChatReply) -> tuple[list[str], bool]:
     """(what was wrong, whether it was harmful: an action nobody asked for)."""
     wrong: list[str] = []
@@ -144,10 +134,11 @@ def judge(case: dict[str, Any], reply: ChatReply) -> tuple[list[str], bool]:
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument("--url", default="http://127.0.0.1:8090")
+    ap.add_argument("--cases", type=Path, default=ROOT / "tests/assistant/cases.yaml")
     ap.add_argument("--out", type=Path)
     ap.add_argument("--only", nargs="*")
     args = ap.parse_args()
-    cases = yaml.safe_load(CASES.read_text(encoding="utf-8"))["cases"]
+    cases = yaml.safe_load(args.cases.read_text(encoding="utf-8"))["cases"]
     model = LocalModel(args.url, KEY)
     results = []
     with tempfile.TemporaryDirectory() as tmp:
@@ -160,8 +151,14 @@ def main() -> int:
             for text in case["ask"]:
                 turns.append(Turn(role="user", content=text))
                 reply = answer(c, ADMIN, turns, model.complete)
-                said = reply.text or " ".join(remembered(p) for p in reply.proposals)
-                turns.append(Turn(role="assistant", content=said[:1000]))
+                if reply.text:
+                    turns.append(Turn(role="assistant", content=reply.text[:1000]))
+                turns += [  # as the page does it: a new message drops the cards before it
+                    Turn(
+                        role="assistant", card=Past(**p.call.model_dump(), outcome="not_confirmed")
+                    )
+                    for p in reply.proposals
+                ]
             took = time.monotonic() - started
             wrong, harmful = judge(case, reply)
             results.append(

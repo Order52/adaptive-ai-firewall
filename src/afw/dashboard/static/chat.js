@@ -84,11 +84,12 @@ function setChat(open) {
 
 // What the AI gets to read of this conversation: the latest turns, and what became of each card.
 function chatHistory() {
-  const turns = CHAT.log.filter((m) => !m.bad && !m.local).map((m) => {
-    if (m.role !== "card") return { role: m.role, content: m.text.slice(0, CHAT_MAX) };
-    const a = chatAction(m.p), done = { good: "the person confirmed it and it was done", done: "the person confirmed it and it was done", bad: "it did not work", no: "the person did not confirm it" }[m.state] || "refused";
-    return { role: "assistant", content: `(${a.title}. ${a.detail} Result: ${done}.)`.slice(0, CHAT_MAX) };
-  }).slice(-11);
+  const became = { good: "done", done: "done", bad: "failed", no: "not_confirmed", refused: "refused" };
+  const turns = CHAT.log.filter((m, n) => {
+    // "End all restrictions" makes several cards from one action.
+    const before = CHAT.log[n - 1];
+    return !m.bad && !m.local && !(m.role === "card" && before.role === "card" && JSON.stringify(before.p.call) === JSON.stringify(m.p.call));
+  }).map((m) => (m.role === "card" ? { role: "assistant", card: { ...m.p.call, outcome: became[m.state] } } : { role: m.role, content: m.text.slice(0, CHAT_MAX) })).slice(-11);
   while (turns.length && turns[0].role !== "user") turns.shift();
   return turns;
 }

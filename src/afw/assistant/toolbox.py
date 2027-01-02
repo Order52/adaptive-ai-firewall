@@ -71,6 +71,15 @@ DIRECTIONS: dict[Direction, Literal["inbound", "outbound", "both"]] = {
 }
 
 
+class Call(BaseModel):
+    """A tool and its input, as the model asked for it. The page sends it back with what became of
+    it, so that the model remembers its earlier actions as actions."""
+
+    model_config = ConfigDict(extra="forbid")
+    name: str = Field(max_length=40)
+    args: dict[str, str | int] = Field(default={}, max_length=6)
+
+
 class Proposal(BaseModel):
     """One action for a person to confirm. ``kind`` decides which API route the page calls."""
 
@@ -83,6 +92,7 @@ class Proposal(BaseModel):
     body: dict[str, Any] = {}  # exactly what the API receives
     policy: dict[str, Any] | None = None  # the decision it is about
     value: str | None = None  # the mode or the scenario
+    call: Call = Call(name="")
 
 
 class _Args(BaseModel):
@@ -111,8 +121,8 @@ class CountryArgs(_Args):
     )
     direction: Direction = Field(
         default="both",
-        description="incoming: traffic from that country. outgoing: traffic to it."
-        " both, unless the person names one",
+        description="incoming: only traffic coming from that country. outgoing: only our machines"
+        " connecting to it. both: everything else, such as a plain 'block China'",
     )
     minutes: int = Field(default=10, ge=1, description="10 unless the person gives a time")
 
@@ -129,7 +139,8 @@ class DecideArgs(TargetArgs):
 
 class ModeArgs(_Args):
     mode: OperatingMode = Field(
-        description="monitor: only watch. assisted: ask a person first. auto: act alone"
+        description="monitor: the AI only watches. assisted: the AI proposes and the person"
+        " approves each restriction first. auto: the AI acts alone"
     )
 
 
@@ -211,13 +222,17 @@ class Toolbox:
         tool = self.tools().get(name)
         if tool is None:
             return {"error": f"there is no tool {name[:40]}"}
+        before = len(self.proposals)
         try:
-            result: dict[str, Any] = tool.run(tool.args.model_validate(args))
+            checked = tool.args.model_validate(args)
+            result: dict[str, Any] = tool.run(checked)
         except ValidationError as exc:
             where = "; ".join(
                 f"{'.'.join(map(str, e['loc'])) or 'input'}: {e['msg']}" for e in exc.errors()
             )
             return {"error": where[:300]}
+        for p in self.proposals[before:]:
+            p.call = Call(name=name, args=checked.model_dump(mode="json"))
         return result
 
     # ------------------------------------------------------------ looking up

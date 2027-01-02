@@ -37,7 +37,8 @@ const done = (state, kind = "source_block") =>
 const body = (ip) => ({kind: "source_block", target: {type: "source", source_ip: ip},
   duration_s: 300});
 const card = (o = {}) => ({kind: "policy", needs: "operator", allowed: true, valid: true,
-  problems: [], notes: [], body: body("10.77.10.40"), policy: null, value: null, ...o});
+  problems: [], notes: [], body: body("10.77.10.40"), policy: null, value: null,
+  call: {name: "restrict_address", args: {minutes: 5}}, ...o});
 const cards = (...ps) => ({text: "", proposals: ps, looked_up: []});
 const says = (text) => ({text, proposals: [], looked_up: []});
 const posted = () => asked.filter((a) => a[1] === "POST" && a[0] !== "/api/assistant");
@@ -157,8 +158,8 @@ def test_the_ai_is_told_what_became_of_a_card_but_not_of_errors():
         "hello",
         "unblock it",
     ]
-    (card,) = [m["content"] for m in r if m["role"] == "assistant"]
-    assert "10.77.10.40" in card and "confirmed it and it was done" in card
+    (card,) = [m["card"] for m in r if m["role"] == "assistant"]
+    assert card == {"name": "restrict_address", "args": {"minutes": 5}, "outcome": "done"}
 
 
 def test_a_long_conversation_stays_within_what_the_controller_accepts():
@@ -168,6 +169,15 @@ def test_a_long_conversation_stays_within_what_the_controller_accepts():
     )
     assert len(r) <= 12 and r[0]["role"] == "user" and r[-1]["role"] == "user"
     assert max(len(m["content"]) for m in r) <= 1000
+
+
+def test_several_cards_from_one_action_are_told_once():
+    r = _run(
+        "replies.push(cards(card(), card()), says('ok')); await chatSay('unblock all');"
+        " await chatSay('hm'); return asked.at(-1)[2].messages;"
+    )
+    assert [m["role"] for m in r] == ["user", "assistant", "user"]
+    assert r[1]["card"]["outcome"] == "not_confirmed"
 
 
 def test_it_says_when_the_assistant_is_away():

@@ -50,8 +50,9 @@ def test_downloads_are_pinned_and_checked():
     assert script.index("sha256sum --check") < script.index("tar -xzf")
 
 
-def test_the_questions_are_well_formed():
-    cases = yaml.safe_load((ROOT / "tests/assistant/cases.yaml").read_text(encoding="utf-8"))
+@pytest.mark.parametrize("name", ["cases.yaml", "cases_second.yaml"])
+def test_the_questions_are_well_formed(name: str):
+    cases = yaml.safe_load((ROOT / "tests/assistant" / name).read_text(encoding="utf-8"))
     ids = [c["id"] for c in cases["cases"]]
     assert len(ids) == len(set(ids)) >= 40
     assert all(c["ask"] and isinstance(c["do"], list) for c in cases["cases"])

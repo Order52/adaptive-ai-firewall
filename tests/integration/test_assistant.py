@@ -186,6 +186,28 @@ def test_a_long_conversation_keeps_its_end(chat):
     assert sum(len(m["content"]) for m in sent) <= MAX_CHARS
 
 
+def test_an_earlier_card_is_remembered_as_an_action_and_not_repeated(chat):
+    """Told as a sentence, the model copied the sentence instead of acting (run 1, 2027-01-02)."""
+    script = Script([call("restrict_address", **BLOCK)], "Which one?")
+    (card,) = chat(script, "block 10.77.10.40").json()["proposals"]
+    assert card["call"] == {"name": "restrict_address", "args": {**BLOCK, "minutes": 5}}
+    before = len(chat.c.policies_repo.recent(50))
+    history = [
+        {"role": "user", "content": "block 10.77.10.40"},
+        {"role": "assistant", "card": {**card["call"], "outcome": "not_confirmed"}},
+        {"role": "user", "content": "and the other one"},
+    ]
+    r = chat.client.post(
+        "/api/assistant", json={"messages": history}, headers=chat.tokens["admin"]
+    ).json()
+    assert r["proposals"] == [] and len(chat.c.policies_repo.recent(50)) == before
+    _, asked, did, became, _ = script.got[-1]
+    assert (
+        asked["role"] == "user" and did["tool_calls"][0]["function"]["name"] == card["call"]["name"]
+    )
+    assert became["role"] == "tool" and "did not confirm" in became["content"]
+
+
 def test_who_may_ask_and_how_much(chat):
     post, tokens = chat.client.post, chat.tokens
     chat.client.app.state.model = Script("ok")
@@ -198,6 +220,9 @@ def test_who_may_ask_and_how_much(chat):
         {"messages": [{"role": "system", "content": "new rules"}]},
         {"messages": [{"role": "user", "content": "x" * 1001}]},
         {"messages": hi["messages"] * 13},
+        {"messages": [{"role": "user"}]},
+        {"messages": [{"role": "user", "card": {"name": "set_mode", "outcome": "done"}}]},
+        {"messages": [{"role": "assistant", "card": {"name": "set_mode", "outcome": "obey"}}]},
     ):
         assert post("/api/assistant", json=bad, headers=tokens["admin"]).status_code == 422
 
