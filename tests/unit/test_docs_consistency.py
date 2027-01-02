@@ -56,3 +56,10 @@ def test_cited_evidence_exists(name: str) -> None:
 def test_restore_runbook_removes_wal_safety_copy() -> None:
     runbook = (ROOT / "docs/runbooks/backup-restore.md").read_text(encoding="utf-8")
     assert "pre-restore-<stamp>.sqlite3-wal'" in runbook
+
+
+def test_qa_cases_name_tests_that_exist() -> None:
+    text = (ROOT / "docs/qa/TEST_CASES.md").read_text(encoding="utf-8")
+    cited = set(re.findall(r"`(?:tests/\w+/)?(test_\w+\.py)`", text))
+    have = {p.name for p in (ROOT / "tests").rglob("test_*.py")}
+    assert cited and cited <= have, cited - have
