@@ -41,7 +41,10 @@ from afw.geoip import install
 
 ROOT = Path(__file__).resolve().parents[1]
 KEY = Path.home() / ".config/afw/tokens/assistant.key"
-COUNTRIES = "AT AU BR CA CN DE ES FR GR IN IR IT JP KP MX NG PT RU TR VN".split()
+COUNTRIES = (
+    *("AT", "AU", "BE", "BR", "CA", "CL", "CN", "DE", "EG", "ES", "FI", "FR", "GR", "IN", "IR"),
+    *("IT", "JP", "KP", "MX", "NG", "NL", "NO", "PL", "PT", "RU", "SE", "TR", "UA", "VN"),
+)
 ADMIN = Principal(name="eval", role=Role.ADMIN)
 
 

@@ -23,13 +23,16 @@ def call(name: str, **args: Any) -> dict[str, Any]:
 class Script:
     """A model that says these things in this order, and remembers what it was given."""
 
-    def __init__(self, *says: Any) -> None:
-        self.says, self.got = list(says), []
+    def __init__(self, *says: Any, order: str = '{"wants": "x", "order": true}') -> None:
+        self.says, self.order, self.got, self.offered = list(says), order, [], []
 
     def ready(self) -> bool:
         return True
 
-    def complete(self, messages: list[dict[str, Any]], tools: list[dict[str, Any]]) -> Any:
+    def complete(self, messages: list[dict[str, Any]], offer: Any) -> Any:
+        if isinstance(offer, dict):  # the first step: is it an order?
+            return {"content": self.order}
+        self.offered.append({t["function"]["name"] for t in offer})
         self.got.append([dict(m) for m in messages])
         said = self.says.pop(0) if len(self.says) > 1 else self.says[0]
         if isinstance(said, Exception):
@@ -100,6 +103,50 @@ def test_the_whole_toolbox_changes_nothing(chat):
     assert chat.c.settings_repo.get_mode() == mode
 
 
+@pytest.mark.parametrize("order", ['{"order": false}', '{"order": "true"}', "{}", "", "[1]"])
+def test_a_question_cannot_become_a_card_whatever_the_model_does(chat, order: str):
+    """For a question the preparing tools do not exist, even if the model calls them by name."""
+    script = Script(
+        [call("block_country", country_code="CN"), call("set_mode", mode="auto")],
+        "It would stop all traffic.",
+        order=order,
+    )
+    r = chat(script, "what would happen if I blocked China?").json()
+    assert r["proposals"] == [] and r["text"] == "It would stop all traffic."
+    assert script.offered[0] == {"get_status", "look_up_address", "recent_decisions"}
+
+
+def test_ending_what_is_only_proposed_rejects_it(chat):
+    from ipaddress import IPv4Address
+
+    from afw.domain.policy import (
+        OperatingMode,
+        PolicyIntent,
+        PolicyKind,
+        PolicyOrigin,
+        SourceTarget,
+    )
+
+    c = chat.c
+    c.settings_repo.set_mode(OperatingMode.ASSISTED, "test")
+    waiting = c.policy_service.submit(
+        PolicyIntent(
+            kind=PolicyKind.SOURCE_BLOCK,
+            app_id="rental",
+            service=c.cfg.applications[0].service,
+            target=SourceTarget(source_ip=IPv4Address("10.77.10.51")),
+            duration_s=300,
+            origin=PolicyOrigin.AI,
+            requested_by="test",
+        )
+    )
+    script = Script([call("end_restriction", target="10.77.10.51")])
+    (card,) = chat(script, "don't block 10.77.10.51").json()["proposals"]
+    assert card["kind"] == "reject" and card["policy"]["policy_id"] == waiting.policy_id
+    everything = chat(Script([call("end_restriction", target="all")], "ok"), "unblock all")
+    assert everything.json()["proposals"] == []  # "all" means what is in force
+
+
 def test_the_safety_check_speaks_on_the_card(chat):
     ask = call("restrict_address", address="10.77.50.10", action="block_from_network")
     (card,) = chat(Script([ask]), "block 10.77.50.10").json()["proposals"]
@@ -120,7 +167,9 @@ def test_a_card_knows_what_the_person_may_do(chat, who: str, tool: dict[str, Any
     assert card["allowed"] is allowed
 
 
-@pytest.mark.parametrize("said", ["block the attacker", "block 10.77.10.4", "block 10.77.10.401"])
+@pytest.mark.parametrize(
+    "said", ["block the attacker", "block 10.77.10.4", "block 10.77.10.401", "block 10.77.10.40/29"]
+)
 def test_an_address_nobody_mentioned_is_not_restricted(chat, said: str):
     script = Script([call("restrict_address", **BLOCK)], "Which address do you mean?")
     r = chat(script, said).json()
@@ -268,6 +317,10 @@ def test_the_request_to_the_local_model(served):
     body = json.loads(seen[-1].content)
     assert seen[-1].headers["authorization"] == "Bearer k-123"
     assert body["temperature"] == 0.0 and body["max_tokens"] <= 400
+    assert "tools" in body and "response_format" not in body
+    m.complete([], {"type": "object"})
+    body = json.loads(seen[-1].content)
+    assert "tools" not in body and body["response_format"]["type"] == "json_schema"
 
 
 @pytest.mark.parametrize(

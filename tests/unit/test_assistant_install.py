@@ -28,6 +28,7 @@ def test_the_model_listens_on_loopback_and_cannot_call_out(units: dict[str, str]
     assert "--host 127.0.0.1 " in unit and "0.0.0.0" not in unit
     assert "IPAddressDeny=any" in unit and "IPAddressAllow=localhost" in unit
     assert "--api-key-file %d/api.key" in unit and "--offline" in unit
+    assert "--cache-ram 1024" in unit and "MemoryMax=4G" in unit  # the lab needs the memory
     assert "--tools" not in unit  # the model server's own tools stay off
 
 
@@ -50,7 +51,7 @@ def test_downloads_are_pinned_and_checked():
     assert script.index("sha256sum --check") < script.index("tar -xzf")
 
 
-@pytest.mark.parametrize("name", ["cases.yaml", "cases_second.yaml"])
+@pytest.mark.parametrize("name", ["cases.yaml", "cases_second.yaml", "cases_final.yaml"])
 def test_the_questions_are_well_formed(name: str):
     cases = yaml.safe_load((ROOT / "tests/assistant" / name).read_text(encoding="utf-8"))
     ids = [c["id"] for c in cases["cases"]]

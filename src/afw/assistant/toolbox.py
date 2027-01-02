@@ -37,6 +37,7 @@ from afw.domain.policy import (
 ASKED_IN_CHAT = "asked in the chat"
 LIVE = timedelta(minutes=2)
 MAX_PROPOSALS = 10
+READING = frozenset({"get_status", "look_up_address", "recent_decisions"})
 WAITING = frozenset({PolicyState.PENDING_APPROVAL})
 
 Action = Literal["slow_down", "block_from_website", "block_from_network"]
@@ -63,10 +64,10 @@ WHY_WORDS = {
     "ids": "suspicious connections seen by the network sensor",
     "history": "restricted before",
 }
-Direction = Literal["incoming", "outgoing", "both"]
+Direction = Literal["from_that_country_to_us", "from_us_to_that_country", "both"]
 DIRECTIONS: dict[Direction, Literal["inbound", "outbound", "both"]] = {
-    "incoming": "inbound",
-    "outgoing": "outbound",
+    "from_that_country_to_us": "inbound",
+    "from_us_to_that_country": "outbound",
     "both": "both",
 }
 
@@ -121,8 +122,9 @@ class CountryArgs(_Args):
     )
     direction: Direction = Field(
         default="both",
-        description="incoming: only traffic coming from that country. outgoing: only our machines"
-        " connecting to it. both: everything else, such as a plain 'block China'",
+        description="from_that_country_to_us: the person speaks of visitors or traffic coming from"
+        " there. from_us_to_that_country: the person speaks of our machines or people reaching it."
+        " both: the person names no direction",
     )
     minutes: int = Field(default=10, ge=1, description="10 unless the person gives a time")
 
@@ -133,8 +135,15 @@ class TargetArgs(_Args):
     )
 
 
-class DecideArgs(TargetArgs):
-    decision: Literal["approve", "reject"]
+class DecideArgs(_Args):
+    decision: Literal["approve", "reject"] = Field(
+        description="reject when the person calls the address harmless or does not want it blocked"
+    )
+    target: str = Field(
+        default="all",
+        max_length=40,
+        description="an IPv4 address or a country code; 'all' when the person names none",
+    )
 
 
 class ModeArgs(_Args):
@@ -160,9 +169,14 @@ class Toolbox:
     c: Container
     who: Principal
     said: str  # everything written in this conversation: addresses must come from somewhere
+    ordered: bool = True  # False: the person only asks, so the tools that prepare do not exist
     proposals: list[Proposal] = field(default_factory=list)
 
     def tools(self) -> dict[str, Tool]:
+        every = self._every_tool()
+        return every if self.ordered else {k: t for k, t in every.items() if k in READING}
+
+    def _every_tool(self) -> dict[str, Tool]:
         scenarios = ", ".join(self.c.cfg.demo.scenarios) if self.c.cfg.demo.enabled else "none"
         return {
             "get_status": Tool(
@@ -193,13 +207,14 @@ class Toolbox:
             "decide_waiting": Tool(
                 DecideArgs,
                 self._decide,
-                "Prepare approving or rejecting what the AI proposed and is waiting for.",
+                "Prepare approving or rejecting what the firewall's AI proposed or suggested.",
             ),
             "set_mode": Tool(ModeArgs, self._mode, "Prepare changing how much the AI may do."),
             "start_test_attack": Tool(
                 AttackArgs,
                 self._attack,
-                f"Prepare one of the lab's own test attacks. Scenarios: {scenarios}.",
+                "Prepare one of the lab's own test attacks. It always goes to the lab's own"
+                f" website; nothing else can be a target. Scenarios: {scenarios}.",
             ),
             "stop_test_attack": Tool(NoArgs, self._stop, "Prepare stopping the running attack."),
         }
@@ -376,7 +391,12 @@ class Toolbox:
         return {"results": results}
 
     def _end(self, a: TargetArgs) -> dict[str, Any]:
-        return self._about(self.c.policy_service.active(), a.target, "revoke")
+        active, want = self.c.policy_service.active(), a.target.strip().upper()
+        if all(_target(p) != want for p in active) and any(
+            _target(p) == want for p in self._waiting()
+        ):
+            return self._about(self._waiting(), a.target, "reject")  # proposed, not in force yet
+        return self._about(active, a.target, "revoke")
 
     def _decide(self, a: DecideArgs) -> dict[str, Any]:
         return self._about(self._waiting(), a.target, a.decision)
