@@ -1105,6 +1105,37 @@ def lab_provision_web_name(
         con.close()
 
 
+@lab_app.command("reset-fw-password")
+def lab_reset_fw_password() -> None:
+    """Give FW01's root account a new password when the stored one is no longer accepted."""
+    import secrets
+
+    from afw.lab.fw_password import problem, reset_root
+    from afw.lab.provision_ids import client
+
+    typer.echo("FW01's current root password stops working for everyone who uses it.")
+    typer.confirm("Continue?", abort=True)
+    password = typer.prompt(
+        "New password (press Enter to have a strong one made)",
+        default="",
+        hide_input=True,
+        show_default=False,
+    )
+    if password:
+        if why := problem(password):
+            typer.echo(f"Nothing was changed: {why}", err=True)
+            raise typer.Exit(1)
+        if typer.prompt("The same again", hide_input=True) != password:
+            typer.echo("Nothing was changed: the two did not match", err=True)
+            raise typer.Exit(1)
+    try:
+        with client() as c:
+            reset_root(c, password or secrets.token_urlsafe(18), log=typer.echo)
+    except (RuntimeError, OSError) as exc:
+        typer.echo(str(exc), err=True)
+        raise typer.Exit(1) from None
+
+
 @lab_app.command("provision-geo")
 def lab_provision_geo(
     project: str = "AI-Adaptive-Firewall",
