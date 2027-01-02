@@ -13,6 +13,7 @@
   <div class="brand"><svg class="mark" viewBox="0 0 20 20" aria-hidden="true"><path d="M10 1.500 17.500 4.500v5.500c0 4.500-3.200 7.400-7.500 8.500-4.300-1.100-7.500-4-7.500-8.500V4.500z"/><path class="tick" d="m6.600 10 2.400 2.400 4.400-4.800"/></svg>AI Adaptive Firewall</div>
   <div class="chips in-only" id="chips"></div>
   <div class="top-end">
+    <button id="chat-btn" class="in-only" type="button" aria-expanded="false" aria-controls="chat">Ask the AI</button>
     <button id="help-btn" class="ghost in-only" type="button" aria-haspopup="dialog">Help</button>
     <button id="presenter-btn" class="ghost in-only" type="button" aria-pressed="false" title="Full-screen view for showing the live page to an audience (P)">Presenter view</button>
     <button id="theme-btn" class="ghost" type="button">Dark theme</button>
@@ -241,6 +242,18 @@
   </div>
 </main>
 <div id="tooltip" role="tooltip" hidden></div>
+<aside id="chat" class="chat in-only" aria-labelledby="chat-title" hidden>
+  <div class="chat-top"><h2 id="chat-title">Ask the AI</h2><button id="chat-close" class="ghost" type="button">Close</button></div>
+  <div id="chat-log" class="chat-log" role="log" aria-live="off" tabindex="0" aria-label="Conversation"></div>
+  <p id="chat-news" class="sr-only" role="status"></p>
+  <form id="chat-form" class="chat-form">
+    <label class="sr-only" for="chat-text">Your message</label>
+    <textarea id="chat-text" rows="2" maxlength="1000" placeholder="For example: block China for 10 minutes" dir="auto"></textarea>
+    <button id="chat-send" class="primary" type="submit">Send</button>
+    <p>A small AI on the lab's own server. It can misunderstand, so read a card before you confirm it.</p>
+  </form>
+</aside>
+
 <script src="/static/words.js"></script>
 <script src="/static/learning.js"></script>
 <script src="/static/app.js"></script>
@@ -248,5 +261,6 @@
 <script src="/static/live.js"></script>
 <script src="/static/devices.js"></script>
 <script src="/static/mode.js"></script>
+<script src="/static/chat.js"></script>
 </body>
 </html>
