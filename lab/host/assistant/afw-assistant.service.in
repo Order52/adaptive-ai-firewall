@@ -7,12 +7,12 @@ After=network.target
 DynamicUser=yes
 SupplementaryGroups=video render
 ProtectHome=tmpfs
-BindReadOnlyPaths=@DATA@:/opt/afw-ai
+BindReadOnlyPaths=@DATA@
 LoadCredential=api.key:@KEY@
 CacheDirectory=afw-assistant
 Environment=XDG_CACHE_HOME=/var/cache/afw-assistant HOME=/var/cache/afw-assistant
 # One question at a time; 8192 tokens of context keep model and context inside 8 GB of video memory.
-ExecStart=/opt/afw-ai/bin/llama-server --model /opt/afw-ai/models/Qwen3-8B-Q4_K_M.gguf \
+ExecStart=@DATA@/bin/llama-server --model @DATA@/models/Qwen3-8B-Q4_K_M.gguf \
   --host 127.0.0.1 --port 8090 --api-key-file %d/api.key --offline --no-slots \
   --gpu-layers 99 --ctx-size 8192 --parallel 1 --reasoning-budget 0
 Restart=on-failure

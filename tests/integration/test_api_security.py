@@ -54,8 +54,11 @@ ROLE_TABLE: dict[tuple[str, str], Role] = {
             "/api/whoami",
             "/api/demo/config",
             "/api/demo/status",
+            "/api/assistant",
         ]
     },
+    # a viewer may ask: the chat only reads and prepares (test_assistant.py)
+    ("POST", "/api/assistant"): Role.VIEWER,
     ("GET", "/api/metrics"): Role.VIEWER,
     ("GET", "/api/geo/enforcement/{direction}"): Role.FIREWALL,
     **{
