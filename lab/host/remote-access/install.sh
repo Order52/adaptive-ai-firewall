@@ -2,9 +2,11 @@
 # Open the lab's web pages to named computers on the private Tailscale network. Idempotent.
 #   sudo bash lab/host/remote-access/install.sh --allow 100.x.y.z[,100.x.y.z]
 #   sudo bash lab/host/remote-access/install.sh --remove
-# Every listener is bound to tailscale0 and accepts only the addresses given here; see README.md.
+#   AFW_UNITS_ONLY=DIR bash install.sh --allow ...      write the unit files to DIR and stop (tests)
+# Every listener is bound to tailscale0 and accepts only the addresses given here; see
+# docs/REMOTE_ACCESS.md.
 set -euo pipefail
-[[ ${EUID} -eq 0 ]] || { echo "Run as root: sudo bash $0" >&2; exit 1; }
+[[ ${EUID} -eq 0 || -n "${AFW_UNITS_ONLY:-}" ]] || { echo "Run as root: sudo bash $0" >&2; exit 1; }
 HERE="$(cd "$(dirname "$0")" && pwd)"
 LAB_USER="${LAB_USER:-$(stat -c %U "$HERE")}"
 LAB_HOME="$(getent passwd "$LAB_USER" | cut -d: -f6)"
@@ -15,6 +17,7 @@ IFACE=tailscale0
 SITES=(
   "dashboard|18080|10.77.50.10:8080"
   "gns3|13080|127.0.0.1:3080"
+  "opnsense|18443|10.77.50.1:443"
   "usr01-desktop|16901|127.0.0.1:16901"
   "desk01-desktop|16902|127.0.0.1:16902"
 )
@@ -53,12 +56,13 @@ for item in sys.argv[1].split(","):
 print(" ".join(sorted(set(out))))
 PY
 )"
-LISTEN="$(tailscale ip -4)"
-
-remove_sockets
+LISTEN="${AFW_LISTEN:-$(tailscale ip -4)}"
+# Written and checked here first, so that a mistake leaves the working pages as they are.
+STAGE="${AFW_UNITS_ONLY:-$(mktemp -d)}"
+[[ -n "${AFW_UNITS_ONLY:-}" ]] || trap 'rm -rf "$STAGE"' EXIT
 
 socket_unit() {  # name port extra
-  cat >"$DEST/afw-remote-$1.socket" <<EOF
+  cat >"$STAGE/afw-remote-$1.socket" <<EOF
 [Unit]
 Description=AFW $1 page for named Tailscale computers
 
@@ -90,7 +94,7 @@ SOCKETS=()
 for s in "${SITES[@]}"; do
   IFS='|' read -r name port target <<<"$s"
   socket_unit "$name" "$port" ""
-  cat >"$DEST/afw-remote-$name.service" <<EOF
+  cat >"$STAGE/afw-remote-$name.service" <<EOF
 [Unit]
 Description=AFW $name page: pass connections on to $target
 Requires=afw-remote-$name.socket
@@ -111,7 +115,7 @@ done
 # no traffic reaches the lab unless someone opens the page.
 socket_unit rental "$RENTAL_PORT" "Accept=yes
 MaxConnections=32"
-cat >"$DEST/afw-remote-rental@.service" <<EOF
+cat >"$STAGE/afw-remote-rental@.service" <<EOF
 [Unit]
 Description=AFW rental site through USR01
 CollectMode=inactive-or-failed
@@ -130,13 +134,13 @@ SOCKETS+=(afw-remote-rental.socket)
 DESKTOP_UNITS=()
 for d in "${DESKTOPS[@]}"; do
   IFS='|' read -r name node web <<<"$d"
-  cat >"$DEST/afw-novnc-$name.service" <<EOF
+  cat >"$STAGE/afw-novnc-$name.service" <<EOF
 [Unit]
 Description=$node desktop as a web page (loopback only)
 After=network.target gns3server.service
 
 [Service]
-ExecStart=$HERE/afw-novnc.sh $node $web
+ExecStart=$HERE/afw-novnc.sh $node $web $LISTEN
 Restart=on-failure
 RestartSec=10
 User=$LAB_USER
@@ -147,10 +151,25 @@ EOF
   DESKTOP_UNITS+=("afw-novnc-$name.service")
 done
 
+if [[ -n "${AFW_UNITS_ONLY:-}" ]]; then echo "units written to $STAGE"; exit 0; fi
+
+# --recursive-errors: without it a misspelt or ignored line (IPAddressDeny=...) is only a warning,
+# and the port would be open to the whole Tailscale network.
+systemd-analyze verify --recursive-errors=yes "${SOCKETS[@]/#/$STAGE/}" "${DESKTOP_UNITS[@]/#/$STAGE/}"
+
+remove_sockets
+install -m 0644 "$STAGE"/afw-* "$DEST/"
 systemctl daemon-reload
-systemd-analyze verify "${SOCKETS[@]/#/$DEST/}" "${DESKTOP_UNITS[@]/#/$DEST/}"
 systemctl enable "${DESKTOP_UNITS[@]}" "${SOCKETS[@]}"
 systemctl restart "${DESKTOP_UNITS[@]}" "${SOCKETS[@]}"
+for u in "${SOCKETS[@]}"; do  # what systemd really loaded, not what was written
+  deny="$(systemctl show -P IPAddressDeny "$u")"
+  if [[ " $deny " != *" 0.0.0.0/0 "* ]]; then
+    remove_sockets; systemctl daemon-reload
+    echo "$u is not locked to the named computers (deny: '$deny'); everything was closed again" >&2
+    exit 1
+  fi
+done
 echo "allowed: $ALLOW"
 for s in "${SITES[@]}"; do IFS='|' read -r name port _ <<<"$s"; echo "  $name: port $port"; done
 echo "  rental: port $RENTAL_PORT"

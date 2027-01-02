@@ -10,7 +10,7 @@ Open the lab's pages*, or any device's panel) follow whichever one you used.
 | **USR01 desktop** | `http://100.103.204.8:16901/vnc.html` | `http://localhost:16901/vnc.html` | none |
 | **DESK01 desktop** | `http://100.103.204.8:16902/vnc.html` | `http://localhost:16902/vnc.html` | the VM password, when locked |
 | **Protected rental site** | `https://100.103.204.8:18444/` | `https://localhost:18444/` | `user1` to `user50` |
-| **OPNsense firewall** | not available (see below) | `https://localhost:18443/` | your OPNsense account |
+| **OPNsense firewall** | `https://100.103.204.8:18443/` (one setting first, see below) | `https://localhost:18443/` | your OPNsense account |
 
 The `https` pages show a certificate warning, because the lab has its own certificate authority. The `http` pages
 are still encrypted on the way: Tailscale encrypts everything between the two computers.
@@ -41,9 +41,19 @@ What protects it:
 - The installer refuses a network range, `0.0.0.0` and any address outside Tailscale's own range.
 - Each page keeps its own login. USR01's desktop has none, so the address list is its only protection.
 
-**OPNsense is left out on purpose.** It refuses a login from an address it does not know (its HTTP referer check),
-so opening it this way needs a change to FW01's security settings: *System → Settings → Administration → Alternate
-Hostnames*. That is the owner's decision.
+- The desktop pages answer only their own page. Without this, any website open in the browser of a named computer
+  could have connected to the desktop, because the address list sees the computer and not the website.
+
+**OPNsense needs one setting, once.** It refuses a login that comes from an address it does not know (its HTTP referer
+check). The firewall's owner adds the lab host's address, and nothing else changes: the check stays on for every other
+address.
+
+1. Open OPNsense in a way that already works: the tunnel, or Firefox on the DESK01 desktop at `https://10.77.50.1/`.
+2. *System → Settings → Administration → Alternate Hostnames*: add `100.103.204.8`, then *Save* at the bottom.
+
+`uv run afw lab provision-web-name 100.103.204.8` does the same over the serial console when the stored FW01 root
+password is the current one; `--remove` takes it away. Do **not** tick *Disable HTTP_REFERER enforcement check*: that
+turns the protection off for every address.
 
 ## SSH tunnel
 
