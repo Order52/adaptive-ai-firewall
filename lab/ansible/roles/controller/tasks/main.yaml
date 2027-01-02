@@ -62,6 +62,9 @@
   ansible.builtin.copy: {src: "{{ assistant_key }}", dest: /etc/afw/secrets/assistant.key, owner: root, group: afwctl, mode: "0640"}
   when: assistant_key is file
   notify: restart controller
+- name: No such key where the chat was removed
+  ansible.builtin.file: {path: /etc/afw/secrets/assistant.key, state: absent}
+  when: assistant_key is not file
 - name: Controller unit
   ansible.builtin.template: {src: afw-controller.service.j2, dest: /etc/systemd/system/afw-controller.service, mode: "0644"}
   notify: restart controller

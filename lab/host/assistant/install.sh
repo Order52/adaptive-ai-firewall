@@ -59,7 +59,7 @@ systemctl daemon-reload
 systemctl enable "${UNITS[@]}"
 systemctl restart "${UNITS[@]}"
 for _ in $(seq 60); do
-  curl -fs http://127.0.0.1:8090/health >/dev/null && { echo "the assistant is ready"; exit 0; }
+  curl -fs --unix-socket /run/afw-assistant/model.sock http://model/health >/dev/null && { echo "the assistant is ready"; exit 0; }
   sleep 2
 done
 echo "the assistant did not start: journalctl -u afw-assistant" >&2

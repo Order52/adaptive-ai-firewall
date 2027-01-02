@@ -1,4 +1,4 @@
-"""The chat's language model on the lab host: reachable from this machine only, with no way out."""
+"""The chat's language model on the lab host: reachable through one socket, and with no network."""
 
 from __future__ import annotations
 
@@ -23,10 +23,12 @@ def units(tmp_path: Path) -> dict[str, str]:
     return {p.name: p.read_text(encoding="utf-8") for p in tmp_path.iterdir()}
 
 
-def test_the_model_listens_on_loopback_and_cannot_call_out(units: dict[str, str]):
+def test_the_model_has_no_network_at_all(units: dict[str, str]):
+    """Loopback alone would leave it this machine's name server, and with it a way out."""
     unit = units["afw-assistant.service"]
-    assert "--host 127.0.0.1 " in unit and "0.0.0.0" not in unit
-    assert "IPAddressDeny=any" in unit and "IPAddressAllow=localhost" in unit
+    assert "--host /run/afw-assistant/model.sock " in unit and "--port" not in unit
+    assert "PrivateNetwork=yes" in unit.splitlines()
+    assert "RestrictAddressFamilies=AF_UNIX AF_NETLINK" in unit.splitlines()
     assert "--api-key-file %d/api.key" in unit and "--offline" in unit
     assert "--cache-ram 1024" in unit and "MemoryMax=4G" in unit  # the lab needs the memory
     assert "--tools" not in unit  # the model server's own tools stay off
@@ -40,7 +42,7 @@ def test_the_model_runs_as_nobody_in_particular(units: dict[str, str]):
 
 def test_the_controller_gets_it_on_its_own_loopback(units: dict[str, str]):
     link = units["afw-assistant-link.service"]
-    assert "-R 127.0.0.1:8090:127.0.0.1:8090 ctrl01" in link
+    assert "-R 127.0.0.1:8090:/run/afw-assistant/model.sock ctrl01" in link
     assert "@" not in "".join(units.values())  # every placeholder was filled in
 
 

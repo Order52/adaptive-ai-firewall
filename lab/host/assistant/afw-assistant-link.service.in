@@ -9,7 +9,7 @@ Wants=afw-assistant.service
 User=@USER@
 ExecStart=/usr/bin/ssh -F @HOME@/.config/afw/ssh_config -N -T -o BatchMode=yes \
   -o ExitOnForwardFailure=yes -o ServerAliveInterval=15 -o ServerAliveCountMax=3 \
-  -R 127.0.0.1:8090:127.0.0.1:8090 ctrl01
+  -R 127.0.0.1:8090:/run/afw-assistant/model.sock ctrl01
 # The controller may still be starting, or restarting: keep trying.
 Restart=always
 RestartSec=15
