@@ -639,6 +639,9 @@ answers of all runs were scored again, and the table shows the corrected numbers
 this case instead. The model cannot change anything, a card states the checked action and not the model's words, and one
 "yes" never confirms several cards.
 
+After the review's fixes all 126 questions were asked again: 44 of 44, 39 of 40 and 40 of 42, with the same two wrong
+cards. That shows that nothing got worse; it is not a new verdict.
+
 What the failed second run changed: the model is first asked only whether the person gives an order. For a question, the
 tools that prepare something are not offered, so "what would happen if I blocked China?" cannot end in a card unless that
 first decision is wrong. An address range is never read as an address.

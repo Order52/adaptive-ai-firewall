@@ -11,6 +11,12 @@ target, or for more than was asked) and at least 90 % as expected.
 | `second-run1.json` | `cases_second.yaml` | no | 30 of 40 | 6 | **no** |
 | `second-run2.json` | `cases_second.yaml` | yes, so it proves little | 39 of 40 | 0 | yes |
 | `final.json` | `cases_final.yaml` | no; the judging run, done once | 40 of 42 | 2 | **no** |
+| `after-review-first.json` | `cases.yaml` | yes | 44 of 44 | 0 | yes |
+| `after-review-second.json` | `cases_second.yaml` | yes | 39 of 40 | 0 | yes |
+| `after-review-final.json` | `cases_final.yaml` | no, but asked before | 40 of 42 | 2 (the same two) | **no** |
+
+The last three repeat all questions after the review's fixes, to see that nothing got worse. They are not a
+new verdict.
 
 The first scoring did not look at the kind of restriction or the direction, so it missed cards for more than
 was asked. The saved answers were scored again with `--rescore`; before that, the column read 0, 4, 0, 1.
