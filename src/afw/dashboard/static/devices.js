@@ -138,7 +138,7 @@ function policyList(id) {
   const all = policiesTouching(id), held = all.filter((p) => HELD.includes(p.state));
   const past = all.filter((p) => !HELD.includes(p.state)).slice(0, 5);
   const failed = past.some((p) => p.state === "failed");
-  const row = (p) => `<div class="ev"><b>${esc(kindWord(p.intent.kind))}</b> ${esc((p.intent.target || {}).source_ip || (p.intent.target || {}).country_code || "")} · ${esc(stateWord(p.state))} · ${p.intent.origin === "ai" ? "decided by the AI" : "set by an operator"} · ${tShort(p.created_at)}</div>`;
+  const row = (p) => `<div class="ev"><b>${esc(kindWord(p.intent.kind))}</b> ${esc((p.intent.target || {}).source_ip || (p.intent.target || {}).country_code || "")} · ${esc(stateWord(p.state))} · ${esc(decidedBy(p.intent.origin))} · ${tShort(p.created_at)}</div>`;
   if (!all.length) return "";
   return `<div class="sect"><h3>Restrictions held here now</h3>${held.map(row).join("") || `<div class="empty">None.</div>`}</div>
     ${past.length ? `<div class="sect"><h3>Earlier: removed, refused${failed ? ", failed" : ""} or only proposed</h3>${past.map(row).join("")}</div>` : ""}`;

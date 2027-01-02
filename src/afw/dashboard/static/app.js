@@ -65,6 +65,14 @@ const STATE = {
   failed: "var(--critical)", rejected: "var(--critical)", pending_approval: "var(--warning)", validated: "var(--neutral)",
   expired: "var(--neutral)", expiring: "var(--neutral)", rolled_back: "var(--neutral)", rollback_pending: "var(--warning)",
 };
+// Redraw only what changed, and leave an opened section open.
+const DRAWN = new WeakMap();
+function setHtml(el, html) {
+  if (DRAWN.get(el) === html) return;
+  const open = new Set([...el.querySelectorAll("details[open] > summary")].map((s) => s.textContent));
+  DRAWN.set(el, html); el.innerHTML = html;
+  el.querySelectorAll("details > summary").forEach((s) => { if (open.has(s.textContent)) s.parentElement.open = true; });
+}
 const badge = (color, label) => `<span class="badge"><i style="background:${color}"></i>${esc(label)}</span>`;
 
 // ------------------------------------------------------------ tooltip
@@ -185,7 +193,7 @@ async function renderPolicies() {
     const v = p.verification || {};
     const ver = verificationFacts(v, p.intent.kind).map(esc).join("<br>") || "–";
     return `<tr><td>${tShort(p.updated_at)}</td><td>${esc(kindWord(p.intent.kind))}${p.intent.rate_profile ? ` (${esc(p.intent.rate_profile)})` : ""}${(p.intent.reason_codes || []).includes("interim_until_approved") ? `<br><span class="muted">temporary, until you decide on the longer block</span>` : ""}</td><td class="mono">${esc(target)}</td>
-      <td>${badge(STATE[p.state] || "var(--neutral)", stateWord(p.state))}</td><td>${({ ai: "AI", mcp: "AI agent (MCP)", operator: "Operator" })[p.intent.origin] || esc(plain(p.intent.origin))}, ${esc(p.mode_at_creation)} mode</td>
+      <td>${badge(STATE[p.state] || "var(--neutral)", stateWord(p.state))}</td><td>${esc(originWord(p.intent.origin))}, ${esc(p.mode_at_creation)} mode</td>
       <td>${ver}</td><td>${p.expires_at ? tShort(p.expires_at) : "–"}</td>
       <td class="acts"><button type="button" data-explain="${esc(p.policy_id)}">Explain</button>${canOperate() && p.state === "pending_approval" ? ` <button type="button" class="primary" data-act="approve" data-id="${esc(p.policy_id)}">Approve</button> <button type="button" data-act="reject" data-id="${esc(p.policy_id)}">Reject</button>` : ""}${canOperate() && ["enforced", "applied_unverified", "applying"].includes(p.state) ? ` <button type="button" data-act="revoke" data-id="${esc(p.policy_id)}">Revoke</button>` : ""}</td></tr>`;
   }).join("");
@@ -219,11 +227,11 @@ function renderTelemetry(o) {
   const t = o.telemetry;
   const sensors = Object.entries(t.sensors || {}).map(([role, s]) => `<dt>sensor ${esc(role)} (mTLS heartbeat)</dt><dd>${badge(s.stale ? "var(--critical)" : s.heartbeat_age_s === null ? "var(--warning)" : "var(--good)", s.stale ? "STALE — evidence degraded" : s.heartbeat_age_s === null ? "awaiting first heartbeat" : `${fmt(s.heartbeat_age_s, 0)} s ago`)}</dd>`).join("");
   if (!Object.keys(t.age_s).length && !Object.keys(t.counts).length && !sensors) {
-    $("#telemetry").innerHTML = `<div class="empty">No telemetry received yet (WAF / app / IDS feeds).</div>`;
+    setHtml($("#telemetry"), `<div class="empty">No telemetry received yet (WAF / app / IDS feeds).</div>`);
     return;
   }
-  $("#telemetry").innerHTML = `<dl class="kv">${sensors}${Object.entries(t.age_s).filter(([k]) => !k.startsWith("heartbeat:")).map(([k, v]) => `<dt>${esc(plain(k))} last message</dt><dd>${badge(EVENT_DRIVEN.includes(k) ? "var(--neutral)" : v < 60 ? "var(--good)" : "var(--warning)", `${fmt(v, 0)} s ago${EVENT_DRIVEN.includes(k) ? " (only sent when something happens)" : ""}`)}</dd>`).join("")}</dl>
-    <details class="more"><summary>Messages counted since the controller started</summary><dl class="kv">${Object.entries(t.counts).sort().map(([k, v]) => `<dt>${esc(k)}</dt><dd class="num">${v}</dd>`).join("")}</dl></details>`;
+  setHtml($("#telemetry"), `<dl class="kv">${sensors}${Object.entries(t.age_s).filter(([k]) => !k.startsWith("heartbeat:")).map(([k, v]) => `<dt>${esc(plain(k))} last message</dt><dd>${badge(EVENT_DRIVEN.includes(k) ? "var(--neutral)" : v < 60 ? "var(--good)" : "var(--warning)", `${fmt(v, 0)} s ago${EVENT_DRIVEN.includes(k) ? " (only sent when something happens)" : ""}`)}</dd>`).join("")}</dl>
+    <details class="more"><summary>Messages counted since the controller started</summary><dl class="kv">${Object.entries(t.counts).sort().map(([k, v]) => `<dt>${esc(k)}</dt><dd class="num">${v}</dd>`).join("")}</dl></details>`);
 }
 
 const kvList = (o) => `<dl class="kv">${Object.entries(o).map(([k, v]) => `<dt>${esc(k)}</dt><dd class="mono">${esc(typeof v === "object" && v !== null ? JSON.stringify(v) : v ?? "–")}</dd>`).join("")}</dl>`;
@@ -594,8 +602,10 @@ async function loadProtected() {
 
 // ------------------------------------------------------------ status banner
 // Amber means "a person should look". A single weak signal is not that: ordinary users raise some every
-// hour, and a banner that is always amber is not read. It turns amber when the AI wanted to act.
-function computeStatus(o, h, dets, pols = []) {
+// hour (up to 23 unusual windows in two minutes, more than some attackers), and a banner that is always
+// amber is not read. It turns amber when the AI wanted to act, when the WAF, login or intrusion evidence
+// put a source on the watch list, or when the session detector, which flagged 0 of 100 users, saw somebody.
+function computeStatus(o, h, dets, pols = [], sessions = null) {
   const bad = [], warn = [], good = [];
   const be = (n) => (h.backends || []).find((b) => b.backend === n) || {};
   if (!be("opnsense").reachable) bad.push("FW01 firewall API is not reachable"); else good.push("FW01 firewall reachable");
@@ -611,14 +621,21 @@ function computeStatus(o, h, dets, pols = []) {
   const hot = (o.live_sources || []).filter((s) => s.risk >= 45);
   hot.forEach((s) => warn.push(`Suspicious source ${s.source_ip || s.source} (risk ${fmt(s.risk, 0)})`));
   const recent = (dets || []).filter((d) => !isProtected(d.source_ip)).filter((d) => Date.now() - new Date(d.window_end).getTime() < 15 * 60 * 1000);
-  if (recent.length) good.push(`${recent.length} unusual window${recent.length > 1 ? "s" : ""} in the last 15 min, listed under Threats`);
-  const acted = new Set((pols || []).filter((p) => p.intent.origin === "ai" && p.intent.kind !== "watch" && Date.now() - new Date(p.created_at).getTime() < 15 * 60 * 1000).map((p) => p.intent.target.source_ip || p.intent.kind));
+  const lately = (iso) => Date.now() - new Date(iso).getTime() < 15 * 60 * 1000, n = (k, w) => `${k} ${w}${k > 1 ? "s" : ""}`;
+  const judged = sessions && ["observing", "acting"].includes(sessions.state);
+  const strange = judged ? sessions.sightings.filter((s) => lately(s.last_seen) && !isProtected(s.source_ip)) : [];
+  if (strange.length) warn.push(`${n(strange.length, "source")} behaved unlike any user: ${strange.slice(0, 3).map((s) => s.source_ip).join(", ")}`);
+  const watchedFor = new Set((pols || []).filter((p) => p.intent.kind === "watch" && lately(p.created_at) && !(p.intent.reason_codes || []).includes("anomaly_only_observe")).map((p) => p.intent.target.source_ip));
+  if (watchedFor.size) warn.push(`${n(watchedFor.size, "source")} watched after an alert: ${[...watchedFor].slice(0, 3).join(", ")}`);
+  // Without a working session detector nothing else tells a scraper from a user, so every unusual window counts.
+  if (recent.length) (judged ? good : warn).push(`${recent.length} unusual window${recent.length > 1 ? "s" : ""} in the last 15 min, listed under Threats`);
+  const acted = new Set((pols || []).filter((p) => p.intent.origin === "ai" && p.intent.kind !== "watch" && lately(p.created_at)).map((p) => p.intent.target.source_ip || p.intent.kind));
   if (acted.size) warn.push(`The AI decided to restrict ${acted.size} source${acted.size > 1 ? "s" : ""} in the last 15 min`);
   if (o.pending_approval) warn.push(`${o.pending_approval} decision${o.pending_approval > 1 ? "s" : ""} waiting for your approval`);
   const held = o.active_policies.filter((p) => p.intent.kind !== "watch").length, watched = o.active_policies.length - held;
   if (held) good.push(`${held} active restriction${held > 1 ? "s" : ""}`);
   if (watched) good.push(`${watched} source${watched > 1 ? "s" : ""} on the watch list`);
-  good.push(o.mode === "monitor" ? "monitor mode: the AI is not enforcing anything" : `${o.mode} mode`);
+  good.push(o.mode === "monitor" ? "monitor mode: the AI only records" : `${o.mode} mode`);
   const level = bad.length ? "bad" : hot.length ? "alert" : warn.length ? "warn" : "ok";
   const title = { bad: "System needs attention", alert: "Possible malicious activity", warn: "Watch: something needs a look", ok: "All clear" }[level];
   const sub = { bad: "A component is down or silent; detection may be blind.", alert: "A source is behaving like an attacker. Open Threats.", warn: "No source is attacking right now; review the items below.", ok: "No source needs action. Firewall, WAF and sensors are healthy." }[level];
@@ -632,7 +649,9 @@ async function renderStatus() {
   try { dets = await api("/api/detections?limit=30&anomalous=true"); } catch (_) { /* optional */ }
   let pols = [];
   try { pols = await api("/api/policies?limit=60"); } catch (_) { /* optional */ }
-  const s = computeStatus(overview, h, dets, pols);
+  let sessions = null;
+  try { sessions = await api("/api/sessions?limit=20"); } catch (_) { /* treated as not working */ }
+  const s = computeStatus(overview, h, dets, pols, sessions);
   const el = $("#status");
   el.className = "status " + s.level;
   el.querySelector(".status-title").textContent = s.title;

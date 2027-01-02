@@ -58,6 +58,9 @@ def test_a_failed_verification_is_never_worded_as_a_success():
     assert _js("verificationFacts({traffic: 'blocked'}, 'source_block')") == [
         "test traffic was blocked"
     ]
+    assert _js("verificationFacts({states_killed: -1}, 'source_block')") == [
+        "open connections could NOT be cut"
+    ]
     assert _js("verificationFacts({something_new: 3}, 'watch')") == ["something new: 3"]
 
 
@@ -96,11 +99,15 @@ def test_made_up_data_is_never_listed_as_an_experiment():
     assert "!/synthetic/i.test(" in body and "ex.slice" not in body
 
 
-def test_an_operators_decision_is_not_credited_to_the_ai():
-    js = (STATIC / "live.js").read_text(encoding="utf-8")
-    body = js.split("function stageState")[1].split("\n}\n")[0]
-    assert 'origin !== "ai") words.decide' in body
-    assert '"Removed early"' in body
+def test_who_decided_is_told_apart_everywhere():
+    ai, person, agent = _js("['ai', 'operator', 'mcp'].map(decidedBy)")
+    assert ai == "decided by the AI" and person == "set by an operator"
+    assert "MCP" in agent and "operator" not in agent
+    live, dev = ((STATIC / n).read_text(encoding="utf-8") for n in ("live.js", "devices.js"))
+    for js in (live, dev):
+        assert "decidedBy(p.intent.origin)" in js and '"set by an operator"' not in js
+    state = live.split("function stageState")[1].split("\n}\n")[0]
+    assert "decidedBy(top.p.intent.origin)" in state and '"Removed early"' in state
 
 
 def test_scripts_do_not_declare_the_same_name_twice():
@@ -124,25 +131,111 @@ def test_network_reasons_are_readable_for_every_measured_quantity():
     assert _js("networkReason('something else')") == "something else"
 
 
-def test_banner_is_amber_when_the_ai_acted_and_not_for_single_weak_signals():
-    """Ordinary users raise weak signals every hour: an always-amber banner is not read."""
+def _banner(*cases: str) -> list[list[str]]:
     app = (STATIC / "app.js").read_text(encoding="utf-8")
     fn = app[app.index("function computeStatus") :].split("\n}\n")[0] + "\n}"
-    setup = (
-        "(() => { const isProtected = () => false; " + fn + " const now = new Date().toISOString();"
-        " const health = {backends: [{backend: 'opnsense', reachable: true},"
-        " {backend: 'waf', reachable: true}]};"
-        " const over = {active_policies: [], live_sources: [], mode: 'monitor'};"
-        " const weak = [{source_ip: '10.77.20.1', window_end: now}];"
-        " const policy = (kind, origin) => ({created_at: now,"
-        " intent: {kind, origin, target: {source_ip: '10.77.10.1'}}});"
-        " return [computeStatus(over, health, weak, [policy('watch', 'ai')]),"
-        " computeStatus(over, health, weak, [policy('rate_limit', 'ai')]),"
-        " computeStatus({...over, live_sources: [{risk: 50}]}, health, [], []),"
-        " computeStatus(over, {backends: []}, [], [])]"
-        ".map((s) => [s.level, s.items.join('|')]); })()"
+    return _js(
+        "(() => { const isProtected = (ip) => ip === '10.77.20.250'; "
+        + fn
+        + """
+        const now = new Date().toISOString(), old = new Date(Date.now() - 36e5).toISOString();
+        const H = {backends: [{backend: 'opnsense', reachable: true},
+                              {backend: 'waf', reachable: true}]};
+        const O = {active_policies: [], live_sources: [], mode: 'monitor'};
+        const weak = Array.from({length: 23}, () => ({source_ip: '10.77.20.203', window_end: now}));
+        const P = (kind, reason_codes, origin = 'ai') => ({created_at: now,
+          intent: {kind, origin, reason_codes, target: {source_ip: '10.77.10.1'}}});
+        const S = (at, ip = '10.77.10.1') => ({state: 'observing',
+          sightings: [{source_ip: ip, last_seen: at}]});
+        const calm = {state: 'observing', sightings: []};
+        const userWatch = P('watch', ['robust_stats_anomaly', 'anomaly_only_observe']);
+        return ["""
+        + ", ".join(f"computeStatus({c})" for c in cases)
+        + "].map((s) => [s.level, s.items.join('|')]); })()"
     )
-    weak, acted, attack, down = _js(setup)
-    assert weak[0] == "ok" and "1 unusual window" in weak[1]  # still shown, just not an alarm
-    assert acted[0] == "warn" and "decided to restrict 1 source" in acted[1]
-    assert attack[0] == "alert" and down[0] == "bad"
+
+
+def test_banner_stays_green_for_a_noisy_user_and_still_counts_the_windows():
+    """Ordinary users gave up to 23 unusual windows in two minutes, more than some attackers."""
+    ((level, items),) = _banner("O, H, weak, [userWatch], calm")
+    assert level == "ok" and "23 unusual windows" in items
+
+
+def test_banner_turns_amber_for_every_sign_that_users_do_not_give():
+    scraper, scan, limited, hot, down = _banner(
+        "O, H, weak, [userWatch], S(now)",  # seen by the session detector, risk only 25
+        "O, H, [], [P('watch', ['suricata_alert', 'ids_only_observe'])], calm",
+        "O, H, [], [P('rate_limit', [])], calm",
+        "{...O, live_sources: [{risk: 50}]}, H, [], [], calm",
+        "O, {backends: []}, [], [], calm",
+    )
+    assert scraper[0] == "warn" and "behaved unlike any user: 10.77.10.1" in scraper[1]
+    assert scan[0] == "warn" and "watched after an alert" in scan[1]
+    assert limited[0] == "warn" and "decided to restrict 1 source" in limited[1]
+    assert hot[0] == "alert" and down[0] == "bad"
+
+
+def test_banner_falls_back_to_every_unusual_window_without_a_session_detector():
+    off, broken, unreadable = _banner(
+        "O, H, weak, [], {state: 'off', sightings: []}",
+        "O, H, weak, [], {state: 'failed: x', sightings: []}",
+        "O, H, weak, [], null",
+    )
+    assert off[0] == broken[0] == unreadable[0] == "warn"
+
+
+def test_old_sightings_and_our_own_probes_do_not_raise_the_banner():
+    old, probe = _banner("O, H, [], [], S(old)", "O, H, [], [], S(now, '10.77.20.250')")
+    assert old[0] == probe[0] == "ok"
+
+
+def _gate(check: str, passed: str = "false", rest: str = "history: []") -> str:
+    page = (
+        "gateHtml({probation: null, REST, evaluations: [{evaluated_at: 't', n_learned: 1,"
+        " candidate_model_id: 'm1', passed: PASSED, checks: [CHECK]}]})"
+    )
+    return _js(page.replace("REST", rest).replace("PASSED", passed).replace("CHECK", check))
+
+
+def test_gate_tells_not_measured_from_measured_and_worse():
+    none = _gate(
+        "{name: 'attack_recall_regression', passed: false, value: null, detail: 'no runs'}"
+    )
+    few = _gate(
+        "{name: 'sensitive_invariance', passed: false, value: 0,"
+        " detail: 'on 3 bases: auth_fail_frac; fewer than 30 matched bases'}"
+    )
+    worse = _gate(
+        "{name: 'sensitive_invariance', passed: false, value: -0.06, detail: 'x: auth_fail_frac'}"
+    )
+    for page in (none, few):
+        assert "not enough data" in page and "</b> No:" not in page and "</b> No." not in page
+    assert "failed logins" in worse and "less often" in worse
+
+
+def test_a_promoted_model_is_not_said_to_wait():
+    ok = "{name: 'ledger_clean', passed: true, value: 0, detail: ''}"
+    done = "history: [{model_id: 'm1', status: 'passed', reason: ''}]"
+    assert "waits for an administrator" in _gate(ok, "true")
+    assert "waits for an administrator" not in _gate(ok, "true", done)
+    tiles = _js(
+        "decidesHtml({strategy: 'static'}, [], {status: null}, {probation: null,"
+        " history: [{model_id: 'm1', status: 'passed'}], evaluations: [{passed: true,"
+        " candidate_model_id: 'm1', checks: []}]})"
+    )
+    assert ">yes<" in tiles and "administrator decides" not in tiles and "no model:" in tiles
+
+
+def test_traffic_change_panel_claims_only_what_was_compared():
+    page = "adaptationHtml({monitor: %s, drift_reports: [%s]})"
+    assert "No trusted profile" in _js(page % ("null", ""))
+    assert "Nothing has been compared yet" in _js(page % ("{accepted_windows: 0}", ""))
+    d = (
+        "{signals: ['feature_shift'], assessment: 'concentrated', distinct_sources: 0,"
+        " detected_at: 't', details: {shift_%s: 3, concentrated_new_routes: '/x'}}"
+    )
+    html = _js(page % ("{accepted_windows: 5}", d % "login_rate" + "," + d % "req_bytes_p95"))
+    assert html.count("<tr>") == 3  # the head and two different findings
+    assert "login rate" in html and "request size" in html
+    assert "not known" in html and "a few sources</td>" not in html
+    assert "only a few sources:" in html

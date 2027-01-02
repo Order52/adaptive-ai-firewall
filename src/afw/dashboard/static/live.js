@@ -310,7 +310,7 @@ function ladderFor(ip) {
     if (key === "watch") return { key, title, cls: v.applied ? "on" : "proposal", status: `${!v.applied ? esc(stateWord(v.last)) : ["expired", "rolled_back"].includes(v.last) ? "was watched, no effect on traffic" : "being watched, no effect on traffic"} · ${when}`, p };
     if (!v.applied) return { key, title, cls: "proposal", status: `${kind}: proposed, never applied${p.mode_at_creation === "monitor" && p.intent.origin === "ai" ? " (monitor mode records the AI's proposal only)" : ""} · ${when}`, p };
     const gone = ["expiring", "expired", "rolled_back"].includes(v.last);
-    return { key, title, cls: gone ? "done" : "on", status: `${kind}: ${esc(stateWord(v.last))} · ${when} · ${p.intent.origin === "ai" ? "decided by the AI" : "set by an operator"}`, p };
+    return { key, title, cls: gone ? "done" : "on", status: `${kind}: ${esc(stateWord(v.last))} · ${when} · ${esc(decidedBy(p.intent.origin))}`, p };
   };
   const rungs = [rung("watch", "Watch", pick("watch")), rung("rate", "Rate limit", pick("rate")), rung("block", "Block", pick("block"))];
   const enforcedP = ps.filter((p) => polView(p).applied && POLICY_STAGE[p.intent.kind] !== "watch");
@@ -542,7 +542,7 @@ function stageState(ip) {
   // Who decided and how it ended are recorded facts: an operator's block is never called the AI's, nor an early removal an expiry.
   const acted = ["block", "rate"].map((k) => r(k)).filter((x) => x.p), top = acted.find((x) => ["on", "done"].includes(x.cls)) || acted[0];
   const words = {};
-  if (done.decide && top.p.intent.origin !== "ai") words.decide = ["Decided", `an operator asked for a ${top.key === "block" ? "block" : "rate limit"}`];
+  if (done.decide && top.p.intent.origin !== "ai") words.decide = ["Decided", `${top.key === "block" ? "block" : "rate limit"} ${decidedBy(top.p.intent.origin)}`];
   if (done.expire && r("expired").title === "Removed early") words.expire = ["Removed early", "taken off before its time ran out"];
   return { done, current, words, until: detected ? inForceUntil(ip) : null };
 }

@@ -7,6 +7,11 @@ const plain = (s) => String(s ?? "").replaceAll("_", " ");
 const kindWord = (k) => KIND_WORDS[k] || plain(k);
 const stateWord = (s) => STATE_WORDS[s] || plain(s);
 
+// Who decided. An AI agent working through MCP is neither this AI nor a person.
+const ORIGIN_WORDS = { ai: "AI", operator: "Operator", mcp: "AI agent (MCP)" };
+const originWord = (o) => ORIGIN_WORDS[o] || plain(o);
+const decidedBy = (o) => (o === "ai" ? "decided by the AI" : o === "mcp" ? "set through an AI agent (MCP)" : o === "operator" ? "set by an operator" : `set by ${plain(o)}`);
+
 // What the controller checked on the device after applying a restriction. Returns plain sentences (unescaped).
 function verificationFacts(v, kind) {
   const out = [], byWaf = ["rate_limit", "login_control", "waf_deny", "http_contract"].includes(kind);
@@ -14,6 +19,7 @@ function verificationFacts(v, kind) {
     if (k === "readback") out.push(x === true ? "rule read back from the device" : "rule NOT found on the device");
     else if (k === "traffic" && byWaf && x === "blocked") out.push("WAF self-test passed"); // the helper tests the rule itself
     else if (k === "traffic") out.push({ blocked: "test traffic was blocked", "NOT blocked": "test traffic was NOT blocked", unverified: "traffic not tested", waf_helper_selftest: "WAF self-test passed", "n/a": "no effect on traffic" }[x] || `traffic: ${x}`);
+    else if (k === "states_killed" && Number(x) < 0) out.push("open connections could NOT be cut");
     else if (k === "states_killed") out.push(`${x} open connection${Number(x) === 1 ? "" : "s"} cut`);
     else if (k === "probed_sources") out.push(Number(x) ? `tested from ${x} address${Number(x) === 1 ? "" : "es"}` : "no address could be tested");
     else if (k === "legitimate_ok") out.push(x === true ? "ordinary users still served" : x === false ? "ordinary users NOT served" : "ordinary users not checked");
@@ -48,5 +54,5 @@ const CHECK_WORDS = {
   sensitive_invariance: "Does it still react to every warning sign?",
 };
 const WARNING_SIGNS = { auth_fail_frac: "failed logins", client_err_frac: "refused requests", server_err_frac: "server errors", req_rate: "request rate", login_rate: "login rate", distinct_usernames: "different usernames", unknown_route_frac: "unknown pages", novel_method_frac: "unusual methods", write_frac: "changes", route_count: "pages visited", route_entropy: "spread of pages", req_bytes_p95: "request size", interarrival_cv: "timing" };
-const SIGNAL_WORDS = { new_endpoint: "new page", feature_shift: "different pattern", new_version: "new app version" };
+const SIGNAL_WORDS = { new_endpoint: "new page", feature_shift: "different pattern", app_version_change: "new app version", fp_rate_rise: "more reported false alarms" };
 const ATTACK_WORDS = { sql_injection: "SQL injection", xss: "Cross-site scripting", path_traversal: "File theft (path traversal)", command_injection: "Command injection", content_discovery: "Hidden-page search", credential_bruteforce: "Password guessing", credential_spraying: "Password spraying", credential_bruteforce_distributed: "Password guessing from many addresses", scraping: "Scraping" };

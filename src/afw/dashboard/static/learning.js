@@ -7,14 +7,14 @@ const big = (n) => Number(n ?? 0).toLocaleString("en-US");
 const tile = (k, v, n) => `<div class="kpi"><span class="k">${esc(k)}</span><span class="v">${esc(v)}</span><span class="n">${esc(n)}</span></div>`;
 const share = (x, d = 1) => (x === null || x === undefined ? "–" : `${fmt(100 * x, d)}%`);
 const failedChecks = (e) => (e ? e.checks.filter((c) => !c.passed) : []);
-const loadFailed = (id, e) => { $(id).innerHTML = `<div class="empty">Could not be loaded: ${esc(e.message)}</div>`; };
+const loadFailed = (id, e) => setHtml($(id), `<div class="empty">Could not be loaded: ${esc(e.message)}</div>`);
 
 async function renderLearning() {
   const ids = ["#decides", "#models", "#adaptation", "#shadow", "#challenger"];
   const [o, models, profiles, adapt, shadow, gate] = await Promise.all(
     ["/api/overview", "/api/models", "/api/profiles", "/api/adaptation", "/api/learning/shadow?limit=200", "/api/learning/challenger"]
       .map((p) => api(p).catch((e) => e)));
-  const show = (id, needs, draw) => { const bad = needs.find((x) => x instanceof Error); if (bad) loadFailed(id, bad); else $(id).innerHTML = draw(); };
+  const show = (id, needs, draw) => { const bad = needs.find((x) => x instanceof Error); if (bad) loadFailed(id, bad); else setHtml($(id), draw()); };
   show(ids[0], [o, models, shadow, gate], () => decidesHtml(o, models, shadow, gate));
   show(ids[1], [models, profiles], () => modelsHtml(models, profiles));
   show(ids[2], [adapt], () => adaptationHtml(adapt));
@@ -22,15 +22,18 @@ async function renderLearning() {
   show(ids[4], [gate], () => gateHtml(gate));
 }
 
+// A model that passed waits for an administrator only until somebody has promoted it.
+const waiting = (e, gate) => e.passed && !gate.history.some((h) => h.model_id === e.candidate_model_id && e.candidate_model_id);
 function decidesHtml(o, models, shadow, gate) {
-  const active = models.filter((m) => m.status === "active"), m = active.find((x) => x.detector === "robust_stats") || active[0];
+  const active = models.filter((m) => m.status === "active"), m = o.strategy === "static" ? null : active.find((x) => x.detector === (o.strategy === "ml" ? "isolation_forest" : "robust_stats"));
   const st = shadow.status, last = gate.evaluations[0], failed = failedChecks(last);
-  const promoted = gate.history.some((h) => h.status === "active" || h.status === "confirmed");
+  const promoted = gate.history.some((h) => h.status === "passed");
+  const trial = gate.probation, tested = !last ? "not tested yet" : !last.passed ? `last test failed ${failed.length} of ${last.checks.length} checks` : waiting(last, gate) ? "last test passed; an administrator decides" : "last test passed";
   return `<div class="kpis">
-    ${tile("Deciding now", STRATEGY_WORDS[o.strategy] || plain(o.strategy), m ? `profile v${m.profile_version}, together with the WAF, login and intrusion evidence` : "no trained profile is loaded")}
+    ${tile("Deciding now", STRATEGY_WORDS[o.strategy] || plain(o.strategy), m ? `profile v${m.profile_version}, together with the WAF, login and intrusion evidence` : o.strategy === "static" ? "no model: the WAF, login and intrusion evidence only" : "no trained model is loaded")}
     ${tile("False alarms in validation", m ? share(m.validation_metrics.fpr) : "–", m ? `of ${m.validation_metrics.n_benign} windows of ordinary traffic` : "nothing to measure")}
     ${tile("Learning in the background", st && st.challenger ? `${big(st.challenger.n_learned)} windows` : "off", "it never restricts anyone")}
-    ${tile("New model promoted", promoted ? "yes" : "none", last && !last.passed ? `last test failed ${failed.length} of ${last.checks.length} checks` : last ? "last test passed; an administrator decides" : "not tested yet")}</div>`;
+    ${tile("New model promoted", trial ? "on trial" : promoted ? "yes" : "none", trial ? "it goes back by itself if it misbehaves" : tested)}</div>`;
 }
 
 function modelsHtml(ms, ps) {
@@ -49,22 +52,26 @@ function modelsHtml(ms, ps) {
 }
 
 // The same finding repeated every ten minutes is one finding, seen several times.
+const shifted = (d) => Object.keys(d.details || {}).filter((k) => k.startsWith("shift_")).map((k) => k.slice(6)).sort();
 function groupDrift(reports) {
   const out = [];
   for (const d of reports) {
-    const key = JSON.stringify([d.signals, d.assessment, d.details.new_endpoints, d.details.concentrated_new_routes]), g = out.find((x) => x.key === key);
+    const key = JSON.stringify([d.signals, d.assessment, shifted(d), d.details.new_endpoints, d.details.concentrated_new_routes]), g = out.find((x) => x.key === key);
     if (g) { g.n += 1; g.first = d.detected_at; g.sources = Math.max(g.sources, d.distinct_sources); } else out.push({ key, d, n: 1, first: d.detected_at, last: d.detected_at, sources: d.distinct_sources });
   }
   return out;
 }
 function adaptationHtml(a) {
-  const mon = a.monitor, pages = (x) => String(x || "").split(",").map((s) => s.trim()).filter(Boolean);
+  const mon = a.monitor, pages = (x) => String(x || "").split(",").map((s) => s.trim()).filter(Boolean).join(", ");
   const rows = groupDrift(a.drift_reports).slice(0, 5).map((g) => {
-    const seen = [...new Set([...pages(g.d.details.new_endpoints), ...pages(g.d.details.concentrated_new_routes)])];
-    return `<tr><td>${esc(g.d.signals.map((s) => SIGNAL_WORDS[s] || plain(s)).join(", "))}</td><td class="mono">${esc(seen.join(", ") || "–")}</td><td>${g.d.assessment === "concentrated" ? "a few sources" : g.d.assessment === "population" ? "many users" : esc(plain(g.d.assessment))}</td><td class="num">${esc(g.sources)}</td><td class="num">${esc(g.n)}</td><td>${tShort(g.last)}</td></tr>`;
+    const d = g.d, what = d.signals.map((s) => SIGNAL_WORDS[s] || plain(s)).join(", "), more = shifted(d).map((k) => WARNING_SIGNS[k] || plain(k)).join(", ");
+    const many = pages(d.details.new_endpoints), few = pages(d.details.concentrated_new_routes);
+    const by = !g.sources ? "not known" : d.assessment === "population" ? "many users" : d.assessment === "concentrated" ? "a few sources" : esc(plain(d.assessment));
+    return `<tr><td>${esc(what)}${more ? `<br><span class="sub">${esc(more)}</span>` : ""}</td><td><span class="mono">${esc(many || (few ? "" : "–"))}</span>${few ? `${many ? "<br>" : ""}<span class="sub">only a few sources:</span> <span class="mono">${esc(few)}</span>` : ""}</td><td>${by}</td><td class="num">${g.sources ? esc(g.sources) : "–"}</td><td class="num">${esc(g.n)}</td><td>${tShort(g.last)}</td></tr>`;
   }).join("");
-  return `${rows ? `<div class="table-wrap"><table><thead><tr><th>What changed</th><th>Pages</th><th>Caused by</th><th class="num">Sources</th><th class="num">Times seen</th><th>Last seen</th></tr></thead><tbody>${rows}</tbody></table></div>` : `<div class="empty">The traffic still looks like the traffic it was trained on.</div>`}
-    ${mon ? `<p class="sub after">Since the controller started: ${esc(mon.accepted_windows)} windows compared, ${esc(Object.values(mon.rejected || {}).reduce((s, n) => s + n, 0))} left out because their source was not trusted.</p>` : `<p class="sub after">No trusted profile is loaded, so nothing is compared.</p>`}`;
+  const none = !mon ? "No trusted profile is loaded, so nothing is compared." : mon.accepted_windows > 0 ? "No change found in the traffic compared so far." : "Nothing has been compared yet.";
+  return `${rows ? `<div class="table-wrap"><table><thead><tr><th>What changed</th><th>Pages</th><th>Caused by</th><th class="num">Sources</th><th class="num">Times seen</th><th>Last seen</th></tr></thead><tbody>${rows}</tbody></table></div>` : `<div class="empty">${none}</div>`}
+    ${mon ? `<p class="sub after">Since the controller started: ${esc(mon.accepted_windows)} windows compared, ${esc(Object.values(mon.rejected || {}).reduce((s, n) => s + n, 0))} left out because their source was not trusted.</p>` : rows ? `<p class="sub after">${none}</p>` : ""}`;
 }
 
 function shadowHtml(sh) {
@@ -89,10 +96,15 @@ function gateHtml(c) {
   const names = [...new Set(evs.flatMap((e) => e.checks.map((x) => x.name)))];
   const cell = (e, n) => { const x = e.checks.find((y) => y.name === n); return x ? `<td>${mark(x.passed)}</td>` : `<td class="muted">not asked</td>`; };
   const failed = failedChecks(last);
-  const why = failed.map((x) => { const f = String(x.detail || "").split(":").pop().trim(); return `<li><b>${esc(CHECK_WORDS[x.name] || plain(x.name))}</b> No${x.name === "sensitive_invariance" && WARNING_SIGNS[f] ? `: when only <b>${esc(WARNING_SIGNS[f])}</b> go up, the current model reacts and the new one does not` : ""}.</li>`; }).join("");
+  // "Not measured" and "measured and worse" are different answers, and only the second one is a No.
+  const why = failed.map((x) => {
+    const noData = x.value === null || x.value === undefined || /fewer than/.test(x.detail || ""), sign = WARNING_SIGNS[String(x.detail || "").split(":").pop().trim()];
+    const answer = noData ? "Not shown: there was not enough data to measure it" : x.name === "sensitive_invariance" && sign ? `No: when only <b>${esc(sign)}</b> go up, the new model raises an alarm less often than the current one` : "No";
+    return `<li><b>${esc(CHECK_WORDS[x.name] || plain(x.name))}</b> ${answer}.</li>`;
+  }).join("");
   const raw = evs.map((e) => `<h3>${tShort(e.evaluated_at)}</h3>${checks(e.checks)}`).join("");
   const hist = c.history.map((h) => `<li>${esc(h.model_id)}: ${esc(plain(h.status))}${h.reason ? ` (${esc(h.reason)})` : ""}</li>`).join("");
-  return `${probation}${last.passed ? `<p class="lead">The last test passed. The model waits for an administrator.</p>` : `<p class="lead">Refused. The current model stays.</p><ul class="why">${why}</ul>`}
+  return `${probation}${last.passed ? `<p class="lead">${waiting(last, c) ? "The last test passed. The model waits for an administrator." : "The last test passed, and an administrator promoted the model."}</p>` : `<p class="lead">Refused. The current model stays.</p><ul class="why">${why}</ul>`}
     <div class="table-wrap"><table class="gate"><thead><tr><th>Question</th>${evs.map((e, i) => `<th>${i ? "" : "Latest · "}${tShort(e.evaluated_at)}</th>`).join("")}</tr></thead><tbody>
       ${names.map((n) => `<tr><th scope="row">${esc(CHECK_WORDS[n] || plain(n))}</th>${evs.map((e) => cell(e, n)).join("")}</tr>`).join("")}
       <tr><th scope="row">Windows learned at the time</th>${evs.map((e) => `<td>${big(e.n_learned)}</td>`).join("")}</tr></tbody></table></div>
@@ -109,9 +121,9 @@ async function renderExperiments() {
     .filter(([k]) => ["strategy", "scenario", "fpr", "benign_sources_restricted"].includes(k) || real.some((r) => r[k]));
   const val = (r, k) => (typeof r[k] === "number" ? (["fpr", "recall", "precision"].includes(k) ? share(r[k]) : fmt(r[k], 1)) : esc(k === "strategy" ? STRATEGY_WORDS[(/\((\w+)\)/.exec(r[k]) || [])[1]] || r[k] : k === "scenario" ? (/\((.+)\)/.exec(r[k]) || [0, r[k]])[1] : r[k] ?? "–"));
   const trained = real.length && real.every((r) => /purpose train/.test(r.notes || ""));
-  $("#experiments").innerHTML = (real.length ? `<div class="table-wrap"><table><thead><tr>${cols.map(([k, l]) => `<th class="${["strategy", "scenario"].includes(k) ? "" : "num"}">${l}</th>`).join("")}</tr></thead><tbody>${real.slice(0, 60).map((r) => `<tr title="${esc(r.notes || "")}">${cols.map(([k]) => `<td class="${typeof r[k] === "number" ? "num" : ""}">${val(r, k)}</td>`).join("")}</tr>`).join("")}</tbody></table></div>` : `<div class="empty">No recorded traffic has been replayed yet.</div>`)
+  setHtml($("#experiments"), (real.length ? `<div class="table-wrap"><table><thead><tr>${cols.map(([k, l]) => `<th class="${["strategy", "scenario"].includes(k) ? "" : "num"}">${l}</th>`).join("")}</tr></thead><tbody>${real.slice(0, 60).map((r) => `<tr title="${esc(r.notes || "")}">${cols.map(([k]) => `<td class="${typeof r[k] === "number" ? "num" : ""}">${val(r, k)}</td>`).join("")}</tr>`).join("")}</tbody></table></div>` : `<div class="empty">No recorded traffic has been replayed yet.</div>`)
     + (trained ? `<p class="sub after">This recording holds ordinary users only and was also used for training, so it shows that nobody was restricted, not how well attacks are caught.</p>` : "")
-    + (hidden ? `<p class="sub after">${hidden} run${hidden === 1 ? "" : "s"} on made-up data, used to test this page, ${hidden === 1 ? "is" : "are"} not shown.</p>` : "");
+    + (hidden ? `<p class="sub after">${hidden} run${hidden === 1 ? "" : "s"} on made-up data, used to test this page, ${hidden === 1 ? "is" : "are"} not shown.</p>` : ""));
 }
 
 let resultsDrawn = false;
@@ -126,6 +138,6 @@ async function renderResults() {
       ${tile("Attackers recognised", `${r.attackers.recognised} of ${r.attackers.judged}`, `of the sources that send enough to judge; ${r.attackers.sources - r.attackers.judged} more send too little`)}
       ${tile("Typical time to recognise", secs(r.attackers.median_seconds), "after the attack starts")}</div>
     <div class="table-wrap"><table><thead><tr><th>Attack</th><th class="num">Sources</th><th>Recognised</th><th class="num">After</th><th>Without the WAF's help</th></tr></thead><tbody>${rows}</tbody></table></div>
-    <p class="sub after">${big(r.requests)} requests on ${esc(r.date)}, scored once against a target fixed beforehand. The users were scripted, not real people. This model only observes: it restricts nobody until it has been measured with real people. Source: <code>${esc(r.evidence)}</code></p>`;
+    <p class="sub after">${big(r.requests)} requests by the users on ${esc(r.date)}, scored once against a target fixed beforehand. The users were scripted, not real people. Whether this model may restrict anyone is shown under “Sessions unlike any user's”. Source: <code>${esc(r.evidence)}</code></p>`;
   resultsDrawn = true;
 }

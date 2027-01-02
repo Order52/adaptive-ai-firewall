@@ -341,7 +341,7 @@ body { display: grid; grid-template-columns: 14.5rem minmax(0, 1fr); grid-templa
 .nav { grid-column: 1; grid-row: 3; position: sticky; top: 3.6rem; align-self: start; height: calc(100vh - 3.6rem); flex-direction: column; gap: 2px; padding: var(--s-3) var(--s-2); background: var(--surface-1); border-bottom: 0; border-right: 1px solid var(--border); overflow-y: auto; z-index: 4; }
 .nav a { display: flex; align-items: center; gap: var(--s-3); padding: 0.55rem 0.75rem; border-radius: var(--r-1); font-size: 0.97rem; font-weight: 500; border: 0; border-left: 3px solid transparent; }
 .nav a svg { width: 1.25rem; height: 1.25rem; flex: none; stroke: currentColor; fill: none; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
-.nav a.on { background: color-mix(in srgb, var(--accent) 12%, var(--surface-1)); color: var(--accent); border-left-color: var(--accent); font-weight: 650; }
+.nav a.on { background: color-mix(in srgb, var(--accent) 12%, var(--surface-1)); color: color-mix(in srgb, var(--accent) 85%, var(--text-primary)); border-left-color: var(--accent); font-weight: 650; }
 .nav a:hover { background: var(--surface-2); }
 .nav .nav-h { font-size: 0.72rem; letter-spacing: 0.1em; text-transform: uppercase; color: var(--muted); padding: var(--s-3) 0.75rem var(--s-1); }
 main { grid-column: 2; grid-row: 3; width: 100%; }
