@@ -37,11 +37,12 @@ function chatOutcome(p, r) {
   const facts = p.kind === "revoke" ? [] : verificationFacts(r.verification, r.intent.kind);
   const until = r.state === "enforced" && r.expires_at ? ` It ends at ${chatTime(r.expires_at)}.` : "";
   const why = r.state === "rejected" ? (r.validation_notes || []).map(sentence).join(" ") : "";
+  if (["applying", "applied_unverified"].includes(r.state)) return ["done", "Applied. The firewall is still confirming it, which can take a minute."];
   return [tone, `${sentence(stateWord(r.state))}.${until}${facts.length ? ` Checked: ${facts.join(", ")}.` : ""}${why ? ` ${why}` : ""}`];
 }
 
 function chatCard(m, n) {
-  const a = chatAction(m.p), list = (xs) => xs.map((x) => `<p class="chat-note">${esc(sentence(x))}</p>`).join("");
+  const a = chatAction(m.p), list = (xs) => xs.map((x) => `<p class="chat-note">${esc(noteWord(x))}</p>`).join("");
   let end = "";
   if (!m.p.allowed) end = `<p class="chat-result bad">Your token may not do this. It needs an ${esc(ROLE_WORDS[m.p.needs].toLowerCase())} token.</p>`;
   else if (!m.p.valid) end = `<p class="chat-result bad">The safety check refuses this.</p>${list(m.p.problems)}`;
@@ -102,8 +103,21 @@ async function chatDo(n) {
     const r = await api(chatPath(m.p), { method: "POST", body: JSON.stringify(m.p.body) });
     [m.state, m.note] = chatOutcome(m.p, r);
     refresh(); slow();
+    if (r.policy_id && m.state === "done") chatFollow(m, r.policy_id);
   } catch (e) { m.state = "bad"; m.note = `Not done. ${sentence(cleanError(e))}`; }
   renderChat();
+}
+// The firewall fetches a country list itself, so its confirmation comes later. The card waits for it.
+async function chatFollow(m, id) {
+  for (let i = 0; i < 36; i += 1) {
+    await new Promise((r) => setTimeout(r, 5000));
+    let r;
+    try { r = await api(`/api/policies/${encodeURIComponent(id)}`); } catch (_) { continue; }
+    if (["applying", "applied_unverified"].includes(r.state)) continue;
+    [m.state, m.note] = chatOutcome(m.p, r);
+    return renderChat();
+  }
+  m.note = "Applied, but the firewall has not confirmed it yet. The Protection page shows its state."; renderChat();
 }
 function chatDrop(n) { const m = CHAT.log[n]; if (m && m.state === "open") { m.state = "no"; m.note = "Cancelled. Nothing was changed."; } }
 const chatOpenCards = () => CHAT.log.flatMap((m, n) => (m.role === "card" && m.state === "open" ? [n] : []));

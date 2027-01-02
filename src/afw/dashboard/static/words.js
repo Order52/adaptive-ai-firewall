@@ -75,6 +75,14 @@ function targetWord(t) {
   try { name = new Intl.DisplayNames(["en"], { type: "region" }).of(t.country_code); } catch (_) { /* keep the code */ }
   return `${name}, ${{ inbound: "incoming", outbound: "outgoing", both: "both ways" }[t.direction] || t.direction}${t.simulated ? " (SIMULATED)" : ""}`;
 }
+// A note of the safety check, for somebody who has not read its code. Unknown notes stay as they are.
+function noteWord(n) {
+  const geo = /^REAL geography: (\d+) networks of \w\w \((.+)\)$/.exec(n);
+  if (geo) return `${Number(geo[1]).toLocaleString("en")} networks belong to it, by the list ${geo[2]}.`;
+  if (/^inbound: verified by table read-back only/i.test(n)) return "Incoming: no traffic from there reaches this lab, so only the rule on the firewall can be checked.";
+  if (/^outbound: client zones/i.test(n)) return "Outgoing: covers the user and attacker networks, not the servers.";
+  return sentence(n);
+}
 const targetCell = (t) => (t && t.source_ip ? `<span class="mono">${esc(t.source_ip)}</span>` : esc(targetWord(t)));
 // The activity log in words; the exact action name stays in the row's tooltip.
 const ACTOR_WORDS = { controller: "Controller", expiry: "Timer", reconciler: "Controller", admin: "Administrator", operator: "Operator", mcp: "AI assistant", auto: "AI", validator: "Safety check" };

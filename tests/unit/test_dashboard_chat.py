@@ -117,7 +117,7 @@ def test_refused_and_forbidden_cards_cannot_be_confirmed():
     [
         ("done('rejected')", "Refused by the safety check.", "bad"),
         ("new Error('another restriction is being applied')", "Not done. Another", "bad"),
-        ("done('applied_unverified')", "Applied, not yet", "done"),
+        ("done('applied_unverified')", "still confirming it", "done"),
     ],
 )
 def test_a_result_is_reported_as_it_is(result: str, says: str, tone: str):
@@ -126,6 +126,30 @@ def test_a_result_is_reported_as_it_is(result: str, says: str, tone: str):
         " return $('#chat-log').innerHTML;"
     )
     assert says in r and f'chat-result {tone}"' in r and "chat-result good" not in r
+
+
+def test_a_late_confirmation_reaches_the_card():
+    r = _run(
+        "const late = (s) => ({...done(s, 'geo_block'), policy_id: 'pol-7'});"
+        " globalThis.setTimeout = (f) => { f(); };"
+        " replies.push(cards(card()), late('applied_unverified'), late('applied_unverified'),"
+        " new Error('503'), late('enforced')); await chatSay('block'); await chatSay('yes');"
+        " const first = $('#chat-log').innerHTML;"
+        " for (let i = 0; i < 20; i += 1) await null;"
+        " return {first, then: $('#chat-log').innerHTML, last: asked.at(-1)[0]};"
+    )
+    assert "still confirming it" in r["first"] and "chat-result good" not in r["first"]
+    assert "In force." in r["then"] and r["last"] == "/api/policies/pol-7"
+
+
+def test_the_safety_checks_notes_are_in_plain_words():
+    r = _run(
+        "return ['REAL geography: 7876 networks of CN (DB-IP 2027-01)',"
+        " 'inbound: verified by table read-back only (no real-country traffic reaches the lab)',"
+        " 'something new'].map(noteWord);"
+    )
+    assert r[0] == "7,876 networks belong to it, by the list DB-IP 2027-01."
+    assert r[1].startswith("Incoming: no traffic from there") and r[2] == "Something new"
 
 
 @pytest.mark.parametrize(
@@ -208,4 +232,7 @@ def test_the_panel_is_reachable_and_hidden_when_signed_out():
     assert "display: none" in css[gate : gate + 80]
     # the chat may call only these itself; the rest goes through chatPath
     js = (STATIC / "chat.js").read_text(encoding="utf-8")
-    assert set(re.findall(r'api\(\s*["`](/api/[a-z/]+)', js)) == {"/api/assistant"}
+    assert set(re.findall(r'api\(\s*["`](/api/[a-z/]+)', js)) == {
+        "/api/assistant",
+        "/api/policies/",
+    }

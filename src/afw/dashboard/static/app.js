@@ -249,7 +249,7 @@ function explainHtml(x) {
   const facts = verificationFacts(en.verification, r.kind), users = lg.other_sources_requests_2min;
   const why = (x.why_suspicious || []).map((e) => `<li>${esc(CATEGORY_TITLES[e.category] || sentence(plain(e.category)))} <span class="muted">+${fmt(e.points, 0)} points</span></li>`).join("");
   const diffs = (x.contributing_features || []).flatMap((d) => d.contributions || []).map((c) => { const [l, f] = FEATURE_WORDS[c.feature] || [plain(c.feature), (v) => fmt(v, 2)]; return `<tr><td>${esc(sentence(l))}</td><td><b>${esc(f(c.value))}</b></td><td>${esc(f(c.baseline_median))}</td></tr>`; }).join("");
-  const notes = (r.validation_notes || []).map((n) => `<p class="hint">${esc(sentence(n))}</p>`).join("");
+  const notes = (r.validation_notes || []).map((n) => `<p class="hint">${esc(noteWord(n))}</p>`).join("");
   return `<h3>What was decided</h3><p>${esc(kindWord(r.kind))} on <b class="mono">${esc(targetWord(r.target))}</b> for ${esc(min)}, ${esc(decidedBy(r.origin))} in ${esc(r.mode_at_creation)} mode${r.approved_by ? `, approved by ${esc(r.approved_by)}` : ""}. ${en.state === "expired" ? "It has ended." : `State: ${esc(stateWord(en.state))}.`}</p>${notes}
     <h3>Why</h3>${w ? `<p>The risk score was <b>${fmt(w.risk_score, 0)} of 100</b>.</p>` : `<p>It was requested directly, so there is no AI assessment behind it.</p>`}${why ? `<ul class="why">${why}</ul>` : ""}
     ${diffs ? `<table class="drivers"><thead><tr><th>Biggest differences</th><th>This address</th><th>Normal</th></tr></thead><tbody>${diffs}</tbody></table>` : ""}
@@ -585,7 +585,7 @@ async function blockFlow(e) {
   if (!sim.valid) { toast("The safety check refused it: " + sim.errors.join("; "), true); return; }
   const ok = await confirmDialog({
     title: `${what}?`,
-    body: `<p><b class="mono">${esc(ip)}</b> for ${esc(time)}. The safety check passed. It is applied as soon as you confirm, also in Monitor mode.</p>${(sim.notes || []).map((n) => `<p class="hint">${esc(sentence(n))}</p>`).join("")}`,
+    body: `<p><b class="mono">${esc(ip)}</b> for ${esc(time)}. The safety check passed. It is applied as soon as you confirm, also in Monitor mode.</p>${(sim.notes || []).map((n) => `<p class="hint">${esc(noteWord(n))}</p>`).join("")}`,
     confirmLabel: "Apply now", danger: true,
   });
   if (ok) await act("/api/policies", body, (r) => `${kindWord(kind)}: ${stateWord(r.state)}`);
