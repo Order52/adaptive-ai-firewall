@@ -118,6 +118,7 @@ def test_refused_and_forbidden_cards_cannot_be_confirmed():
         ("done('rejected')", "Refused by the safety check.", "bad"),
         ("new Error('another restriction is being applied')", "Not done. Another", "bad"),
         ("done('applied_unverified')", "still confirming it", "done"),
+        ("done('rollback_pending')", "Not done. The same restriction", "bad"),
     ],
 )
 def test_a_result_is_reported_as_it_is(result: str, says: str, tone: str):
@@ -140,6 +141,21 @@ def test_a_late_confirmation_reaches_the_card():
     )
     assert "still confirming it" in r["first"] and "chat-result good" not in r["first"]
     assert "In force." in r["then"] and r["last"] == "/api/policies/pol-7"
+
+
+def test_a_two_way_country_block_says_what_could_be_checked():
+    """The real answer of 2027-01-02. Incoming traffic cannot be tested, so the state never says
+    enforced."""
+    r = _run(
+        "return chatOutcome(card(), {state: 'applied_unverified',"
+        " expires_at: '2027-01-02T08:41:35Z', intent: {kind: 'geo_block'},"
+        " verification: {readback: true,"
+        " traffic_inbound: 'n/a: no real-country inbound traffic reaches the lab',"
+        " traffic_outbound: 'blocked: alidns-cn; control cloudflare-dns connected',"
+        " traffic: 'read-back only'}});"
+    )
+    assert r[0] == "good" and "the rule is on the device" in r[1]
+    assert "incoming traffic not tested" in r[1] and "alidns-cn was blocked while" in r[1]
 
 
 def test_the_safety_checks_notes_are_in_plain_words():

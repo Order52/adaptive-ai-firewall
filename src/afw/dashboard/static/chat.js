@@ -27,6 +27,7 @@ function chatAction(p) {
 }
 const chatPath = (p) => ({ policy: "/api/policies", mode: "/api/mode", attack: `/api/demo/start/${encodeURIComponent(p.value)}`, stop_attack: "/api/demo/abort" }[p.kind] || `/api/policies/${encodeURIComponent(p.policy.policy_id)}/${p.kind}`);
 
+const CHAT_UNDERWAY = ["applying", "applied_unverified", "rollback_pending", "expiring"];
 // What happened, in one sentence. "good" only when the controller says so.
 function chatOutcome(p, r) {
   if (p.kind === "mode") return ["good", `${MODE_WORDS[r.mode][0]} mode is on.`];
@@ -37,6 +38,15 @@ function chatOutcome(p, r) {
   const facts = p.kind === "revoke" ? [] : verificationFacts(r.verification, r.intent.kind);
   const until = r.state === "enforced" && r.expires_at ? ` It ends at ${chatTime(r.expires_at)}.` : "";
   const why = r.state === "rejected" ? (r.validation_notes || []).map(sentence).join(" ") : "";
+  const v = r.verification || {};
+  // A block of incoming traffic stays "not verified" for good: no traffic from that country reaches the lab.
+  if (r.state === "applied_unverified" && v.readback === true && v.traffic_inbound) {
+    return ["good", `In force. It ends at ${chatTime(r.expires_at)}. Checked: ${verificationFacts(Object.fromEntries(Object.entries(v).filter(([k]) => k !== "traffic")), r.intent.kind).join(", ")}.`];
+  }
+  if (["rollback_pending", "expiring"].includes(r.state)) {
+    // Asked again while the same restriction is still being lifted: the controller answers with that one.
+    return p.kind === "revoke" ? ["done", "Being removed. The firewall is still confirming it."] : ["bad", "Not done. The same restriction is just being removed. Ask again in a minute."];
+  }
   if (["applying", "applied_unverified"].includes(r.state)) return ["done", "Applied. The firewall is still confirming it, which can take a minute."];
   return [tone, `${sentence(stateWord(r.state))}.${until}${facts.length ? ` Checked: ${facts.join(", ")}.` : ""}${why ? ` ${why}` : ""}`];
 }
@@ -113,11 +123,12 @@ async function chatFollow(m, id) {
     await new Promise((r) => setTimeout(r, 5000));
     let r;
     try { r = await api(`/api/policies/${encodeURIComponent(id)}`); } catch (_) { continue; }
-    if (["applying", "applied_unverified"].includes(r.state)) continue;
-    [m.state, m.note] = chatOutcome(m.p, r);
+    const [state, note] = chatOutcome(m.p, r);
+    if (state === "done" && CHAT_UNDERWAY.includes(r.state)) continue;
+    [m.state, m.note] = [state, note];
     return renderChat();
   }
-  m.note = "Applied, but the firewall has not confirmed it yet. The Protection page shows its state."; renderChat();
+  m.note = "Sent, but the firewall has not confirmed it yet. The Protection page shows its state."; renderChat();
 }
 function chatDrop(n) { const m = CHAT.log[n]; if (m && m.state === "open") { m.state = "no"; m.note = "Cancelled. Nothing was changed."; } }
 const chatOpenCards = () => CHAT.log.flatMap((m, n) => (m.role === "card" && m.state === "open" ? [n] : []));

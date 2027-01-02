@@ -28,7 +28,10 @@ function verificationFacts(v, kind) {
     else if (k === "traffic" && byWaf && x === "blocked") out.push("the web firewall's own test passed"); // the helper tests the rule itself
     else if (k === "traffic") out.push({ blocked: "test traffic was blocked", "NOT blocked": "test traffic was NOT blocked", unverified: "traffic not tested", waf_helper_selftest: "the web firewall's own test passed", "n/a": "traffic is not touched", "blocked (outbound egress probe)": "test traffic was blocked", "read-back only": "traffic not tested" }[x] || `traffic: ${x}`);
     else if (k === "traffic_inbound" && /^n\/a/.test(x)) out.push("incoming traffic not tested, because no foreign traffic reaches this lab");
-    else if (k === "traffic_outbound") out.push(`outgoing test: ${x}`);
+    else if (k === "traffic_outbound") {
+      const m = /^blocked: (.+); control (.+) connected$/.exec(x);
+      out.push(m ? `a test connection to ${m[1]} was blocked while one to ${m[2]} still worked` : `outgoing test: ${x}`);
+    }
     else if (k === "states_killed" && Number(x) < 0) out.push("open connections could NOT be cut");
     else if (k === "states_killed") out.push(`${x} open connection${Number(x) === 1 ? "" : "s"} cut`);
     else if (k === "probed_sources") out.push(Number(x) ? `tested from ${x} address${Number(x) === 1 ? "" : "es"}` : "no address could be tested");
