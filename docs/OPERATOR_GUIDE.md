@@ -48,6 +48,12 @@ AFW_SOURCES=10.77.20.10,10.77.20.11 AFW_DURATION=300 python3 traffic/benign_pers
 
 Change mode (admin): `POST /api/mode {"mode":"assisted"}` or the MCP `set_mode` tool.
 
+## Asking the AI
+
+**Ask the AI** on the dashboard takes orders and questions in plain English or Arabic ("block China for 10 minutes",
+"why is 10.77.10.40 blocked?"). Every change is a card that you confirm; your token's role applies. What it can do, how
+it is installed and what to check when it is away: [`ASSISTANT.md`](ASSISTANT.md).
+
 ## Policies
 
 - Watch the lifecycle on the dashboard: proposed → validated → applying →

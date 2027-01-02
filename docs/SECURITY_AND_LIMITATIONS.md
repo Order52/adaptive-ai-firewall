@@ -44,6 +44,8 @@ updates) are covered in `CI_CD.md`.
 
 ## Limitations (honest)
 
+- **The chat misunderstands about one request in twenty.** On 42 unseen questions it prepared a wrong card once, so it
+  missed its own pass mark (`RESULTS.md` §11). Nothing happens without a person confirming the card.
 - **While a sensor catches up, automatic action waits for a person.** A web log of 242,000 old lines took 35 s, a power cut 19 s (F7 and F10 in
   `engineering/FAILURE_TESTS.md`). Blocks already in force are not affected.
 - **Attack-side results cover scripted lab scenarios only**

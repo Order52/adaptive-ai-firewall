@@ -77,6 +77,7 @@ For *why* this threat model looks the way it does — in plain language — see
 | Threat | Mitigation | Residual |
 |---|---|---|
 | AI agent / prompt injection issues harmful actions | MCP tokens are channel `mcp`, operator role at most; every mutation goes through the same validator and audit; no shell tool; no promotion tool; `restart_node CTRL01` refused | An operator-role agent can still request (validated) blocks |
+| The chat's model misunderstands, or is misled by text in the conversation | It has no tool that changes anything; a card shows the checked action and a person confirms it with their own token; several cards need several clicks; attacker-controlled text is not in its tool results (`test_assistant.py`) | A person who confirms without reading. Text they paste in themselves can still produce a wrong card |
 | Token theft | Tokens stored hashed server-side; role-scoped; API reachable from MGMT only | HTTPS with a lab-CA certificate (ADR-023); a stolen token is still usable from MGMT until revoked |
 | Repudiation | Audit log for every policy, promotion, rollback, mode change and feedback item | Hash-chained (ADR-053), but stored on the controller host: a full rewrite shows only against a backup |
 | Secret leakage via Git | Secrets only in `~/.config/afw/`; evidence scanned before commit | — |

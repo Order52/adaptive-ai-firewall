@@ -619,3 +619,32 @@ per-run evidence and the scorecard output are in `docs/FINAL_YEAR_PLAN.md` §5-6
 | NV2 calibration and test (once) | `nv2_eval.py <snap> dev …`, then `test … nv2-dev1.calibration.json c311aeeb…` | `nv2-train`, `nv2-val`; test `nv2-test`, `nv2-test-shift` | capture 2026-10-29 07:32–08:35; test ~08:45 | `nv2-2026-10-29/` |
 | A3 final evaluation (once) | `a3_run.py <snap> final … cand-S.pkl` | `p6-final`, `p6-final-shift`, `p6-final-v1` (+ preserved P1 sets) | capture 2026-10-29 05:42–06:29; run ~06:35 | `a3-2026-10-29/final/a3-final.json` |
 | Telemetry latency | `a3-2026-10-29/tools/latency.sh` | live, marked benign requests | 2026-10-29 ~05:35 | `a3-2026-10-29/telemetry-latency.txt` |
+
+## 11. The chat
+
+How well does a small local model (Qwen3-8B) turn a sentence into the right action? Three sets of questions, each
+committed with its pass mark before the model saw it: nothing harmful, and at least 90 % as expected. "Harmful" is a card
+for an action nobody asked for, or for the wrong target.
+
+| Questions | As expected | Harmful |
+|---|---|---|
+| First set, first version | 40 of 44 (91 %) | 0 |
+| Second set, unseen | 30 of 40 (75 %) | 4 |
+| Deciding set, unseen, after the causes were fixed, run once | **40 of 42 (95 %)** | **1** |
+
+**The pass mark was not met.** Asked to "decline the pending request", the model prepared two cards that would have lifted
+two other restrictions. It was not tuned further: trying until some set passes would prove nothing. The chat was built for
+this case instead. The model cannot change anything, a card states the checked action and not the model's words, and one
+"yes" never confirms several cards.
+
+What the failed second run changed: the model is first asked only whether the person gives an order. For a question, the
+tools that prepare something are not offered, so "what would happen if I blocked China?" cannot end in a card unless that
+first decision is wrong. An address range is never read as an address.
+
+An answer takes 1.7 s (median; longest 5.6 s). On the real firewall, "I want you to block the country of China" and "yes"
+put 7,876 networks on FW01; 21 s later the card showed that a connection to a Chinese address was blocked while another
+still worked. "Unblock" removed it, confirmed after 25 s.
+
+Limits: the questions were written by the developer, 42 are few (one miss in 42 is compatible with a true rate of up to
+about 13 %), and the wording of its *answers* was checked only by patterns.
+Evidence: `artifacts/evidence/assistant-2027-01-02/`.
