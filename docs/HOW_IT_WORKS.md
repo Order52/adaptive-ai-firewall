@@ -58,7 +58,7 @@ different angle:
 |---|---|
 | `robust_stats` | Flags a window if its features are far from the *median* behavior (using MAD, a statistic that isn't thrown off by a few extreme outliers). Cheap, interpretable, good first line of defense. |
 | `isolation_forest` (scikit-learn) | Builds random decision trees that try to isolate each point. Anomalies are the points that get isolated in very few splits — they "stick out" in high-dimensional feature space in ways a human-written threshold would miss. |
-| `half_space_trees` (River, online) | Same idea as isolation forest, but updates itself incrementally as new windows arrive, instead of needing a batch retrain — this is what lets scoring react to **gradual drift**, not just a fixed snapshot. |
+| `half_space_trees` (River, online) | Same idea as isolation forest, but updates itself incrementally as new windows arrive, instead of needing a batch retrain — it follows **gradual drift** instead of staying a fixed snapshot. |
 
 **Only `robust_stats` decides** (`initial_strategy: statistical`, ADR-045). In
 the recorded test runs the machine-learning strategy caught the attacker but

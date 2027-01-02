@@ -239,6 +239,16 @@ def test_a_refresh_leaves_an_opened_section_open():
     assert kept and not other
 
 
+def test_requests_are_drawn_along_the_cables():
+    """The way back from the WAF skipped its switch, so the dots flew beside the cable."""
+    js = _read("live.js")
+    there = re.search(r"const ids = \[(.+?)\];", js)
+    back = re.search(r"if \(reached && !blocked\) ids\.push\((.+?)\);", js)
+    assert there and back
+    hops = re.findall(r'"([A-Z0-9-]+)"', f"{there[1]}, {back[1]}")
+    assert hops == ["FW01", "SW-DMZ", "WAF01", "SW-DMZ", "FW01", "SW-APP", "APP01"]
+
+
 def test_old_events_carry_their_date():
     """A time alone reads as today; yesterday's block once looked like tonight's."""
     js = _read("app.js")

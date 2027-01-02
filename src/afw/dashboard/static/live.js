@@ -226,7 +226,7 @@ function renderTopology() {
 function pathFor(zone, reached, blocked) {
   const node = ZONE_NODE[zone]; if (!node) return null;
   const ids = [node, SW_OF[zone], "FW01", "SW-DMZ", "WAF01"];
-  if (reached && !blocked) ids.push("FW01", "SW-APP", "APP01");
+  if (reached && !blocked) ids.push("SW-DMZ", "FW01", "SW-APP", "APP01");
   return { ids, end: blocked ? "waf" : reached ? "app" : "waf" };
 }
 function idsPath(zone) { const node = ZONE_NODE[zone]; return node ? { ids: [node, SW_OF[zone], "FW01"], end: "fw" } : null; }
