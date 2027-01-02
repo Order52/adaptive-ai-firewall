@@ -37,6 +37,12 @@ versioning: [SemVer](https://semver.org/). Detailed milestone history is in
 ### Fixed
 - Dashboard: an operator's block was described as the AI's, and a restriction removed by hand as "lifted by itself".
 - Dashboard: a block could disappear from "held here now" after 120 newer decisions.
+- Dashboard: the banner stayed green for a scraper that was only watched. It now follows the session detector, alerts and
+  AI restrictions. Unusual windows alone do not colour it: recorded users produced up to 23 in two minutes.
+- Dashboard: a promotion check without enough data read as "No", and a promoted model was still said to wait.
+- Dashboard: decisions made through MCP were shown as an operator's.
+- Dashboard: opened sections closed by themselves at the next refresh.
+- FW01 console: a failed upload or login could leave a root shell open.
 - Dashboard: the overview named the isolation forest as the model in use; the statistical model decides.
 - Dashboard: the banner was amber almost always, because single weak signals from ordinary users counted. It now turns
   amber when the AI decided to restrict someone, something waits for approval or a part is late. Detection is unchanged.

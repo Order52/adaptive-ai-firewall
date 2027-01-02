@@ -207,6 +207,38 @@ def _node(*files: str, run: str) -> object:
     return json.loads(out.stdout)
 
 
+def test_a_refresh_leaves_an_opened_section_open():
+    """Every refresh replaced the HTML: a section closed while somebody was reading it."""
+    app = _read("app.js")
+    fn = app[app.index("const DRAWN") :].split("\n}\n")[0] + "\n}"
+    draws, kept, other = _node(
+        fn,
+        run="""(() => {
+          const el = {draws: 0, sections: [],
+            set innerHTML(html) {
+              this.draws += 1;
+              this.sections = html.split(',').map((title) => {
+                const d = {open: false};
+                d.summary = {textContent: title, parentElement: d};
+                return d;
+              });
+            },
+            querySelectorAll(q) {
+              return this.sections.filter((d) => !q.includes('[open]') || d.open)
+                .map((d) => d.summary);
+            }};
+          setHtml(el, 'limits,speed');
+          el.sections[0].open = true;
+          setHtml(el, 'limits,speed');
+          const draws = el.draws;
+          setHtml(el, 'limits,speed,new');
+          return [draws, el.sections[0].open, el.sections[1].open];
+        })()""",
+    )
+    assert draws == 1, "unchanged content must not be drawn again"
+    assert kept and not other
+
+
 def test_old_events_carry_their_date():
     """A time alone reads as today; yesterday's block once looked like tonight's."""
     js = _read("app.js")

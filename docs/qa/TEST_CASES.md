@@ -32,6 +32,8 @@ next report. R-numbers are the checks of `scripts/verify_requirements.py`.
 | U2 | Tab through the page with the keyboard | Every control is reached and has a name | `docs/qa` report |
 | U3 | An operator blocks a source and removes it early | The page says "operator" and "removed early", not "AI" or "expired" | Auto: `test_learning_page.py` |
 | U4 | Only single weak signals from users | The banner stays green and counts them | Auto: `test_learning_page.py` |
+| U7 | A scraper that only reaches risk 25 | The banner turns amber and names the source | Auto: `test_learning_page.py` |
+| U8 | A promotion check had too little data | The page says "not enough data", never "No" | Auto: `test_learning_page.py` |
 | U5 | Open with a viewer token | Everything readable; launching and mode are disabled | Manual |
 | U6 | Explain one blocked source to somebody new, using only the page | They can say what happened and why | **Manual** |
 
