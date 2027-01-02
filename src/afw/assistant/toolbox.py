@@ -369,7 +369,7 @@ class Toolbox:
             standing = self.c.policy_service.unchanged(intent)
             if standing is not None:  # the controller would change nothing, so nothing is promised
                 proposal.valid, proposal.policy = False, _shown(standing)
-                proposal.problems = ["to change how long it lasts, end it first and then ask again."]
+                proposal.problems = ["to change how long it lasts, end it first, then ask again."]
         return self._add(proposal)
 
     def _restrict(self, a: RestrictArgs) -> dict[str, Any]:
