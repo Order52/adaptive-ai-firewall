@@ -22,6 +22,7 @@ MAX_ROUNDS = 4  # looking up, then acting on it; more means the model is going i
 MAX_TURNS = 12
 MAX_CHARS = 4000  # of conversation: older turns are left out, so that it fits the model's context
 WAIT_S = 20.0
+BUSY = "The assistant is answering somebody else. Try again in a moment."
 
 SYSTEM = """You are the assistant inside the dashboard of an AI adaptive firewall. You help \
 the person who runs it: you look things up and you prepare actions with your tools.
@@ -84,6 +85,8 @@ class LocalModel:
         self._key_file = key_file
         self._http = httpx.Client(base_url=url, timeout=httpx.Timeout(60.0, connect=3.0))
         self._one = threading.Lock()  # one graphics card: one question at a time
+        # Waiting questions hold a worker of the API each, and the dashboard needs those.
+        self._room = threading.BoundedSemaphore(3)
 
     def _headers(self) -> dict[str, str]:
         return {"Authorization": f"Bearer {self._key_file.read_text(encoding='utf-8').strip()}"}
@@ -105,8 +108,19 @@ class LocalModel:
             "max_tokens": 400,
             "chat_template_kwargs": {"enable_thinking": False},
         }
-        if not self._one.acquire(timeout=WAIT_S):
-            raise AssistantUnavailable("The assistant is answering somebody else. Try again.")
+        if not self._room.acquire(blocking=False):
+            raise AssistantUnavailable(BUSY)
+        try:
+            if not self._one.acquire(timeout=WAIT_S):
+                raise AssistantUnavailable(BUSY)
+            try:
+                return self._post(body)
+            finally:
+                self._one.release()
+        finally:
+            self._room.release()
+
+    def _post(self, body: dict[str, Any]) -> dict[str, Any]:
         try:
             r = self._http.post("/v1/chat/completions", json=body, headers=self._headers())
             r.raise_for_status()
@@ -116,8 +130,6 @@ class LocalModel:
             raise AssistantUnavailable(
                 "The assistant does not answer. Everything else on this page still works."
             ) from exc
-        finally:
-            self._one.release()
         return message
 
 
