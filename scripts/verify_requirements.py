@@ -637,11 +637,16 @@ def browser_static(ui: UI) -> None:
     )
     p.click("#node-USR01")
     p.wait_for_selector(".dev, [data-dev-close]", timeout=8000)
-    txt = p.inner_text("#case")
+    txt, end = p.inner_text("#case"), time.monotonic() + 8
+    while (
+        "reach?" not in txt and time.monotonic() < end
+    ):  # the panel opens first, its table follows
+        p.wait_for_timeout(200)
+        txt = p.inner_text("#case")
     rec(
         "R5",
         "R5.5",
-        "USR01" in txt and "reach" in txt.lower(),
+        "USR01" in txt and "reach?" in txt,
         "clicking USR01 opens its device panel with reachability tests",
         txt[:100].replace("\n", " "),
     )
