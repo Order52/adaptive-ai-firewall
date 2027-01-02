@@ -558,8 +558,12 @@ summary:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; b
   #policies td { border: 0; padding: 0.1rem 0; grid-column: 1; } #policies td:nth-child(2) { font-weight: 600; }
   #policies td.acts { grid-column: 2; grid-row: 1 / span 3; align-self: center; }
 }
-@media (max-width: 900px) {
+@media (max-width: 960px) {
+  .top { gap: var(--s-2); padding-inline: var(--s-3); } .top button.ghost { padding-inline: 0.45rem; }
   #presenter-btn { display: none; } html.presenter #presenter-btn { display: inline-block; }
+}
+@media (max-width: 760px) { .top { flex-wrap: wrap; } .top-end { margin-left: 0; } }
+@media (max-width: 900px) {
   .stages { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   html:not(.presenter) .story .kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
@@ -594,4 +598,4 @@ summary:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; b
 .chat-form button { align-self: stretch; padding: 0 1rem; } .chat-form p { grid-column: 1 / -1; margin: 0; font-size: 0.86rem; color: var(--muted); }
 html.chat-open .toast { right: 26rem; }
 @media (min-width: 1600px) { html.chat-open main { padding-right: calc(25rem + var(--s-5)); } }
-@media (max-width: 600px) { .chat { width: 100%; top: 0; z-index: 8; } html.chat-open { overflow: hidden; } html.chat-open .toast { right: var(--s-4); bottom: 9rem; } .chat textarea { font-size: 16px; } }
+@media (max-width: 760px) { .chat { width: 100%; top: 0; z-index: 8; } html.chat-open { overflow: hidden; } html.chat-open .toast { right: var(--s-4); bottom: 9rem; } .chat textarea { font-size: 16px; } }
