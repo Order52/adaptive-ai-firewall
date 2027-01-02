@@ -33,11 +33,13 @@ Client → Firewall (FW01) → WAF → App → DB
    (request rate, how many distinct endpoints it hit, error rates, login
    attempts, etc.) — this turns raw logs into a fixed set of numeric
    **features** per window.
-3. **Detection** — three models score each window for how unusual it looks.
-4. **Evidence score** — the three scores are combined into one 0–100 number
+3. **Detection** — the statistical model scores each window for how unusual
+   it looks. Section 3 says what the other models are for.
+4. **Evidence score** — that result and what the WAF, the login guard and the
+   intrusion sensor saw are added into one 0–100 number
    with a confidence band (`elevated`, `high`, ...). It's called an
    *evidence score*, deliberately not "probability of attack" — it says how
-   anomalous the traffic looks, not how guilty the source is.
+   suspicious the traffic looks, not how guilty the source is.
 5. **Validator** — before anything is enforced, a non-ML safety check runs:
    it refuses to ever touch protected/management addresses, caps how much
    can be blocked at once, etc. The ML never talks to the firewall directly.
@@ -49,7 +51,7 @@ Client → Firewall (FW01) → WAF → App → DB
 ## 3. The AI — what it actually is
 
 No LLM is involved in detection. It's three classical unsupervised anomaly
-detectors, run in parallel per app, each looking at the same features from a
+detectors, trained per app, each looking at the same features from a
 different angle:
 
 | Detector | What it does |
@@ -58,9 +60,12 @@ different angle:
 | `isolation_forest` (scikit-learn) | Builds random decision trees that try to isolate each point. Anomalies are the points that get isolated in very few splits — they "stick out" in high-dimensional feature space in ways a human-written threshold would miss. |
 | `half_space_trees` (River, online) | Same idea as isolation forest, but updates itself incrementally as new windows arrive, instead of needing a batch retrain — this is what lets scoring react to **gradual drift**, not just a fixed snapshot. |
 
-Their outputs are combined into the one evidence score. Three different
-detectors catching the same anomaly is stronger evidence than any one of
-them alone, and disagreement between them is itself informative.
+**Only `robust_stats` decides** (`initial_strategy: statistical`, ADR-045). In
+the recorded test runs the machine-learning strategy caught the attacker but
+restricted all six legitimate users; the statistical one restricted none. The
+isolation forest is scored only under the `ml` strategy. The half-space trees
+learn in the background (section 4) and decide nothing. A separate session
+detector (ADR-056) recognises whole sessions unlike any user's; it only observes.
 
 **No LLM scores traffic.** Claude/MCP only sits on top as an *operator
 interface* — a human or an AI agent can ask the system questions ("what's

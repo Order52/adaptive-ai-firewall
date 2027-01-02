@@ -1,6 +1,6 @@
 # Project status
 
-**Detection and adaptation status as of 2026-12-08 (gate table: `AWARD_READINESS.md`); engineering, security and operations status as of 2026-12-31.** This is the single status page.
+**Detection and adaptation status as of 2026-12-08 (gate table: `AWARD_READINESS.md`); engineering, security and operations status as of 2027-01-02.** This is the single status page.
 Milestone detail is in `engineering/AUTONOMOUS_PROGRESS.md`; per-criterion evidence is
 in `VALIDATION_MATRIX.md`. Older status files are in `docs/archive/` and are superseded.
 

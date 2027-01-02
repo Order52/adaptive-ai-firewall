@@ -13,7 +13,8 @@ closes the loop between them:
 
 > **Observe → Detect → Correlate → Decide → Validate → Enforce → Verify → Learn.**
 
-Three unsupervised ML detectors turn raw traffic into a 0–100 evidence score. A
+A model that learned only from ordinary users scores how unusual each source behaves. That is added to what the
+WAF, the login guard and the intrusion sensor saw, as one 0–100 evidence score. A
 non-ML validator has final veto power over every action. A background "shadow"
 model continuously retrains itself and is evaluated against the live one — but a
 challenger can only replace the live model after it passes a safety gate **and** a
@@ -37,6 +38,8 @@ audit trail, all on one screen.*
 | Full milestone-by-milestone status and acceptance gates | [`docs/PROJECT_STATUS.md`](docs/PROJECT_STATUS.md) |
 | The direct final-report answer: demonstrated, failed, still open, vs. the original vision | [`docs/FINAL_REPORT.md`](docs/FINAL_REPORT.md) |
 | How this is tested, scanned, and shipped as a container | [`docs/CI_CD.md`](docs/CI_CD.md) |
+| Test cases and test reports, including what was not tested | [`docs/qa/`](docs/qa/README.md) |
+| How to change something here: branches, tests, reviews | [`CONTRIBUTING.md`](CONTRIBUTING.md) |
 
 ## What's real vs. simulated
 
