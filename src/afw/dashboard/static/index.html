@@ -1,212 +1,241 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" data-gate="connecting">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>AFW Console</title>
+<title>AI Adaptive Firewall</title>
 <link rel="icon" href="data:,">
 <link rel="stylesheet" href="/static/vendor/uplot/uPlot.min.css">
 <link rel="stylesheet" href="/static/app.css">
 </head>
 <body>
 <header class="top">
-  <div class="brand"><span class="mark" aria-hidden="true"></span>AI-Adaptive-Firewall <span class="muted">operator console</span></div>
-  <div class="chips" id="chips"></div>
-  <div class="push-right">
-    <button id="presenter-btn" class="ghost" type="button" aria-pressed="false" title="Presenter view (P)">Presenter view</button>
-    <button id="theme-btn" class="ghost" type="button" title="Switch light/dark theme">Theme</button>
-    <button id="mcp-btn" class="ghost" type="button">Connect AI agent</button>
-    <button id="token-btn" class="ghost" type="button">API token</button>
+  <div class="brand"><svg class="mark" viewBox="0 0 20 20" aria-hidden="true"><path d="M10 1.500 17.500 4.500v5.500c0 4.500-3.200 7.400-7.500 8.500-4.300-1.100-7.500-4-7.500-8.500V4.500z"/><path class="tick" d="m6.600 10 2.400 2.400 4.400-4.800"/></svg>AI Adaptive Firewall</div>
+  <div class="chips in-only" id="chips"></div>
+  <div class="top-end">
+    <button id="help-btn" class="ghost in-only" type="button" aria-haspopup="dialog">Help</button>
+    <button id="presenter-btn" class="ghost in-only" type="button" aria-pressed="false" title="Full-screen view for showing the live page to an audience (P)">Presenter view</button>
+    <button id="theme-btn" class="ghost" type="button">Dark theme</button>
+    <details class="menu in-only" id="account">
+      <summary id="account-name">Account</summary>
+      <div class="menu-list">
+        <p id="account-note"></p>
+        <button id="mcp-btn" type="button">Connect an AI assistant</button>
+        <button id="token-btn" type="button">Use a different token</button>
+        <button id="signout-btn" type="button">Sign out</button>
+      </div>
+    </details>
   </div>
 </header>
-<form id="token-form" class="tokenbar" hidden>
-  <label for="token-input">API token (viewer role is enough to watch)</label>
-  <input id="token-input" type="password" autocomplete="off" spellcheck="false" placeholder="paste token">
-  <button type="submit">Connect</button>
-</form>
-<nav id="nav" class="nav" aria-label="Views" role="tablist"></nav>
+
+<section id="gate" class="gate" aria-labelledby="gate-title">
+  <div class="gate-card">
+    <h1 id="gate-title">Connecting</h1>
+    <p id="gate-text" role="status">Reaching the firewall controller.</p>
+    <form id="token-form" hidden>
+      <label for="token-input">Access token</label>
+      <input id="token-input" type="password" autocomplete="off" autocapitalize="off" spellcheck="false" aria-describedby="token-error">
+      <p class="field-error" id="token-error" role="alert"></p>
+      <div class="gate-actions"><button type="submit" class="primary" id="token-submit">Sign in</button><button type="button" id="token-cancel" hidden>Cancel</button></div>
+      <details class="more">
+        <summary>Where do I get a token?</summary>
+        <p>Ask the person who runs the lab. If that is you, print one on the lab server:</p>
+        <dl class="token-help">
+          <dt>To look only</dt><dd><code>cat ~/.config/afw/api/dashboard.token</code></dd>
+          <dt>To change settings and launch test attacks</dt><dd><code>cat ~/.config/afw/api/admin.token</code></dd>
+        </dl>
+      </details>
+    </form>
+  </div>
+</section>
+
+<nav id="nav" class="nav" aria-label="Pages"></nav>
 
 <main>
-  <section class="status" id="status" aria-live="polite"><div class="status-main"><span class="status-dot"></span><div><div class="status-title">Connecting…</div><div class="status-sub"></div></div></div><ul class="status-reasons" id="status-reasons"></ul></section>
+  <section class="status" id="status" aria-live="polite"><span class="status-dot" aria-hidden="true"></span><div><span class="status-title">Checking the system</span> <span class="status-sub"></span><ul class="status-reasons" id="status-reasons"></ul></div></section>
+
   <div class="tab" data-tab="live" hidden>
+  <h1 class="sr-only">Live view</h1>
   <div class="modebar" id="modebar" aria-label="Operating mode"></div>
-  <div class="dock" id="dock" aria-label="Attack launcher and data source"></div>
+  <div class="dock" id="dock" aria-label="Launch or replay an attack"></div>
   <section class="story" id="story" aria-label="What is happening, in plain words"></section>
   <div class="livegrid">
     <div class="live-left">
       <div class="stage">
         <div class="stage-badge" id="stage-badge"></div>
-        <svg id="topo" viewBox="0 0 1080 680" role="img" aria-labelledby="topo-title"><title id="topo-title">Live network topology</title></svg>
+        <svg id="topo" viewBox="0 0 1000 620" role="img" aria-labelledby="topo-title"><title id="topo-title">Live network map</title></svg>
         <div class="legend" id="legend"></div>
       </div>
-      <div class="feed" aria-label="What just happened"><h3>What just happened</h3><ol id="feed"><li><time></time><span class="empty">Waiting for data…</span></li></ol></div>
+      <div class="feed" aria-label="What just happened"><h2>What just happened</h2><ol id="feed"><li><time></time><span class="empty">Waiting for data.</span></li></ol></div>
     </div>
-    <div class="live-right"><div class="case" id="case"><div class="empty">Waiting for the controller…</div></div></div>
+    <div class="live-right"><div class="case" id="case"><div class="empty">Waiting for data.</div></div></div>
   </div>
   <div class="sr-only" id="announce" aria-live="polite"></div>
   </div>
-  <div class="tab" data-tab="overview" hidden>
-  <section class="tiles" id="tiles" aria-label="Key figures"></section>
 
-  <section class="card" id="fw-card">
-    <h2>Firewall &amp; enforcement (live)</h2>
-    <p class="sub">What FW01 (OPNsense) and the WAF are enforcing right now, read back from the devices. Updated every 6 s.</p>
-    <div id="fw-live"><div class="empty">Loading…</div></div>
-  </section>
+  <div class="tab" data-tab="overview" hidden>
+  <header class="page"><h1>Overview</h1><p>Is everything working, and is anyone being restricted?</p></header>
+  <section class="tiles" id="tiles" aria-label="Key figures"></section>
   <section class="grid2">
     <article class="card">
-      <h2>Highest risk per 5 s window</h2>
-      <p class="sub">Additive evidence score 0–100 (not a probability). Dashed lines: rate-limit / block thresholds.</p>
+      <h2>Highest risk score</h2>
+      <p class="sub" id="risk-note">The most suspicious address at each moment, from 0 to 100.</p>
       <div id="risk-chart" class="chart"></div>
     </article>
     <article class="card">
-      <h2>Requests observed per window</h2>
-      <p class="sub">Sum over all tracked sources (WAF access records joined with app events).</p>
+      <h2>Website requests</h2>
+      <p class="sub">How busy the protected website is, counted over the last 30 seconds at each moment.</p>
       <div id="req-chart" class="chart"></div>
     </article>
   </section>
+  <section class="grid2">
+    <article class="card">
+      <h2>What is protecting the network</h2>
+      <p class="sub">Read back from the devices themselves.</p>
+      <div id="fw-live"></div>
+    </article>
+    <article class="card">
+      <h2>Latest decisions</h2>
+      <p class="sub">The full list is under <a href="#firewall">Protection</a>.</p>
+      <div id="latest"></div>
+    </article>
+  </section>
   </div>
+
   <div class="tab" data-tab="threats" hidden>
+  <header class="page"><h1>Threats</h1><p>Who looks suspicious, and why.</p></header>
   <section class="card">
-    <h2>Detections and security events</h2>
-    <p class="sub">Windows the detectors judged anomalous, newest first. A detection is a signal, not a verdict: a block needs two independent evidence categories.</p>
-    <div class="table-wrap"><table id="detections"><thead><tr><th>Time</th><th>Source</th><th>Detector</th><th class="num">Score / threshold</th><th>Requests</th></tr></thead><tbody></tbody></table></div>
+    <h2>Active now</h2>
+    <p class="sub">Every address that used the website in the last two minutes. Select one to compare it with normal users.</p>
+    <div class="table-wrap"><table id="sources"><thead><tr><th>Address</th><th>Risk</th><th>Why</th><th class="num">Requests in 30 s</th></tr></thead><tbody></tbody></table></div>
+    <div id="detail" hidden>
+      <h3 id="detail-title"></h3>
+      <p class="sub">The bar is the normal range, the line is what is typical, and the dot is this address. A red dot is outside the normal range.</p>
+      <div id="baseline" class="chart"></div>
+    </div>
+  </section>
+  <section class="card">
+    <h2>Unusual behaviour</h2>
+    <p class="sub">Addresses that recently behaved unlike normal users. This alone never blocks anyone: a block needs two independent kinds of evidence.</p>
+    <div class="table-wrap"><table id="detections"><thead><tr><th>Address</th><th>Last seen</th><th class="num">Times noticed</th><th class="num">Highest score</th><th>What stood out</th></tr></thead><tbody></tbody></table></div>
+    <p class="sub after" id="detections-note"></p>
   </section>
   <section class="grid2">
     <article class="card">
-      <h2>Live sources</h2>
-      <p class="sub">Latest window per source, sorted by risk. Select a row to inspect its behavior against the trusted profile.</p>
-      <div class="table-wrap"><table id="sources"><thead><tr>
-        <th>Source</th><th>Risk</th><th>Evidence</th><th class="num">Req/30 s</th><th>Detectors (score / threshold)</th>
-      </tr></thead><tbody></tbody></table></div>
-    </article>
-    <article class="card">
-      <h2 id="detail-title">Baseline vs current behavior</h2>
-      <p class="sub">Bar: benign range of the trusted profile (q05–q99); tick: profile median; dot: this source's latest window.</p>
-      <div id="baseline" class="chart"><div class="empty">Select a live source to compare it with the trusted profile.</div></div>
-    </article>
-  </section>
-  <section class="grid2">
-    <article class="card">
-      <h2>IDS-only sources</h2>
-      <p class="sub">Sources seen by the IDS without HTTP windows. Single-category evidence: watched at most, never blocked on IDS alone.</p>
+      <h2>Network alerts</h2>
+      <p class="sub">Addresses reported by the network sensor that never reached the website. They are watched, not blocked.</p>
       <div id="ids-only"></div>
     </article>
-  </section>
-  <section class="card">
-    <h2>Login controls &amp; shared-address protection</h2>
-    <p class="sub">Account-aware AUTH controls, scoped to the login endpoint only (A3, ADR-044): throttle then deny login, never the whole site. An address used by ≥ 3 accounts in the last hour is shared, so a block becomes a human-approved strict rate limit (ADR-043). Reconciled live state from the WAF/firewall backends.</p>
-    <div id="authctl"></div>
+    <article class="card">
+      <h2>Login protection</h2>
+      <p class="sub">Repeated failed logins slow down or close the login page for that visitor. The rest of the website stays open.</p>
+      <div id="authctl"></div>
+    </article>
   </section>
   </div>
+
   <div class="tab" data-tab="network" hidden>
+  <header class="page"><h1>Network</h1><p>What the network sensor sees, beyond website visits. This page is for observing: nothing here restricts anyone.</p></header>
+  <section id="netsummary" aria-label="Counts since the controller started"></section>
   <section class="card">
-    <h2>Network at a glance</h2>
-    <p class="sub">What FW01's sensors have seen since the controller started. Counts only; per-source behaviour is below.</p>
-    <div id="netsummary"></div>
+    <h2>Unfamiliar network behaviour</h2>
+    <p class="sub">Devices whose connections do not look like their normal traffic, for example a scan or a very long connection.</p>
+    <div id="network"></div>
   </section>
-  <section class="grid2">
-    <article class="card">
-      <h2>Network novelty (shadow)</h2>
-      <p class="sub">Per-source residual network behaviour (flows/DNS/failed connections) scored against a benign calibration and fixed protocol ceilings (ADR-042). Shadow only: never used for a decision.</p>
-      <div id="network"></div>
-    </article>
-    <article class="card">
-      <h2>Server-block evidence (pf, shadow)</h2>
-      <p class="sub">Connections FW01's pf dropped from a <em>protected</em> server or management address toward a forbidden zone — the shape of lateral movement. Evidence only; protected sources are never acted on (<code>SENSOR_EXPANSION_DECISION.md</code>).</p>
-      <div id="netblocks"></div>
-    </article>
+  <section class="card">
+    <h2>Servers reaching where they should not</h2>
+    <p class="sub">A server that tries to open a forbidden connection may have been taken over. The firewall drops the attempt and it is listed here.</p>
+    <div id="netblocks"></div>
   </section>
   </div>
+
   <div class="tab" data-tab="firewall" hidden>
-  <section class="card" id="controls-card">
-    <h2>Controls</h2>
-    <p class="sub">Every action is checked by the safety validator, asked to confirm, and recorded in the audit trail. Protected addresses are always refused.</p>
-    <div id="controls"></div>
+  <header class="page"><h1>Protection</h1><p>Decide how much the AI may do, restrict an address yourself, and see every decision.</p></header>
+  <section id="controls"></section>
+  <section class="card">
+    <h2>Decisions</h2>
+    <p class="sub">Every restriction passes a safety check, is confirmed on the device, and ends by itself.</p>
+    <div class="table-wrap tall"><table id="policies"><thead><tr><th>Time</th><th>Action</th><th>Applies to</th><th>State</th><th>Decided by</th><th>Confirmed on device</th><th>Ends</th><th><span class="sr-only">Actions</span></th></tr></thead><tbody></tbody></table></div>
+    <div id="policies-more"></div>
   </section>
   <section class="card">
-    <h2>Adaptive policy decisions</h2>
-    <p class="sub">Each decision is checked by the safety validator, applied, read back from the device and tested. Only then is it “in force”, and it always ends by itself.</p>
-    <div class="table-wrap"><table id="policies"><thead><tr>
-      <th>Updated</th><th>Kind</th><th>Target</th><th>State</th><th>Origin / mode</th><th>Verification</th><th>Expires</th><th></th>
-    </tr></thead><tbody></tbody></table></div>
-  </section>
-  <section class="card" id="explain-card" hidden>
-    <h2>Decision explanation <span class="muted" id="explain-id"></span></h2>
-    <div id="explain"></div>
-  </section>
-  <section class="card">
-    <h2>Configuration in force</h2>
-    <p class="sub">The policy and safety settings the controller is running with. Read-only; change them in <code>config/lab.yaml</code> and deploy.</p>
+    <h2>Limits the AI cannot cross</h2>
+    <p class="sub">Fixed in the configuration. They apply in every mode.</p>
     <div id="config"></div>
   </section>
   <section class="card" id="geo-card">
-      <h2>GeoIP</h2>
-      <p class="sub">Real country lookup, preview and enforcement on FW01 (DB-IP Lite, CC BY 4.0). Simulated lab mappings stay labelled SIMULATED.</p>
-      <div id="geo"></div>
+    <h2>Country blocking</h2>
+    <p class="sub">Traffic to or from a whole country can be blocked. To try it, open <a href="#live">Live view</a> and select USR01 on the map.</p>
+    <div id="geo"></div>
   </section>
   </div>
+
   <div class="tab" data-tab="learning" hidden>
+  <header class="page"><h1>AI learning</h1><p>Which model decides today, how well it does, and what it is learning.</p></header>
   <section id="decides" aria-label="Which model decides now"></section>
   <section class="card">
-    <h2>Measured: 100 users and nine kinds of attack</h2>
-    <p class="sub">Can it tell them apart? One controlled run on this lab, with the model that studies how a visitor behaves.</p>
+    <h2>Can it tell attackers from users?</h2>
+    <p class="sub">One controlled test on this lab: 100 scripted users and nine kinds of attack at the same time.</p>
     <div id="results"></div>
   </section>
   <section class="card">
     <h2>May a new model take over?</h2>
-    <p class="sub">A model that has learned from new traffic must pass every question, and then an administrator must agree. If it misbehaves on trial, the old one comes back by itself.</p>
+    <p class="sub">A newly trained model must pass every question, and then an administrator must agree.</p>
     <div id="challenger"></div>
   </section>
-  <section class="grid2">
-    <article class="card">
-      <h2>Learning in the background</h2>
-      <p class="sub">A copy that keeps learning from verified, ordinary traffic only. It is compared with the original and never restricts anyone.</p>
+  <section class="card">
+    <h2>Learning in the background</h2>
+      <p class="sub">A copy keeps learning from verified, ordinary traffic. It is only compared with the original and never restricts anyone.</p>
       <div id="shadow"></div>
-    </article>
-    <article class="card">
+  </section>
+  <section class="card">
       <h2>Has normal traffic changed?</h2>
-      <p class="sub">Differences between today's traffic and the traffic the trusted profile was trained on.</p>
+      <p class="sub">If people start using the website differently, the model may need new training.</p>
       <div id="adaptation"></div>
-    </article>
   </section>
   <section class="card">
-    <h2>Trained profiles</h2>
-    <p class="sub">Every profile trained so far. False alarms are measured on ordinary traffic that was kept out of training.</p>
-    <div id="models"></div>
-  </section>
-  <section class="card">
-    <h2>Sessions unlike any user's</h2>
-    <p class="sub">A model that learned only from legitimate users. It judges a source's last minute: order of pages, pace, repetition, refusals. Kept since the controller last started.</p>
+    <h2>Visits unlike any user's</h2>
+    <p class="sub">A second model looks at a visitor's last minute: the order of pages, the pace, repetition and refused requests.</p>
     <div id="sessions"></div>
   </section>
-  <section class="card">
-    <h2>Three methods on the same recorded traffic</h2>
-    <p class="sub">Fixed rules, the statistical model and machine learning, replayed on one recording with <code>afw experiment</code>.</p>
+  <details class="card fold">
+    <summary><h2>All trained models</h2></summary>
+    <p class="sub">False alarms are measured on ordinary traffic that was kept out of training.</p>
+    <div id="models"></div>
+  </details>
+  <details class="card fold">
+    <summary><h2>Three methods on the same recorded traffic</h2></summary>
+    <p class="sub">Fixed rules, the statistical model and machine learning, replayed on one recording.</p>
     <div id="experiments"></div>
-  </section>
+  </details>
   </div>
+
   <div class="tab" data-tab="system" hidden>
+  <header class="page"><h1>System</h1><p>Open the lab's machines, check the sensors, and see who did what.</p></header>
   <section class="card">
-    <h2>Open the lab's pages</h2>
-    <p class="sub">The real network map, the desktops, the firewall and the protected site. Each opens in its own tab. All but the USR01 desktop ask for a login.</p>
-    <div id="labpages"></div>
+    <h2>Open a lab page</h2>
+    <p class="sub">Each opens in a new tab and has its own login, except the USR01 desktop.</p>
+    <div id="labpages" class="pages"></div>
   </section>
   <section class="grid2">
     <article class="card">
-      <h2>Telemetry health</h2>
+      <h2>Sensors</h2>
+      <p class="sub">Each one reports at least once a minute. If one goes silent, the AI stops acting on its own.</p>
       <div id="telemetry"></div>
     </article>
     <article class="card">
-      <h2>Audit trail</h2>
-      <div class="table-wrap short"><table id="audit"><thead><tr><th>Time</th><th>Actor</th><th>Action</th><th>Subject</th></tr></thead><tbody></tbody></table></div>
+      <h2>Activity log</h2>
+      <p class="sub">Every change, newest first. Entries cannot be edited without it being noticed.</p>
+      <div class="table-wrap short"><table id="audit"><thead><tr><th>Time</th><th>Who</th><th>What</th></tr></thead><tbody></tbody></table></div>
     </article>
   </section>
   </div>
+
   <div class="tab" data-tab="demo" hidden>
+  <header class="page"><h1>Test attacks</h1><p>Launch a real attack inside the lab and watch the system react.</p></header>
   <section class="card">
-    <h2>Live demo attack <span class="badge"><i style="background:var(--warning)"></i>demo-only</span></h2>
-    <p class="sub">Runs a real, fixed attack tool against this lab's own WAF-protected app, exactly as in <code>docs/TEAM_ATTACK_QUICKSTART.md</code>, so the dashboard's detections and policies above can be watched reacting live. Captured as dataset purpose <code>demo</code>: never counted as scorecard evidence, never used to tune anything (ADR-046). Needs an admin token.</p>
+    <p class="sub">The attack runs from the lab's own attacker machine (ATK01) against the lab's own website, with normal users browsing at the same time. It takes a few minutes and the page moves to the live view. Results are kept as demonstrations and never used to train or score the AI.</p>
+    <h2>Choose an attack</h2>
     <div id="demo"></div>
   </section>
   </div>

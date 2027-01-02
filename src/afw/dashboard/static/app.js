@@ -14,7 +14,7 @@ const fmt = (n, d = 2) => {
 // A time alone means "today": anything older carries its date, so old events never look current.
 const tShort = (iso) => {
   if (!iso) return "–";
-  const d = new Date(iso), now = new Date(), t = d.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" });
+  const d = new Date(iso), now = new Date(), t = d.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" }).replace(/\s/g, "\u00a0");
   if (d.toDateString() === now.toDateString()) return t;
   return `${d.toLocaleDateString([], { day: "numeric", month: "short", ...(d.getFullYear() === now.getFullYear() ? {} : { year: "numeric" }) })}, ${t}`;
 };
@@ -25,19 +25,62 @@ let TOKEN = "";
 try { TOKEN = localStorage.getItem("afw_token") || ""; } catch (_) { /* storage blocked */ }
 let selected = null;
 let overview = null;
+let allDecisions = false;
+const OPEN_STATES = ["pending_approval", "applying", "applied_unverified", "enforced", "expiring", "rollback_pending", "unknown"];
 
-// Token entry is an inline form (a prompt() dialog blocks automation and is easy to miss).
-$("#token-btn").addEventListener("click", () => { const f = $("#token-form"); f.hidden = !f.hidden; if (!f.hidden) $("#token-input").focus(); });
-$("#token-form").addEventListener("submit", (e) => {
+// ------------------------------------------------------------ signing in
+// Until somebody is signed in and the controller has answered once, the page shows one panel and nothing
+// else: no empty cards, no figures that are not there yet. "" means the pages are showing.
+function setGate(state, message = "") {
+  const words = {
+    signin: ["Sign in", "Watch the firewall and its AI at work."],
+    switch: ["Use a different token", `You are signed in as ${ROLE_WORDS[ROLE] || "nobody"}. That stays until the new token is accepted.`],
+    connecting: ["Connecting", "Reaching the firewall controller."],
+    offline: ["No connection to the firewall", "The controller does not answer. This page keeps trying and opens by itself."],
+  }[state];
+  document.documentElement.dataset.gate = state;
+  if (!words) return;
+  const form = state === "signin" || state === "switch";
+  $("#gate-title").textContent = words[0]; $("#gate-text").textContent = words[1];
+  $("#token-form").hidden = !form; $("#token-cancel").hidden = state !== "switch";
+  tokenError(message);
+  if (form) { $("#token-input").value = ""; $("#token-input").focus(); }
+  document.title = `${words[0]} · AI Adaptive Firewall`;
+}
+function tokenError(message) {
+  $("#token-error").textContent = message;
+  $("#token-input").setAttribute("aria-invalid", message ? "true" : "false");
+}
+const switchToken = () => { $("#account").open = false; setGate("switch"); };
+// The new token replaces the old one only once the controller has accepted it.
+async function signIn(e) {
   e.preventDefault();
-  TOKEN = $("#token-input").value.trim();
-  $("#token-input").value = "";
-  try { localStorage.setItem("afw_token", TOKEN); } catch (_) { /* ignore */ }
-  $("#token-form").hidden = true;
-  authBlocked = !TOKEN;
-  retryAt = 0;
-  loadRole().then(() => { refresh(); slow(); });
-});
+  const token = $("#token-input").value.trim(), button = $("#token-submit");
+  if (!token) { tokenError("Paste your token first."); $("#token-input").focus(); return; }
+  button.disabled = true; tokenError("");
+  let problem = "";
+  try {
+    const r = await fetch("/api/whoami", { headers: { Authorization: `Bearer ${token}` } });
+    if (r.status === 401) problem = "That token was not accepted. Check that you copied all of it.";
+    else if (r.status === 429) problem = `Too many attempts. Try again in ${parseInt(r.headers.get("Retry-After"), 10) || 30} seconds.`;
+    else if (!r.ok) problem = `The controller answered with an error (${r.status}). Try again in a moment.`;
+  } catch (_) { problem = "The firewall controller does not answer. Check your connection and try again."; }
+  button.disabled = false;
+  if (problem) { tokenError(problem); $("#token-input").select(); return; }
+  // A fresh start: nothing one role could see stays on the page of the next.
+  try { localStorage.setItem("afw_token", token); } catch (_) { TOKEN = token; authBlocked = false; retryAt = 0; setGate("connecting"); loadRole().then(() => { refresh(); slow(true); }); return; }
+  location.reload();
+}
+function signOut() {
+  try { localStorage.removeItem("afw_token"); } catch (_) { /* storage blocked: the reload forgets it */ }
+  location.reload();
+}
+$("#token-form").addEventListener("submit", signIn);
+$("#token-cancel").addEventListener("click", () => setGate(overview ? "" : "connecting"));
+$("#token-btn").addEventListener("click", switchToken);
+$("#signout-btn").addEventListener("click", signOut);
+document.addEventListener("click", (e) => { const m = $("#account"); if (m.open && (!m.contains(e.target) || e.target.closest("button"))) m.open = false; });
+document.addEventListener("keydown", (e) => { const m = $("#account"); if (e.key === "Escape" && m.open) { m.open = false; $("#account-name").focus(); } });
 
 // Stop calling the API while the token is missing or rejected, and honour 429 Retry-After. The
 // server locks a client out after 10 failed authentications per minute; a page that keeps polling
@@ -46,13 +89,24 @@ let authBlocked = !TOKEN;
 let retryAt = 0;
 
 async function api(path, opts = {}) {
-  if (authBlocked) throw new Error("401 no valid API token yet");
-  if (Date.now() < retryAt) throw new Error("429 rate limited, retrying shortly");
+  if (authBlocked) throw new Error("401 You are signed out.");
+  if (Date.now() < retryAt) throw new Error("429 Too many requests. The page continues by itself.");
   const r = await fetch(path, { ...opts, headers: { Authorization: `Bearer ${TOKEN}`, "Content-Type": "application/json", ...(opts.headers || {}) } });
-  if (r.status === 401) authBlocked = true;
+  if (r.status === 401) { authBlocked = true; setGate("signin", "Your token is no longer accepted. Sign in with a new one."); }
   if (r.status === 429) retryAt = Date.now() + 1000 * (parseInt(r.headers.get("Retry-After"), 10) || 30);
   if (!r.ok) throw new Error(`${r.status} ${await r.text()}`);
   return r.json();
+}
+// "409 {"detail":"…"}" as the sentence inside it.
+function cleanError(e) {
+  const s = String(e.message || e).replace(/^\d+ /, "");
+  try { const d = JSON.parse(s).detail; return typeof d === "string" ? d : s; } catch (_) { return /failed to fetch|networkerror|load failed/i.test(s) ? "The firewall controller does not answer." : s; }
+}
+// One row per key, newest first, with the item that scored highest.
+function groupBy(items, key, score) {
+  const by = new Map();
+  for (const x of items) { const k = key(x), g = by.get(k); if (!g) by.set(k, { key: k, items: [x], top: x }); else { g.items.push(x); if (score(x) > score(g.top)) g.top = x; } }
+  return [...by.values()];
 }
 
 // ------------------------------------------------------------ status mapping
@@ -84,14 +138,14 @@ function hideTip() { tip.hidden = true; }
 // ------------------------------------------------------------ line chart
 function lineChart(el, points, { key, label, yMax, refs = [], unit = "" }) {
   const W = 640, H = 200, L = 40, R = 10, T = 10, B = 24;
-  if (!points.length) { el.innerHTML = `<div class="empty">No windows observed yet.</div>`; return; }
+  if (!points.length) { el.innerHTML = `<div class="empty">Nothing has been measured yet.</div>`; return; }
   const xs = points.map((p) => new Date(p.t).getTime());
   const x0 = xs[0], x1 = Math.max(xs[xs.length - 1], x0 + 1);
   const ys = points.map((p) => Number(p[key]) || 0);
   const top = yMax ?? Math.max(2, Math.ceil((Math.max(...ys) * 1.15) / 2) * 2); // even, so the middle tick is a whole number
   const X = (t) => L + ((t - x0) / (x1 - x0)) * (W - L - R);
   const Y = (v) => T + (1 - v / top) * (H - T - B);
-  const ticks = [0, top / 2, top];
+  const ticks = refs.length ? [0, ...refs.map((r) => r.v), top] : [0, top / 2, top];
   let svg = `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(label)}">`;
   for (const v of ticks) svg += `<line x1="${L}" x2="${W - R}" y1="${Y(v)}" y2="${Y(v)}" stroke="var(--grid)" stroke-width="1"/><text x="${L - 6}" y="${Y(v) + 4}" text-anchor="end">${fmt(v, 0)}</text>`;
   for (const r of refs) svg += `<line x1="${L}" x2="${W - R}" y1="${Y(r.v)}" y2="${Y(r.v)}" stroke="var(--muted)" stroke-dasharray="4 4" stroke-width="1"/><text x="${W - R}" y="${Y(r.v) - 4}" text-anchor="end">${esc(r.label)}</text>`;
@@ -109,129 +163,113 @@ function lineChart(el, points, { key, label, yMax, refs = [], unit = "" }) {
     let i = 0; for (let k = 1; k < xs.length; k++) if (Math.abs(xs[k] - t) < Math.abs(xs[i] - t)) i = k;
     xh.setAttribute("x1", X(xs[i])); xh.setAttribute("x2", X(xs[i])); xh.setAttribute("visibility", "visible");
     xd.setAttribute("cx", X(xs[i])); xd.setAttribute("cy", Y(ys[i])); xd.setAttribute("visibility", "visible");
-    showTip(e, `<b>${tShort(points[i].t)}</b><br>${esc(label)}: ${fmt(ys[i], 1)}${unit}<br>sources: ${points[i].sources}`);
+    showTip(e, `<b>${tShort(points[i].t)}</b><br>${esc(label)}: ${fmt(ys[i], 1)}${unit}<br>Active addresses: ${esc(points[i].sources)}`);
   });
   s.addEventListener("mouseleave", () => { xh.setAttribute("visibility", "hidden"); xd.setAttribute("visibility", "hidden"); hideTip(); });
 }
 
 // ------------------------------------------------------------ baseline vs current
 async function renderBaseline() {
-  const el = $("#baseline");
-  if (!selected) { el.innerHTML = `<div class="empty">Select a source.</div>`; return; }
+  const box = $("#detail"), el = $("#baseline");
+  box.hidden = !selected;
+  if (!selected) return;
+  const ip = selected;
   let data;
-  try { data = await api(`/api/sources/${selected}`); } catch (e) { el.innerHTML = `<div class="empty">${esc(e.message)}</div>`; return; }
-  $("#detail-title").textContent = `Baseline vs current — ${selected}`;
-  const last = data.series[data.series.length - 1];
-  const feats = Object.keys(data.baseline);
-  if (!last || !feats.length) { el.innerHTML = `<div class="empty">No profile or no recent windows for this source.</div>`; return; }
-  const rowH = 26, L = 150, W = 640, R = 70;
-  let svg = `<svg viewBox="0 0 ${W} ${feats.length * rowH + 10}" role="img" aria-label="Feature values against baseline">`;
+  try { data = await api(`/api/sources/${ip}`); } catch (e) { el.innerHTML = `<div class="empty">${esc(cleanError(e))}</div>`; return; }
+  if (ip !== selected) return; // another address was chosen meanwhile
+  $("#detail-title").textContent = `${ip} compared with normal users`;
+  const last = data.series[data.series.length - 1], feats = Object.keys(data.baseline);
+  if (!last || !feats.length) { el.innerHTML = `<div class="empty">There is nothing recent to compare for this address.</div>`; return; }
+  const rowH = 28, L = 190, W = 760, R = 90;
+  let svg = `<svg viewBox="0 0 ${W} ${feats.length * rowH + 10}" role="img" aria-label="${esc(ip)} compared with normal users">`;
   const rows = [];
   feats.forEach((f, i) => {
-    const b = data.baseline[f], v = Number(last[f]);
-    const log = b.log_scale, tr = (x) => (log ? Math.log1p(Math.max(0, x)) : x);
+    const b = data.baseline[f], v = Number(last[f]), [label, show] = FEATURE_WORDS[f] || [plain(f), (x) => fmt(x, 2)];
+    const tr = (x) => (b.log_scale ? Math.log1p(Math.max(0, x)) : x);
     const lo = Math.min(tr(b.q01), tr(v)), hi = Math.max(tr(b.q99) * 1.25, tr(v) * 1.05, lo + 1e-6);
-    const X = (x) => L + ((tr(x) - lo) / (hi - lo)) * (W - L - R);
-    const y = 8 + i * rowH;
-    const out = v > b.q99 || v < b.q01;
-    svg += `<text x="${L - 8}" y="${y + 12}" text-anchor="end" style="fill:var(--text-secondary)">${esc(f)}</text>`;
-    svg += `<rect x="${X(b.q05)}" y="${y + 4}" width="${Math.max(2, X(b.q99) - X(b.q05))}" height="10" rx="4" fill="var(--band)"/>`;
-    svg += `<line x1="${X(b.median)}" x2="${X(b.median)}" y1="${y + 1}" y2="${y + 17}" stroke="var(--text-secondary)" stroke-width="2"/>`;
-    svg += `<circle cx="${X(v)}" cy="${y + 9}" r="5" fill="${out ? "var(--critical)" : "var(--series-1)"}" stroke="var(--surface-1)" stroke-width="2"/>`;
-    svg += `<text x="${W - R + 8}" y="${y + 13}" style="fill:var(--text-primary)">${fmt(v)}${out ? " (outside)" : ""}</text>`;
-    svg += `<rect class="hit" data-i="${i}" x="0" y="${y}" width="${W}" height="${rowH}" fill="transparent"/>`;
-    rows.push(`<b>${esc(f)}</b> (${esc(b.unit)})<br>current: ${fmt(v, 3)}<br>median ${fmt(b.median, 3)} · q05 ${fmt(b.q05, 3)} · q99 ${fmt(b.q99, 3)}<br>${esc(b.description)}${out ? "<br><b>outside benign q01–q99</b>" : ""}`);
+    const X = (x) => L + ((tr(x) - lo) / (hi - lo)) * (W - L - R), y = 8 + i * rowH, out = v > b.q99 || v < b.q01;
+    svg += `<text x="${L - 10}" y="${y + 13}" text-anchor="end" style="fill:var(--text-secondary)">${esc(sentence(label))}</text>
+      <rect x="${X(b.q05)}" y="${y + 4}" width="${Math.max(2, X(b.q99) - X(b.q05))}" height="10" rx="2" fill="var(--band)"/>
+      <line x1="${X(b.median)}" x2="${X(b.median)}" y1="${y + 1}" y2="${y + 17}" stroke="var(--text-secondary)" stroke-width="2"/>
+      <circle cx="${X(v)}" cy="${y + 9}" r="5" fill="${out ? "var(--critical)" : "var(--series-1)"}" stroke="var(--surface-1)" stroke-width="2"/>
+      <text x="${W - R + 10}" y="${y + 13}" style="fill:${out ? "var(--critical)" : "var(--text-primary)"}">${esc(show(v))}</text>
+      <rect class="hit" data-i="${i}" x="0" y="${y}" width="${W}" height="${rowH}" fill="transparent"/>`;
+    rows.push(`<b>${esc(sentence(label))}</b><br>This address: ${esc(show(v))}<br>Typical: ${esc(show(b.median))}, normal range ${esc(show(b.q05))} to ${esc(show(b.q99))}${out ? "<br><b>Outside the normal range</b>" : ""}`);
   });
   el.innerHTML = svg + "</svg>";
-  el.querySelectorAll(".hit").forEach((r) => {
-    r.addEventListener("mousemove", (e) => showTip(e, rows[Number(r.dataset.i)]));
-    r.addEventListener("mouseleave", hideTip);
-  });
+  el.querySelectorAll(".hit").forEach((r) => { r.addEventListener("mousemove", (e) => showTip(e, rows[Number(r.dataset.i)])); r.addEventListener("mouseleave", hideTip); });
 }
 
 // ------------------------------------------------------------ renderers
 function renderTiles(o) {
-  const r = o.resources, prof = o.profile;
-  // The model that decides under this strategy, not merely one that is loaded.
-  const ml = o.strategy === "ml", deciding = o.strategy === "static" ? null : o.models.find((m) => m.detector === (ml ? "isolation_forest" : "robust_stats"));
+  const n = o.live_sources.length, hot = o.live_sources.filter((s) => s.risk >= 45).length, held = o.active_policies.filter((p) => p.intent.kind !== "watch").length;
   const tiles = [
-    ["Operating mode", o.mode, `strategy: ${o.strategy}`],
-    ["Trusted profile", prof ? `v${prof.version}` : "none", prof ? `${prof.windows} windows · ${prof.sources} sources · ${prof.hash}` : "train & promote a profile"],
-    ["Deciding now", STRATEGY_WORDS[o.strategy] || plain(o.strategy), deciding ? `raises an alarm from ${fmt(deciding.threshold, 2)} · file ${String(deciding.sha256).slice(0, 12)}` : ml || o.strategy === "statistical" ? "no trusted model" : "no model", true],
-    ["Live sources", o.live_sources.length, `${o.live_sources.filter((s) => s.risk >= 45).length} elevated or higher`],
-    ["Active policies", o.active_policies.length, `${o.pending_approval} pending approval`],
-    ["Controller memory", `${fmt(r.controller_rss_mb, 0)} MB`, `${r.system_mem_available_mb} MB free · one cycle takes ${fmt(r.tick_ms_p50, 1)} ms`],
+    ["Mode", MODE_WORDS[o.mode] ? MODE_WORDS[o.mode][0] : o.mode, MODE_WORDS[o.mode] ? MODE_WORDS[o.mode][1] : ""],
+    ["Active addresses", n, !n ? "nobody is using the website now" : hot ? `${hot} suspicious` : "none suspicious"],
+    ["Restricted now", held, held ? "slowed down or blocked" : "nobody is slowed down or blocked"],
+    ["Waiting for you", o.pending_approval, o.pending_approval ? "decisions to approve under Protection" : "no decision to approve"],
   ];
-  $("#tiles").innerHTML = tiles.map(([l, v, n, sm]) => `<div class="tile"><div class="label">${esc(l)}</div><div class="value${sm ? " sm" : ""}">${esc(v)}</div><div class="note">${esc(n)}</div></div>`).join("");
-  const deg = o.telemetry_degraded;
-  $("#chips").innerHTML = [
-    `<span class="chip">mode <b>${esc(o.mode)}</b></span>`,
-    `<span class="chip">strategy <b>${esc(o.strategy)}</b></span>`,
-    `<span class="chip">${badge(deg ? "var(--critical)" : "var(--good)", deg ? "telemetry degraded — auto actions paused" : "telemetry healthy")}</span>`,
-  ].join("");
+  setHtml($("#tiles"), tiles.map(([l, v, t]) => `<div class="tile"><div class="label">${esc(l)}</div><div class="value">${esc(v)}</div><div class="note">${esc(t)}</div></div>`).join(""));
+  setHtml($("#chips"), `<span class="chip${o.mode === "monitor" ? "" : " warn"}">${esc(MODE_WORDS[o.mode] ? MODE_WORDS[o.mode][0] : o.mode)} mode</span>${o.telemetry_degraded ? `<span class="chip warn">Sensors need attention</span>` : ""}`);
 }
 
 function renderSources(o) {
   const tb = $("#sources tbody");
-  if (!o.live_sources.length) { tb.innerHTML = `<tr><td colspan="5" class="empty">No active sources in the last 2 minutes.</td></tr>`; return; }
-  tb.innerHTML = o.live_sources.map((s) => {
+  if (!o.live_sources.length) { setHtml(tb, `<tr><td colspan="4" class="empty">Nobody has used the website in the last two minutes.</td></tr>`); $("#detail").hidden = true; return; }
+  setHtml(tb, o.live_sources.map((s) => {
     const [c, l] = BAND[s.band] || BAND.none;
-    const dets = s.detections.map((d) => `${esc(d.detector.replace("_", " "))}: ${fmt(d.score, 3)} / ${fmt(d.threshold, 3)}${d.anomalous ? " (above threshold)" : ""}`).join("<br>") || "–";
-    return `<tr data-ip="${esc(s.source_ip)}" class="${s.source_ip === selected ? "sel" : ""}"><td class="mono">${esc(s.source_ip)}</td><td>${badge(c, `${fmt(s.risk, 1)} ${l}`)}</td><td>${esc(s.categories.join(", ") || "–")}</td><td class="num">${s.requests}</td><td class="mono">${dets}</td></tr>`;
-  }).join("");
-  tb.querySelectorAll("tr[data-ip]").forEach((tr) => tr.addEventListener("click", () => { selected = tr.dataset.ip; renderSources(o); renderBaseline(); }));
+    return `<tr data-ip="${esc(s.source_ip)}" class="pick${s.source_ip === selected ? " sel" : ""}"><td><button type="button" class="link mono" aria-expanded="${s.source_ip === selected}">${esc(s.source_ip)}</button>${isProtected(s.source_ip) ? ` <span class="muted">lab equipment</span>` : ""}</td><td>${badge(c, `${fmt(s.risk, 0)} ${l}`)}</td><td>${esc(sentence(categoryWords(s.categories)) || "Nothing unusual")}</td><td class="num">${esc(s.requests)}</td></tr>`;
+  }).join(""));
+  tb.onclick = (e) => { const tr = e.target.closest("tr[data-ip]"); if (!tr) return; selected = tr.dataset.ip === selected ? null : tr.dataset.ip; renderSources(overview); renderBaseline(); };
 }
 
 async function renderPolicies() {
   let ps;
   try { ps = await api("/api/policies?limit=60"); } catch (_) { return; }
   const tb = $("#policies tbody");
-  if (!ps.length) { tb.innerHTML = `<tr><td colspan="8" class="empty">No policy decisions yet.</td></tr>`; return; }
-  tb.innerHTML = ps.map((p) => {
-    const t = p.intent.target;
-    const target = t.source_ip || t.route || `${t.country_code} ${t.direction}${t.simulated ? " (SIMULATED)" : ""}`;
-    const v = p.verification || {};
-    const ver = verificationFacts(v, p.intent.kind).map(esc).join("<br>") || "–";
-    return `<tr><td>${tShort(p.updated_at)}</td><td>${esc(kindWord(p.intent.kind))}${p.intent.rate_profile ? ` (${esc(p.intent.rate_profile)})` : ""}${(p.intent.reason_codes || []).includes("interim_until_approved") ? `<br><span class="muted">temporary, until you decide on the longer block</span>` : ""}</td><td class="mono">${esc(target)}</td>
-      <td>${badge(STATE[p.state] || "var(--neutral)", stateWord(p.state))}</td><td>${esc(originWord(p.intent.origin))}, ${esc(p.mode_at_creation)} mode</td>
-      <td>${ver}</td><td>${p.expires_at ? tShort(p.expires_at) : "–"}</td>
-      <td class="acts"><button type="button" data-explain="${esc(p.policy_id)}">Explain</button>${canOperate() && p.state === "pending_approval" ? ` <button type="button" class="primary" data-act="approve" data-id="${esc(p.policy_id)}">Approve</button> <button type="button" data-act="reject" data-id="${esc(p.policy_id)}">Reject</button>` : ""}${canOperate() && ["enforced", "applied_unverified", "applying"].includes(p.state) ? ` <button type="button" data-act="revoke" data-id="${esc(p.policy_id)}">Revoke</button>` : ""}</td></tr>`;
-  }).join("");
-  tb.querySelectorAll("[data-explain]").forEach((b) => b.addEventListener("click", () => explain(b.dataset.explain)));
-  tb.querySelectorAll("[data-act]").forEach((b) => b.addEventListener("click", () => policyAction(b.dataset.id, b.dataset.act)));
+  if (!ps.length) { setHtml(tb, `<tr><td colspan="8" class="empty">No decision has been made yet.</td></tr>`); return; }
+  // Anything still open comes first: it is what a person may have to act on.
+  const open = ps.filter((p) => OPEN_STATES.includes(p.state)), rest = ps.filter((p) => !OPEN_STATES.includes(p.state));
+  const list = [...open, ...rest].slice(0, Math.max(open.length, allDecisions ? 60 : 10));
+  setHtml(tb, list.map((p) => {
+    const facts = verificationFacts(p.verification, p.intent.kind), bad = facts.some((f) => /\bNOT\b/.test(f));
+    const check = !facts.length ? "–" : bad ? badge("var(--critical)", "No") : (p.verification || {}).readback === true ? badge("var(--good)", "Yes") : badge("var(--warning)", "Partly");
+    const temp = (p.intent.reason_codes || []).includes("interim_until_approved") ? `<br><span class="muted">until you decide on the longer block</span>` : "";
+    const can = canOperate(), id = esc(p.policy_id);
+    return `<tr><td>${tShort(p.updated_at)}</td><td>${esc(kindWord(p.intent.kind))}${temp}</td><td>${targetCell(p.intent.target)}</td><td>${badge(STATE[p.state] || "var(--neutral)", sentence(stateWord(p.state)))}</td><td>${esc(originWord(p.intent.origin))}</td><td title="${esc(facts.join(", "))}">${check}</td><td>${p.expires_at ? tShort(p.expires_at) : "–"}</td>
+      <td class="acts">${can && p.state === "pending_approval" ? `<button type="button" class="primary" data-act="approve" data-id="${id}">Approve</button> <button type="button" data-act="reject" data-id="${id}">Reject</button> ` : ""}${can && ["enforced", "applied_unverified", "applying"].includes(p.state) ? `<button type="button" data-act="revoke" data-id="${id}">End now</button> ` : ""}<button type="button" data-explain="${id}">Why?</button></td></tr>`;
+  }).join(""));
+  setHtml($("#policies-more"), rest.length + open.length > 10 ? `<button type="button" class="ghost" data-all>${allDecisions ? "Show fewer" : `Show the last ${ps.length}`}</button>` : "");
+  $("#policies-more").onclick = (e) => { if (e.target.closest("[data-all]")) { allDecisions = !allDecisions; renderPolicies(); } };
+  tb.onclick = (e) => { const x = e.target.closest("[data-explain]"), a = e.target.closest("[data-act]"); if (x) explain(x.dataset.explain); else if (a) policyAction(a.dataset.id, a.dataset.act); };
 }
 
+function explainHtml(x) {
+  const r = x.response, en = x.enforcement, w = x.what_happened, lg = x.legitimate_traffic || {}, min = r.duration_s ? `${fmt(r.duration_s / 60, 1)} min` : "no fixed time";
+  const facts = verificationFacts(en.verification, r.kind), users = lg.other_sources_requests_2min;
+  const why = (x.why_suspicious || []).map((e) => `<li>${esc(CATEGORY_TITLES[e.category] || sentence(plain(e.category)))} <span class="muted">+${fmt(e.points, 0)} points</span></li>`).join("");
+  const diffs = (x.contributing_features || []).flatMap((d) => d.contributions || []).map((c) => { const [l, f] = FEATURE_WORDS[c.feature] || [plain(c.feature), (v) => fmt(v, 2)]; return `<tr><td>${esc(sentence(l))}</td><td><b>${esc(f(c.value))}</b></td><td>${esc(f(c.baseline_median))}</td></tr>`; }).join("");
+  const notes = (r.validation_notes || []).map((n) => `<p class="hint">${esc(sentence(n))}</p>`).join("");
+  return `<h3>What was decided</h3><p>${esc(kindWord(r.kind))} on <b class="mono">${esc(targetWord(r.target))}</b> for ${esc(min)}, ${esc(decidedBy(r.origin))} in ${esc(r.mode_at_creation)} mode${r.approved_by ? `, approved by ${esc(r.approved_by)}` : ""}. ${en.state === "expired" ? "It has ended." : `State: ${esc(stateWord(en.state))}.`}</p>${notes}
+    <h3>Why</h3>${w ? `<p>The risk score was <b>${fmt(w.risk_score, 0)} of 100</b>.</p>` : `<p>It was requested directly, so there is no AI assessment behind it.</p>`}${why ? `<ul class="why">${why}</ul>` : ""}
+    ${diffs ? `<table class="drivers"><thead><tr><th>Biggest differences</th><th>This address</th><th>Normal</th></tr></thead><tbody>${diffs}</tbody></table>` : ""}
+    <h3>Was it checked?</h3>${facts.length ? `<ul class="why">${facts.map((f) => `<li>${esc(sentence(f))}</li>`).join("")}</ul>` : `<p>It was never applied, so there was nothing to check.</p>`}
+    ${users ? `<p>Other addresses in the two minutes around it: ${esc(users)} requests, ${share(lg.other_sources_success_ratio)} succeeded.</p>` : ""}
+    <details class="more"><summary>Full record</summary><pre class="mcp-code">${esc(JSON.stringify(x, null, 2))}</pre></details>`;
+}
 async function explain(id) {
   let x;
-  try { x = await api(`/api/policies/${id}/explain`); } catch (e) { toast(e.message, true); return; }
-  $("#explain-card").hidden = false;
-  $("#explain-id").textContent = id;
-  const w = x.what_happened, m = x.model_and_profile, r = x.response, en = x.enforcement, lg = x.legitimate_traffic;
-  const kv = (o) => `<dl class="kv">${Object.entries(o || {}).map(([k, v]) => `<dt>${esc(k)}</dt><dd class="mono">${esc(typeof v === "object" ? JSON.stringify(v) : v)}</dd>`).join("")}</dl>`;
-  $("#explain").innerHTML = `
-    <div class="grid2">
-      <div><h3>What happened</h3>${w ? kv(w) : `<div class="empty">Operator/MCP request — no AI assessment.</div>`}
-        <h3>Why it was suspicious</h3>${x.why_suspicious.map((e) => `<div class="ev"><b>${esc(e.category)}</b> · ${esc(e.code)} · +${fmt(e.points, 1)}<br>${esc(e.detail)}</div>`).join("") || `<div class="empty">–</div>`}</div>
-      <div><h3>Model &amp; profile</h3>${m ? kv(m) : `<div class="empty">–</div>`}
-        <h3>Feature attributions (occlusion)</h3>${x.contributing_features.map((d) => `<div class="ev"><b>${esc(d.detector)}</b> score ${fmt(d.score, 3)} ≥ ${fmt(d.threshold, 3)} (benign pct ${fmt(d.benign_percentile, 0)})<br>${d.contributions.map((c) => `${esc(c.feature)} = ${fmt(c.value, 3)} vs median ${fmt(c.baseline_median, 3)} (z ${fmt(c.robust_z, 1)}, Δscore ${fmt(c.score_delta, 3)})`).join("<br>")}</div>`).join("") || `<div class="empty">–</div>`}</div>
-    </div>
-    <div class="grid2">
-      <div><h3>Response selected</h3>${kv(r)}</div>
-      <div><h3>Enforcement</h3>${kv({ state: en.state, verification: en.verification, effective_at: en.effective_at, expires_at: en.expires_at })}
-        <h3>Legitimate traffic</h3>${kv(lg)}</div>
-    </div>`;
-  $("#explain-card").scrollIntoView({ behavior: "smooth" });
+  try { x = await api(`/api/policies/${id}/explain`); } catch (e) { toast(cleanError(e), true); return; }
+  openDialog("Why this decision?", explainHtml(x), "wide");
 }
 
 function renderTelemetry(o) {
-  const t = o.telemetry;
-  const sensors = Object.entries(t.sensors || {}).map(([role, s]) => `<dt>sensor ${esc(role)} (mTLS heartbeat)</dt><dd>${badge(s.stale ? "var(--critical)" : s.heartbeat_age_s === null ? "var(--warning)" : "var(--good)", s.stale ? "STALE — evidence degraded" : s.heartbeat_age_s === null ? "awaiting first heartbeat" : `${fmt(s.heartbeat_age_s, 0)} s ago`)}</dd>`).join("");
-  if (!Object.keys(t.age_s).length && !Object.keys(t.counts).length && !sensors) {
-    setHtml($("#telemetry"), `<div class="empty">No telemetry received yet (WAF / app / IDS feeds).</div>`);
-    return;
-  }
-  setHtml($("#telemetry"), `<dl class="kv">${sensors}${Object.entries(t.age_s).filter(([k]) => !k.startsWith("heartbeat:")).map(([k, v]) => `<dt>${esc(plain(k))} last message</dt><dd>${badge(EVENT_DRIVEN.includes(k) ? "var(--neutral)" : v < 60 ? "var(--good)" : "var(--warning)", `${fmt(v, 0)} s ago${EVENT_DRIVEN.includes(k) ? " (only sent when something happens)" : ""}`)}</dd>`).join("")}</dl>
-    <details class="more"><summary>Messages counted since the controller started</summary><dl class="kv">${Object.entries(t.counts).sort().map(([k, v]) => `<dt>${esc(k)}</dt><dd class="num">${v}</dd>`).join("")}</dl></details>`);
+  const t = o.telemetry, sensors = Object.entries(t.sensors || {});
+  const rows = sensors.map(([role, s]) => `<tr><td>${esc(SENSOR_WORDS[role] || plain(role))}</td><td>${badge(s.stale ? "var(--critical)" : s.heartbeat_age_s === null ? "var(--warning)" : "var(--good)", s.stale ? "Silent" : s.heartbeat_age_s === null ? "Waiting for its first report" : "Reporting")}</td><td class="num">${s.heartbeat_age_s === null ? "–" : `${fmt(s.heartbeat_age_s, 0)} s ago`}</td></tr>`).join("");
+  const last = Object.entries(t.age_s || {}).filter(([k]) => !k.startsWith("heartbeat:")).map(([k, v]) => `<dt>Last ${esc(plain(k))} event</dt><dd>${fmt(v, 0)} s ago${EVENT_DRIVEN.includes(k) ? " (only sent when something happens)" : ""}</dd>`).join("");
+  const sums = Object.entries(t.counts || {}).sort().map(([k, v]) => `<dt>${esc(plain(k))}</dt><dd>${esc(v)}</dd>`).join(""), r = o.resources || {};
+  setHtml($("#telemetry"), `${rows ? `<table><thead><tr><th>Sensor</th><th>State</th><th class="num">Last report</th></tr></thead><tbody>${rows}</tbody></table>` : `<div class="empty">No sensor has reported yet.</div>`}
+    <details class="more"><summary>Technical details</summary><dl class="kv">${last}<dt>Controller memory</dt><dd>${fmt(r.controller_rss_mb, 0)} MB used, ${esc(r.system_mem_available_mb)} MB free</dd><dt>Time per check</dt><dd>${fmt(r.tick_ms_p50, 1)} ms</dd></dl><h3>Messages since the controller started</h3><dl class="kv">${sums}</dl></details>`);
 }
 
 const kvList = (o) => `<dl class="kv">${Object.entries(o).map(([k, v]) => `<dt>${esc(k)}</dt><dd class="mono">${esc(typeof v === "object" && v !== null ? JSON.stringify(v) : v ?? "–")}</dd>`).join("")}</dl>`;
@@ -239,128 +277,91 @@ const checks = (cs) => cs.map((c) => `<span class="check">${c.passed ? "pass" : 
 
 async function renderSessions() {
   let d;
-  try { d = await api("/api/sessions?limit=20"); } catch (e) { $("#sessions").innerHTML = `<div class="empty">Could not be loaded: ${esc(e.message)}</div>`; return; }
+  try { d = await api("/api/sessions?limit=20"); } catch (e) { loadFailed("#sessions", e); return; }
   const state = {
-    observing: badge("var(--good)", "observing: shown here, nobody is restricted for it"),
-    acting: badge("var(--warning)", "acting: may slow a source down, never blocks"),
-    off: badge("var(--muted)", "off: no model installed"),
-  }[d.state] || badge("var(--critical)", `switched off by an error: ${esc(d.state)}`);
-  const rows = d.sightings.map((s) => `<tr><td class="mono">${esc(s.source_ip)}</td><td>${tShort(s.first_seen)}</td><td>${tShort(s.last_seen)}</td><td class="num">${fmt(s.score, 1)}</td>
-    <td>${esc(s.drivers.map((k) => SESSION_WORDS[k] || k).join(", "))}${s.repeats_other_evidence ? ` <span class="sub">(rests on refused requests or failed logins)</span>` : ""}</td></tr>`).join("");
-  $("#sessions").innerHTML = `<p>${state}${d.threshold ? ` <span class="sub">The line is at ${fmt(d.threshold, 1)}.</span>` : ""}</p>${rows
-    ? `<div class="table-wrap short"><table><thead><tr><th>Source</th><th>First seen</th><th>Last seen</th><th class="num">Highest score</th><th>Most unusual</th></tr></thead><tbody>${rows}</tbody></table></div>`
-    : `<div class="empty">No session has crossed the line since the last start.</div>`}`;
+    observing: badge("var(--good)", "Observing only: nobody is restricted for it"),
+    acting: badge("var(--warning)", "Acting: it may slow an address down, never block it"),
+    off: badge("var(--muted)", "Off: no model is installed"),
+  }[d.state] || badge("var(--critical)", `Switched off by an error: ${d.state}`);
+  const rows = d.sightings.map((s) => `<tr><td class="mono">${esc(s.source_ip)}</td><td>${tShort(s.last_seen)}</td><td class="num">${fmt(s.score, 1)}</td>
+    <td>${esc(sentence(s.drivers.map((k) => SESSION_WORDS[k] || k).join(", ")))}${s.repeats_other_evidence ? ` <span class="muted">(already counted as refused requests or failed logins)</span>` : ""}</td></tr>`).join("");
+  setHtml($("#sessions"), `<p>${state}</p>${rows
+    ? `<div class="table-wrap short"><table><thead><tr><th>Address</th><th>Last seen</th><th class="num">Highest score</th><th>Most unusual</th></tr></thead><tbody>${rows}</tbody></table></div>${d.threshold ? `<p class="sub after">Listed from a score of ${fmt(d.threshold, 1)}, since the controller started.</p>` : ""}`
+    : `<div class="empty">No visit has looked unlike a user's since the controller started.</div>`}`);
 }
 
 async function renderIdsOnly() {
   let as;
   try { as = await api("/api/assessments?limit=400"); } catch (_) { return; }
-  const ids = as.filter((a) => a.view === "ids_only").slice(0, 12);
-  $("#ids-only").innerHTML = ids.length ? `<div class="table-wrap short"><table><thead><tr><th>Assessed</th><th>Source</th><th>Score</th><th>Evidence</th></tr></thead><tbody>${ids.map((a) => { const [c, l] = BAND[a.band] || BAND.none; return `<tr><td>${tShort(a.assessed_at)}</td><td class="mono">${esc(a.source_ip)}</td><td>${badge(c, `${fmt(a.score, 1)} ${l}`)}</td><td>${a.evidence.map((e) => esc(evidenceWord(e.code))).join(", ")}</td></tr>`; }).join("")}</tbody></table></div>` : `<div class="empty">No IDS-only assessments in the recent history.</div>`;
+  const ids = groupBy(as.filter((a) => a.view === "ids_only"), (a) => a.source_ip, (a) => a.score);
+  setHtml($("#ids-only"), ids.length ? `<table><thead><tr><th>Address</th><th>Last seen</th><th class="num">Alerts</th><th>Highest risk</th></tr></thead><tbody>${ids.slice(0, 8).map((g) => { const [c, l] = BAND[g.top.band] || BAND.none; return `<tr><td class="mono">${esc(g.key)}</td><td>${tShort(g.items[0].assessed_at)}</td><td class="num">${g.items.length}</td><td>${badge(c, `${fmt(g.top.score, 0)} ${l}`)}</td></tr>`; }).join("")}</tbody></table>` : `<div class="empty">No network alert in the recent history.</div>`);
 }
 
 function renderGeo(o) {
   const g = o.geoip;
   if (!g) return;
-  $("#geo").innerHTML = g.loaded
-    ? `${kvList({ release: g.release, "age (days)": g.age_days, ranges: g.ranges, sha256: g.sha256.slice(0, 16) + "…", license: g.license })}${g.stale ? badge("var(--critical)", "STALE — install a newer release") : badge("var(--good)", "fresh")}`
-    : `<div class="empty">${esc(g.reason || "not loaded")}</div>`;
-  const e = g.enforcement || {};
-  const dir = (d) => d && d.countries.length ? `${esc(d.countries.join(", "))} · ${d.networks} networks in ${esc(d.alias)}` : `none (${esc((d && d.alias) || "")} empty)`;
-  $("#geo").innerHTML += e.enabled
-    ? `<p class="sub" style="margin-top:12px"><b>Real-country enforcement</b> (FW01, ADR-036)</p>${kvList({ inbound: dir(e.inbound), outbound: dir(e.outbound) })}<p class="sub">Published lists; FW01 pulls them and the controller reads the tables back. Inbound is read-back only; outbound is also verified by an egress probe (see the policy's verification).</p>`
-    : `<p class="sub">Real-country enforcement disabled; country policies are SIMULATED.</p>`;
+  const e = g.enforcement || {}, list = (d) => (d && d.countries.length ? `${d.countries.join(", ")} (${d.networks} networks)` : "None");
+  const row = (k, v) => `<dt>${esc(k)}</dt><dd>${esc(v)}</dd>`;
+  setHtml($("#geo"), `${e.enabled ? `<dl class="kv">${row("Blocked from coming in", list(e.inbound))}${row("Blocked from being reached", list(e.outbound))}</dl>` : `<div class="empty">Not available: country rules are only simulated on this installation.</div>`}
+    ${!g.loaded ? `<div class="empty">The country list is not loaded: ${esc(g.reason || "unknown reason")}.</div>` : g.stale ? `<p>${badge("var(--critical)", "The country list is out of date. Install a newer release.")}</p>` : ""}
+    ${g.loaded ? `<details class="more"><summary>Technical details</summary><dl class="kv">${row("Country list", `${g.release}, ${g.age_days} days old, ${g.ranges} ranges`)}${row("Checksum", g.sha256)}${row("License", g.license)}${e.enabled ? row("Firewall tables", [e.inbound, e.outbound].filter(Boolean).map((d) => d.alias).join(", ")) : ""}</dl><p class="sub after">An outgoing block is proven with a real connection that fails. An incoming block is only read back from the firewall, because no real foreign traffic reaches this lab.</p></details>` : ""}`);
 }
 
 async function renderAudit() {
   let a;
   try { a = await api("/api/audit?limit=40"); } catch (_) { return; }
-  $("#audit tbody").innerHTML = a.map((r) => `<tr><td>${tShort(r.at)}</td><td>${esc(r.actor)}</td><td>${esc(r.action)}</td><td class="mono">${esc(r.subject)}</td></tr>`).join("");
+  setHtml($("#audit tbody"), a.map((r) => `<tr title="${esc(r.action)} ${esc(r.subject)}"><td>${tShort(r.at)}</td><td>${esc(ACTOR_WORDS[r.actor] || plain(r.actor))}</td><td>${esc(auditWords(r))}</td></tr>`).join("") || `<tr><td colspan="3" class="empty">Nothing has been recorded yet.</td></tr>`);
 }
 
 async function renderNetwork() {
   let n;
   try { n = await api("/api/network?limit=200"); } catch (_) { return; }
   const d = n.detector || {}, w = n.windows || {}, ev = n.events || {};
-  const cal = d.calibration_error
-    ? badge("var(--critical)", `calibration error: ${esc(d.calibration_error)}`)
-    : d.calibrated_on
-      ? badge("var(--good)", `calibrated on ${d.calibrated_on} benign windows`)
-      : badge("var(--warning)", "ceilings only (no calibration)");
-  const strong = (ev.net_strong || 0), unfam = (ev.net_unfamiliar || 0);
-  const verdicts = (n.recent || []).filter((v) => v.unfamiliar || v.strong).slice(0, 8);
-  const rows = verdicts.map((v) => `<tr><td>${tShort(v.window_end)}</td><td class="mono">${esc(v.source_ip)}</td>
-    <td>${badge(v.strong ? "var(--serious)" : "var(--warning)", v.strong ? "strong" : "unfamiliar")}</td>
-    <td class="num">${fmt(v.score, 2)}</td><td>${esc((v.reasons || []).slice(0, 3).map(networkReason).join("; ")) || "–"}</td></tr>`).join("");
-  $("#network").innerHTML = `<dl class="kv">
-      <dt>mode</dt><dd>${esc(n.mode || "–")}</dd>
-      <dt>calibration</dt><dd>${cal}</dd>
-      <dt>validation</dt><dd class="sub">flagged the attacker in 6 of 6 recorded scan and SSH-guessing test runs, replayed offline; false alarms measured separately on normal traffic (NV2)</dd>
-      <dt>tracked sources</dt><dd class="num">${w.tracked_sources ?? 0}</dd>
-      <dt>windows too late / dropped</dt><dd class="num">${w.too_late ?? 0} / ${w.dropped ?? 0}</dd>
-      <dt>verdicts since start</dt><dd>${unfam} unfamiliar, ${strong} strong</dd>
-    </dl>
-    <h3>Recent non-benign windows</h3>${verdicts.length
-      ? `<div class="table-wrap short"><table><thead><tr><th>Window end</th><th>Source</th><th>Verdict</th><th class="num">Score</th><th>Reasons</th></tr></thead><tbody>${rows}</tbody></table></div>`
-      : `<div class="empty">No unfamiliar or strong network windows in the recent history.</div>`}`;
-
-  const blocks = n.protected_blocked || [];
-  const bcount = {};
-  for (const b of blocks) { const k = `${b.src_ip}→${b.dst_ip}:${b.dst_port}/${b.proto}`; bcount[k] = bcount[k] || { ...b, n: 0 }; bcount[k].n++; }
-  const brows = Object.values(bcount).slice(0, 12).map((b) => `<tr><td class="mono">${esc(b.src_ip)}</td><td class="mono">${esc(b.dst_ip)}:${esc(b.dst_port ?? "")}</td>
-    <td>${esc(b.proto)}</td><td>${esc(b.iface)}</td><td class="sub">${esc(b.source_reason)}</td><td class="num">${b.n}</td></tr>`).join("");
-  $("#netblocks").innerHTML = `<dl class="kv">
-      <dt>protected-source blocks</dt><dd class="num">${ev.pf_block_protected || 0}</dd>
-      <dt>client blocks (counted only)</dt><dd class="num">${ev.pf_block_client || 0}</dd>
-      <dt>other pf lines (pass/outbound/IPv6)</dt><dd class="num">${ev.pf_other || 0}</dd>
-    </dl>
-    ${blocks.length
-      ? `<div class="table-wrap short"><table><thead><tr><th>From (protected)</th><th>To (forbidden)</th><th>Proto</th><th>Iface</th><th>Why protected</th><th class="num">n</th></tr></thead><tbody>${brows}</tbody></table></div>`
-      : `<div class="empty">No protected-source blocks seen. (Normal operation produces none; the isolation suite does.)</div>`}`;
+  const groups = groupBy((n.recent || []).filter((v) => v.unfamiliar || v.strong), (v) => v.source_ip, (v) => v.score);
+  const rows = groups.slice(0, 8).map((g) => `<tr><td class="mono">${esc(g.key)}</td><td>${tShort(g.items[0].window_end)}</td><td class="num">${g.items.length}</td><td>${badge(g.items.some((v) => v.strong) ? "var(--serious)" : "var(--warning)", g.items.some((v) => v.strong) ? "Very unusual" : "Unfamiliar")}</td><td>${esc(sentence((g.top.reasons || []).slice(0, 2).map(networkReason).join("; "))) || "–"}</td></tr>`).join("");
+  setHtml($("#network"), `${rows ? `<div class="table-wrap"><table><thead><tr><th>Address</th><th>Last seen</th><th class="num">Times noticed</th><th>How unusual</th><th>Strongest reason</th></tr></thead><tbody>${rows}</tbody></table></div>` : `<div class="empty">Nothing unfamiliar in the recent history.</div>`}
+    ${d.calibration_error ? `<p>${badge("var(--critical)", `This check has a problem: ${d.calibration_error}`)}</p>` : ""}
+    <details class="more"><summary>Technical details</summary><dl class="kv">
+      <dt>Used for decisions</dt><dd>No (${esc(n.mode || "–")})</dd>
+      <dt>Learned normal from</dt><dd>${d.calibrated_on ? `${esc(d.calibrated_on)} checks of ordinary traffic` : "fixed limits only"}</dd>
+      <dt>Tested on</dt><dd>6 recorded scan and SSH-guessing runs, replayed offline: the attacker was flagged in all 6</dd>
+      <dt>Since the controller started</dt><dd>${esc(ev.net_unfamiliar || 0)} unfamiliar, ${esc(ev.net_strong || 0)} very unusual</dd>
+      <dt>Checks too late or dropped</dt><dd>${esc(w.too_late ?? 0)} / ${esc(w.dropped ?? 0)}</dd></dl></details>`);
+  const blocks = groupBy(n.protected_blocked || [], (b) => `${b.src_ip} ${b.dst_ip} ${b.dst_port} ${b.proto}`, () => 0);
+  setHtml($("#netblocks"), blocks.length
+    ? `<div class="table-wrap"><table><thead><tr><th>From</th><th>Tried to reach</th><th class="num">Attempts</th><th>What it is</th></tr></thead><tbody>${blocks.slice(0, 12).map(({ top: b, items }) => `<tr><td class="mono">${esc(b.src_ip)}</td><td class="mono">${esc(b.dst_ip)}:${esc(b.dst_port ?? "")} ${esc(b.proto)}</td><td class="num">${items.length}</td><td>${esc(sentence(b.source_reason))}</td></tr>`).join("")}</tbody></table></div>`
+    : `<p>${badge("var(--good)", "None seen, as it should be")}</p>`);
 }
 
 async function renderAuthCtl() {
   let h;
   try { h = await api("/api/health"); } catch (_) { return; }
-  const waf = (h.backends || []).find((b) => b.backend === "waf") || {};
-  const fw = (h.backends || []).find((b) => b.backend === "opnsense") || {};
-  const lc = waf.login_controls || fw.login_controls || {};
-  const rl = waf.rate_limited || {};
-  const lcRows = Object.entries(lc);
-  const rlRows = Object.entries(rl);
-  const guard = rlRows.filter(([, v]) => JSON.stringify(v).includes("shared_address"));
-  $("#authctl").innerHTML = `<div class="grid2">
-    <div><h3>Active login controls (A3)</h3>${lcRows.length
-      ? `<div class="table-wrap short"><table><thead><tr><th>Account / source</th><th>Control</th></tr></thead><tbody>${lcRows.map(([k, v]) => `<tr><td class="mono">${esc(k)}</td><td>${badge("var(--warning)", esc(typeof v === "object" ? JSON.stringify(v) : v))}</td></tr>`).join("")}</tbody></table></div>`
-      : `<div class="empty">No login controls active. In monitor mode these are proposed, not applied; A3 is deployed and refused 0 of 4 255 legitimate logins in evaluation.</div>`}</div>
-    <div><h3>Shared-address guard</h3>${guard.length
-      ? `<div class="table-wrap short"><table><thead><tr><th>Address</th><th>Downgraded to</th></tr></thead><tbody>${guard.map(([k, v]) => `<tr><td class="mono">${esc(k)}</td><td>${badge("var(--neutral)", "strict rate limit · human approval")}</td></tr>`).join("")}</tbody></table></div>`
-      : `<div class="empty">No shared address under guard now. A block proposed for an address shared by ≥ 3 accounts becomes a human-approved strict rate limit (ADR-043); not yet triggered live.</div>`}
-    <h3>Active rate limits</h3>${rlRows.length ? kvList(rl) : `<div class="empty">None.</div>`}</div>
-  </div>`;
+  const be = (n) => (h.backends || []).find((b) => b.backend === n) || {}, waf = be("waf");
+  const words = { login_throttle: "logins slowed down", login_deny: "logins refused" };
+  const text = (v) => { const s = typeof v === "object" ? JSON.stringify(v) : String(v); return words[s] || plain(s); };
+  const logins = Object.entries(waf.login_controls || {});
+  setHtml($("#authctl"), `${logins.length
+    ? `<table><thead><tr><th>Address</th><th>State</th></tr></thead><tbody>${logins.map(([k, v]) => `<tr><td class="mono">${esc(k)}</td><td>${badge("var(--warning)", sentence(text(v)))}</td></tr>`).join("")}</tbody></table>`
+    : `<p>${badge("var(--good)", waf.reachable === false ? "Unknown: the web firewall does not answer" : "Nobody's logins are limited now")}</p>`}
+    <p class="sub after">When three or more accounts share one address, for example an office, the AI cannot block it alone. A person must approve.</p>`);
 }
 
 async function refresh() {
-  if (document.hidden) return;
+  if (document.hidden || authBlocked) return;
   try {
     overview = await api("/api/overview");
   } catch (e) {
-    $("#tiles").innerHTML = `<div class="tile"><div class="label">Not connected</div><div class="value">–</div><div class="note">${esc(e.message)} — set an API token</div></div>`;
-    $("#token-form").hidden = false;
-    const el = $("#status");
-    const denied = /^401/.test(e.message);
+    if (authBlocked || document.documentElement.dataset.gate === "switch") return;
+    if (!overview) { setGate("offline"); return; } // nothing to show yet
     const limited = /^429/.test(e.message);
-    el.className = "status bad";
-    el.querySelector(".status-title").textContent = denied ? "Enter your API token to connect" : limited ? "Too many requests, retrying" : "Cannot reach the controller";
-    el.querySelector(".status-sub").textContent = limited ? "The controller is rate limiting this address (see Retry-After); the page retries by itself." : denied
-      ? (TOKEN ? "That token was not accepted. Paste a valid viewer, operator or admin token in the box above and press Connect." : "The connection works; the page just needs a token. Paste a viewer token in the box above and press Connect.")
-      : "Check that the SSH tunnel is still running, then reload.";
-    $("#status-reasons").innerHTML = `<li>${esc(e.message)}</li>`;
+    drawStatus({ level: "bad", title: limited ? "Paused for a moment" : "No connection to the firewall", sub: limited ? "Too many requests were sent from this address. The page continues by itself." : "The figures below are the last ones received. The page keeps trying.", problems: [] });
     return;
   }
+  if (["connecting", "offline"].includes(document.documentElement.dataset.gate)) { setGate(""); statusReady = false; if (ROLE === "none") loadRole().then(() => slow(true)); }
   renderTiles(overview);
-  lineChart($("#risk-chart"), overview.timeline, { key: "max_risk", label: "max risk", yMax: 100, refs: [{ v: 45, label: "rate-limit" }, { v: 65, label: "block" }] });
-  lineChart($("#req-chart"), overview.timeline, { key: "requests", label: "requests" });
+  lineChart($("#risk-chart"), overview.timeline, { key: "max_risk", label: "Highest risk", yMax: 100, refs: [{ v: 45, label: "slowed down" }, { v: 65, label: "blocked" }] });
+  lineChart($("#req-chart"), overview.timeline, { key: "requests", label: "Requests" });
+  renderControls();
   renderSources(overview);
   renderTelemetry(overview);
   renderGeo(overview);
@@ -368,37 +369,26 @@ async function refresh() {
   if (!statusReady || ++statusTick % 3 === 0) { statusReady = true; renderStatus(); }
 }
 
-// Firewall panel: devices' own read-back state (/api/health) plus the latest enforcement decisions.
+// The devices' own state (/api/health) and the latest decisions.
 async function renderFirewall() {
   let h, pol = [];
   try { h = await api("/api/health"); } catch (_) { return; }
   try { pol = await api("/api/policies?limit=5"); } catch (_) { /* optional */ }
-  const be = (n) => (h.backends || []).find((b) => b.backend === n) || {};
-  const fw = be("opnsense"), waf = be("waf");
-  const dot = (ok) => `<span class="dot${ok ? " live-dot" : ""}" style="background:${ok ? "var(--good)" : "var(--critical)"}"></span>`;
+  const be = (n) => (h.backends || []).find((b) => b.backend === n) || {}, fw = be("opnsense"), waf = be("waf");
   const n = (x) => (x ? (Array.isArray(x) ? x.length : Object.keys(x).length) : 0);
-  const blocked = fw.blocked_sources || [];
-  const box = (k, v, note) => `<div class="fwbox"><div class="k">${esc(k)}</div><div class="v">${v}</div><div class="n">${note}</div></div>`;
-  const gi = (h.backends || []).find((b) => b.geo_inbound)?.geo_inbound || [], go = (h.backends || []).find((b) => b.geo_outbound)?.geo_outbound || [];
-  const mode = h.mode;
-  const rows = (Array.isArray(pol) ? pol : []).slice(0, 5).map((p) => {
-    const t = p.intent.target;
-    const target = t.source_ip || t.route || `${t.country_code} ${t.direction}${t.simulated ? " (SIMULATED)" : ""}`;
-    return `<tr><td>${tShort(p.updated_at)}</td><td>${esc(kindWord(p.intent.kind))}</td><td class="mono">${esc(target)}</td><td>${badge(STATE[p.state] || "var(--neutral)", stateWord(p.state))}</td></tr>`;
-  }).join("");
-  $("#fw-live").innerHTML = `<div class="fwgrid">
-    ${box("FW01 OPNsense", `${dot(fw.reachable)}${fw.reachable ? "reachable" : "UNREACHABLE"}`, esc(fw.error || "API answering; rules read back"))}
-    ${box("Blocked at FW01", n(blocked), n(blocked) ? blocked.map(esc).join(", ") : "no source blocked")}
-    ${box("WAF01", `${dot(waf.reachable)}${waf.reachable ? "reachable" : "UNREACHABLE"}`, `rules revision ${esc(waf.revision ?? "–")}`)}
-    ${box("WAF denies / rate limits", `${n(waf.waf_denied_sources)} / ${n(waf.rate_limited)}`, `login controls: ${n(waf.login_controls)}`)}
-    ${box("Country blocks", `${gi.length} in · ${go.length} out`, gi.length + go.length ? esc([...gi, ...go].join(", ")) : "none active")}
-    ${box("Enforcement mode", esc(mode), mode === "monitor" ? "AI decisions are recorded, not applied; manual actions are applied" : "ENFORCING: decisions are applied")}
-  </div>
-  <h3>Latest enforcement decisions</h3>
-  ${rows ? `<div class="table-wrap short"><table><thead><tr><th>Time</th><th>Kind</th><th>Target</th><th>State</th></tr></thead><tbody>${rows}</tbody></table></div>` : `<div class="empty">No enforcement decisions yet.</div>`}`;
+  const geo = [...new Set([...(fw.geo_inbound || []), ...(fw.geo_outbound || [])])];
+  const does = (...parts) => parts.filter(Boolean).join(", ") || "Not restricting anyone";
+  const row = (name, what, b, doing) => `<tr><td><b>${esc(name)}</b><br><span class="muted">${esc(what)}</span></td><td>${badge(b.reachable ? "var(--good)" : "var(--critical)", b.reachable ? "Working" : "Not answering")}</td><td>${esc(b.reachable ? sentence(doing) : b.error || "unknown")}</td></tr>`;
+  setHtml($("#fw-live"), `<table><thead><tr><th>Device</th><th>State</th><th>Right now</th></tr></thead><tbody>
+    ${row("Firewall", "FW01, controls every path in the network", fw, does(n(fw.blocked_sources) && `blocking ${n(fw.blocked_sources)} address${n(fw.blocked_sources) > 1 ? "es" : ""}`, geo.length && `blocking ${geo.join(", ")}`))}
+    ${row("Web firewall", "WAF01, checks every website request", waf, does(n(waf.waf_denied_sources) && `blocking ${n(waf.waf_denied_sources)}`, n(waf.rate_limited) && `slowing down ${n(waf.rate_limited)}`, n(waf.login_controls) && `limiting logins for ${n(waf.login_controls)}`))}
+  </tbody></table>`);
+  const rows = (Array.isArray(pol) ? pol : []).map((p) => `<tr><td>${tShort(p.updated_at)}</td><td>${esc(kindWord(p.intent.kind))}</td><td>${targetCell(p.intent.target)}</td><td>${badge(STATE[p.state] || "var(--neutral)", sentence(stateWord(p.state)))}</td></tr>`).join("");
+  setHtml($("#latest"), rows ? `<div class="table-wrap"><table><thead><tr><th>Time</th><th>Action</th><th>Applies to</th><th>State</th></tr></thead><tbody>${rows}</tbody></table></div>` : `<div class="empty">No decision has been made yet.</div>`);
 }
 
-const TABS = [["live", "Live demo"], ["overview", "Overview"], ["threats", "Threats"], ["network", "Network"], ["firewall", "Protection"], ["learning", "AI learning"], ["system", "System health"], ["demo", "Attack launcher"]];
+const NAV = [["Watch", [["live", "Live view"], ["overview", "Overview"], ["threats", "Threats"]]], ["Control", [["firewall", "Protection"], ["demo", "Test attacks"]]], ["Look deeper", [["network", "Network"], ["learning", "AI learning"], ["system", "System"]]]];
+const TABS = NAV.flatMap(([, tabs]) => tabs);
 // Plain stroke icons (no emoji, no icon font, nothing fetched): 20x20 viewBox.
 const ICONS = {
   live: '<circle cx="10" cy="10" r="2.2"/><path d="M5.2 5.2a6.8 6.8 0 0 0 0 9.6M14.8 5.2a6.8 6.8 0 0 1 0 9.6"/>',
@@ -413,13 +403,13 @@ const ICONS = {
 function showTab(name) {
   if (!TABS.some(([k]) => k === name)) name = "live";
   document.querySelectorAll(".tab").forEach((t) => { t.hidden = t.dataset.tab !== name; });
-  document.querySelectorAll("#nav a").forEach((l) => { const on = l.dataset.tab === name; l.classList.toggle("on", on); l.setAttribute("aria-selected", on); if (on) l.setAttribute("aria-current", "page"); else l.removeAttribute("aria-current"); });
+  document.querySelectorAll("#nav a").forEach((l) => { const on = l.dataset.tab === name; l.classList.toggle("on", on); if (on) { l.setAttribute("aria-current", "page"); if (innerWidth <= 900) l.scrollIntoView({ block: "nearest", inline: "center" }); } else l.removeAttribute("aria-current"); });
   document.dispatchEvent(new CustomEvent("afw:tab", { detail: name }));
   try { localStorage.setItem("afw_tab", name); } catch (_) { /* ignore */ }
   if (location.hash !== "#" + name) history.replaceState(null, "", "#" + name);
 }
 function buildNav() {
-  $("#nav").innerHTML = `<div class="nav-h">Console</div>` + TABS.map(([k, l]) => `<a href="#${k}" data-tab="${k}" role="tab"><svg viewBox="0 0 20 20" aria-hidden="true">${ICONS[k] || ""}</svg><span>${esc(l)}</span></a>`).join("");
+  $("#nav").innerHTML = NAV.map(([h, tabs]) => `<div class="nav-h">${h}</div>` + tabs.map(([k, l]) => `<a href="#${k}" data-tab="${k}"><svg viewBox="0 0 20 20" aria-hidden="true">${ICONS[k] || ""}</svg><span>${esc(l)}</span></a>`).join("")).join("");
   $("#nav").addEventListener("click", (e) => { const a = e.target.closest("a[data-tab]"); if (a) { e.preventDefault(); showTab(a.dataset.tab); } });
   let t = location.hash.slice(1);
   if (!t) { try { t = localStorage.getItem("afw_tab") || ""; } catch (_) { /* ignore */ } }
@@ -440,7 +430,7 @@ function confirmDialog({ title, body, confirmLabel, danger }) {
   return new Promise((resolve) => {
     const ov = document.createElement("div");
     ov.className = "overlay";
-    ov.innerHTML = `<div class="dialog" role="dialog" aria-modal="true" aria-label="${esc(title)}"><h3>${esc(title)}</h3><div class="dlg-body">${body}</div>
+    ov.innerHTML = `<div class="dialog" role="dialog" aria-modal="true" aria-label="${esc(title)}"><h2>${esc(title)}</h2><div class="dlg-body">${body}</div>
       <div class="dlg-actions"><button type="button" data-no>Cancel</button><button type="button" data-yes class="${danger ? "danger" : "primary"}">${esc(confirmLabel || "Confirm")}</button></div></div>`;
     const done = (v) => { ov.remove(); document.removeEventListener("keydown", onKey); resolve(v); };
     const onKey = (e) => { if (e.key === "Escape") done(false); };
@@ -453,6 +443,19 @@ function confirmDialog({ title, body, confirmLabel, danger }) {
   });
 }
 
+// A dialog that only shows something. Returns the function that closes it.
+function openDialog(title, body, cls = "") {
+  const ov = document.createElement("div"), from = document.activeElement;
+  ov.className = "overlay";
+  ov.innerHTML = `<div class="dialog ${cls}" role="dialog" aria-modal="true" aria-label="${esc(title)}"><h2>${esc(title)}</h2><div class="dlg-body">${body}</div><div class="dlg-actions"><button type="button" data-no>Close</button></div></div>`;
+  const close = () => { ov.remove(); document.removeEventListener("keydown", onKey); if (from && from.isConnected) from.focus(); };
+  const onKey = (e) => { if (e.key === "Escape") close(); };
+  ov.addEventListener("click", (e) => { if (e.target === ov) close(); });
+  ov.querySelector("[data-no]").addEventListener("click", close);
+  document.addEventListener("keydown", onKey); document.body.appendChild(ov); ov.querySelector("[data-no]").focus({ preventScroll: true });
+  return close;
+}
+
 // ------------------------------------------------------------ connect an AI agent (MCP)
 // Builds a copy-paste MCP client config. It never embeds a token value: the
 // generated command points at a token *file path* on the lab host, which the
@@ -460,8 +463,8 @@ function confirmDialog({ title, body, confirmLabel, danger }) {
 // Whatever client connects still goes through the same role-checked, validated,
 // audited API as this dashboard; nothing here is a separate or wider channel.
 const MCP_ROLE_FILES = {
-  operator: { file: "mcp.token", note: "Full firewall actions: block, WAF deny, rate-limit, approve/reject/revoke. Cannot change mode or promote models. Recommended for the demo." },
-  admin: { file: "admin.token", note: "Everything operator can do, plus switching mode (monitor/assisted/auto). The current model flags most new legitimate users in auto mode -- only pick this if you intend to demonstrate that, and never leave it in auto mode unattended." },
+  operator: { file: "mcp.token", note: "It can slow down, block, approve, reject and end restrictions. It cannot change the mode." },
+  admin: { file: "admin.token", note: "It can also change the mode. In Auto mode the current model finds many new users unusual, so never leave it in Auto unattended." },
 };
 function mcpSnippet(role, target) {
   const home = "/home/" + (target.split("@")[0] || "gns3");
@@ -474,20 +477,24 @@ function mcpSnippet(role, target) {
 function openMcpConnect() {
   const ov = document.createElement("div");
   ov.className = "overlay";
-  ov.innerHTML = `<div class="dialog mcp-dialog" role="dialog" aria-modal="true" aria-label="Connect an AI agent">
-    <h3>Connect an AI agent (MCP)</h3>
+  ov.innerHTML = `<div class="dialog wide" role="dialog" aria-modal="true" aria-label="Connect an AI assistant">
+    <h2>Connect an AI assistant</h2>
     <div class="dlg-body">
-      <p>Any MCP-capable AI assistant (Claude Code, Claude Desktop, others) can control this firewall through the same MCP server this project ships -- validated and audited exactly like the dashboard's own actions, with protected/management addresses always refused.</p>
-      <p class="hint">Nothing here reveals a token: the command below points at a token <em>file</em> on the lab host, which is read there when the SSH-launched server starts.</p>
-      <label>Role<br><select id="mcp-role"><option value="operator">Operator -- full firewall control (recommended)</option><option value="admin">Admin -- also mode switching</option></select></label>
-      <label>SSH target<br><input id="mcp-ssh" type="text" value="gns3@100.103.204.8" spellcheck="false"></label>
+      <p>An assistant such as Claude can watch and control this firewall in plain language, through MCP. Everything it does passes the same safety check and is written to the same log as your own actions.</p>
+      <div class="stack">
+        <label>What may it do?<select id="mcp-role"><option value="operator">Restrict addresses (recommended)</option><option value="admin">Restrict addresses and change the mode</option></select></label>
+        <label>Lab server<input id="mcp-ssh" type="text" value="gns3@100.103.204.8" spellcheck="false"></label>
+      </div>
       <p class="hint" id="mcp-warn"></p>
-      <label>Claude Code (one line)</label>
+      <h3>For Claude Code</h3>
+      <p class="hint">Run this once in a terminal.</p>
       <pre class="mcp-code" id="mcp-cli"></pre>
-      <button type="button" class="seg" data-copy="mcp-cli">Copy command</button>
-      <label>claude_desktop_config.json / other MCP clients</label>
-      <pre class="mcp-code" id="mcp-json"></pre>
-      <button type="button" class="seg" data-copy="mcp-json">Copy JSON</button>
+      <button type="button" data-copy="mcp-cli">Copy command</button>
+      <details class="more"><summary>For Claude Desktop and other assistants</summary>
+        <p class="hint">Add this to the assistant's MCP settings file.</p>
+        <pre class="mcp-code" id="mcp-json"></pre>
+        <button type="button" data-copy="mcp-json">Copy settings</button></details>
+      <p class="hint">No token is shown here. The command only names the file on the lab server that holds it.</p>
     </div>
     <div class="dlg-actions"><button type="button" data-no>Close</button></div>
   </div>`;
@@ -504,7 +511,7 @@ function openMcpConnect() {
   ov.querySelector("#mcp-ssh").addEventListener("input", rebuild);
   ov.querySelectorAll("[data-copy]").forEach((b) => b.addEventListener("click", async () => {
     try { await navigator.clipboard.writeText(ov.querySelector("#" + b.dataset.copy).textContent); toast("Copied"); }
-    catch (_) { toast("Could not copy -- select and copy manually", true); }
+    catch (_) { toast("Could not copy. Select the text and copy it yourself.", true); }
   }));
   const close = () => { ov.remove(); document.removeEventListener("keydown", onKey); };
   const onKey = (e) => { if (e.key === "Escape") close(); };
@@ -521,6 +528,8 @@ let ROLE = "none";
 let statusReady = false, statusTick = 0;
 async function loadRole() {
   try { ROLE = (await api("/api/whoami")).role; } catch (_) { ROLE = "none"; }
+  $("#account-name").textContent = ROLE_WORDS[ROLE] || "Account";
+  $("#account-note").textContent = { viewer: "You can look at everything, but not change it.", operator: "You can restrict addresses and approve decisions.", admin: "You can change everything, including the mode, and launch test attacks." }[ROLE] || "";
 }
 const canOperate = () => ROLE === "operator" || ROLE === "admin";
 
@@ -530,66 +539,62 @@ async function act(path, body, okMsg) {
     toast(okMsg(r));
     refresh(); slow();
     return r;
-  } catch (e) { toast(e.message.replace(/^\d+ /, ""), true); return null; }
+  } catch (e) { toast(cleanError(e), true); return null; }
 }
 
 async function renderControls() {
   const el = $("#controls");
   if (!el) return;
-  if (!canOperate()) {
-    el.innerHTML = `<div class="empty">This token can watch but not change anything (role: ${esc(ROLE)}). Click <b>API token</b> and use an operator or admin token to enable controls.</div>`;
-    return;
-  }
-  const mode = overview ? overview.mode : "";
-  const modeBtns = ["monitor", "assisted", "auto"].map((m) => `<button type="button" class="seg${m === mode ? " on" : ""}" data-mode="${m}" ${ROLE !== "admin" ? "disabled" : ""}>${m}</button>`).join("");
+  const mode = overview ? overview.mode : "", admin = ROLE === "admin";
+  // Redrawing would empty the form somebody is filling in, so it happens only when something changed.
+  const key = `${ROLE}|${mode}`;
+  if (el.dataset.k === key) return;
+  el.dataset.k = key;
+  const cards = Object.entries(MODE_WORDS).map(([m, [name, says]]) => `<button type="button" class="choice${m === mode ? " on" : ""}" data-mode="${m}" aria-pressed="${m === mode}" ${admin ? "" : "disabled"}><b>${name}</b><span>${says}</span></button>`).join("");
   el.innerHTML = `<div class="grid2">
-    <div><h3>Operating mode</h3>
-      <div class="segs">${modeBtns}</div>
-      <p class="hint"><b>monitor</b>: the AI only records proposals; your own manual actions are still applied. <b>assisted</b>: every action waits for your approval. <b>auto</b>: low-risk actions apply by themselves within the safety limits.${ROLE !== "admin" ? " Changing the mode needs an admin token." : ""}</p></div>
-    <div><h3>Restrict a source</h3>
-      <form id="block-form" class="inline">
-        <select id="blk-kind" aria-label="Action"><option value="source_block">Block at firewall</option><option value="waf_deny">Deny at WAF</option><option value="rate_limit:strict">Rate-limit (strict)</option><option value="rate_limit:moderate">Rate-limit (moderate)</option></select>
-        <input id="blk-ip" placeholder="10.77.20.x" inputmode="decimal" aria-label="IP address" required pattern="^\\d{1,3}(\\.\\d{1,3}){3}$">
-        <select id="blk-min" aria-label="Duration"><option value="120">2 min</option><option value="300">5 min</option><option value="900">15 min</option><option value="3600">1 hour</option></select>
-        <input id="blk-why" placeholder="reason" maxlength="120" aria-label="Reason">
-        <button type="submit" class="danger">Check &amp; apply…</button>
-      </form>
-      <p class="hint">The validator runs first and shows what would happen. Blocks expire by themselves. Management, database, firewall and WAF addresses are always refused.</p></div>
+    <article class="card"><h2>How much may the AI do?</h2><div class="choices">${cards}</div>${admin ? "" : `<p class="hint">Only an administrator can change this. <button type="button" class="link" data-switch>Use an admin token</button></p>`}</article>
+    <article class="card"><h2>Restrict an address yourself</h2>${canOperate() ? `<form id="block-form" class="stack">
+        <label>Address<input id="blk-ip" placeholder="10.77.20.15" inputmode="decimal" required pattern="^\\d{1,3}(\\.\\d{1,3}){3}$" title="An address such as 10.77.20.15"></label>
+        <label>What to do<select id="blk-kind"><option value="rate_limit:moderate">Slow it down</option><option value="rate_limit:strict">Slow it down a lot</option><option value="waf_deny">Block it from the website</option><option value="source_block">Block it from the whole network</option></select></label>
+        <label>For how long<select id="blk-min"><option value="120">2 minutes</option><option value="300">5 minutes</option><option value="900">15 minutes</option><option value="3600">1 hour</option></select></label>
+        <label>Reason (optional)<input id="blk-why" maxlength="120"></label>
+        <button type="submit" class="primary">Check it first</button>
+      </form><p class="hint">You see the result of the safety check before anything is applied. It works in every mode and ends by itself. The lab's own machines are always refused.</p>` : `<p>You are signed in to look only. Changing something needs an operator or admin token.</p><button type="button" data-switch>Use a different token</button>`}</article>
   </div>`;
   el.querySelectorAll("[data-mode]").forEach((b) => b.addEventListener("click", () => changeMode(b.dataset.mode)));
-  $("#block-form").addEventListener("submit", blockFlow);
+  el.querySelectorAll("[data-switch]").forEach((b) => b.addEventListener("click", switchToken));
+  if ($("#block-form")) $("#block-form").addEventListener("submit", blockFlow);
 }
 
 async function changeMode(m) {
   if (!overview || m === overview.mode) return;
   const warn = m === "auto"
-    ? `<p><b>Automatic mode will block and rate-limit traffic without asking you.</b></p><p>The current model was measured to flag most <em>new legitimate users</em> (window false-positive rate about 0.84 on unseen users). Enable this only if you accept that real users may be restricted.</p>`
-    : m === "assisted" ? `<p>Every restriction will wait for your approval before it touches the firewall.</p>` : `<p>The AI will only record proposals. Your own manual actions are still applied.</p>`;
-  if (!(await confirmDialog({ title: `Switch to ${m} mode?`, body: warn, confirmLabel: `Switch to ${m}`, danger: m === "auto" }))) return;
-  await act("/api/mode", { mode: m }, () => `Mode is now ${m}`);
+    ? `<p><b>The AI will slow down and block addresses without asking you.</b> Each restriction is checked, limited in time and can be ended by you.</p><p>${esc(AUTO_WARNING)}</p>`
+    : m === "assisted" ? `<p>Every restriction will wait for your approval before it is applied.</p>` : `<p>The AI will only record what it would have done. Restrictions you apply yourself still work.</p>`;
+  if (!(await confirmDialog({ title: `Switch to ${MODE_WORDS[m][0]} mode?`, body: warn, confirmLabel: `Switch to ${MODE_WORDS[m][0]}`, danger: m === "auto" }))) return;
+  await act("/api/mode", { mode: m }, () => `${MODE_WORDS[m][0]} mode is on`);
 }
 
 async function blockFlow(e) {
   e.preventDefault();
   const ip = $("#blk-ip").value.trim(), dur = Number($("#blk-min").value), why = $("#blk-why").value.trim() || "operator block from dashboard";
-  const [kind, prof] = $("#blk-kind").value.split(":");
+  const [kind, prof] = $("#blk-kind").value.split(":"), what = $("#blk-kind").selectedOptions[0].textContent, time = $("#blk-min").selectedOptions[0].textContent;
   const body = { kind, target: { type: "source", source_ip: ip }, duration_s: dur, reason: why, ...(prof ? { rate_profile: prof } : {}) };
-  const what = $("#blk-kind").selectedOptions[0].textContent;
   let sim;
-  try { sim = await api("/api/policies/simulate", { method: "POST", body: JSON.stringify(body) }); } catch (er) { toast(er.message.replace(/^\d+ /, ""), true); return; }
-  if (!sim.valid) { toast("Refused: " + sim.errors.join("; "), true); return; }
+  try { sim = await api("/api/policies/simulate", { method: "POST", body: JSON.stringify(body) }); } catch (er) { toast(cleanError(er), true); return; }
+  if (!sim.valid) { toast("The safety check refused it: " + sim.errors.join("; "), true); return; }
   const ok = await confirmDialog({
-    title: `${what}: ${ip} for ${dur / 60} min?`,
-    body: `<p>The validator accepts this action. <b>It will be applied now</b> and removed automatically after ${dur / 60} min; manual actions are enforced even in monitor mode (monitor mode only holds back the AI's own decisions).</p>${(sim.notes || []).map((n) => `<p class="hint">${esc(n)}</p>`).join("")}`,
-    confirmLabel: "Apply", danger: true,
+    title: `${what}?`,
+    body: `<p><b class="mono">${esc(ip)}</b> for ${esc(time)}. The safety check passed. It is applied as soon as you confirm, also in Monitor mode.</p>${(sim.notes || []).map((n) => `<p class="hint">${esc(sentence(n))}</p>`).join("")}`,
+    confirmLabel: "Apply now", danger: true,
   });
-  if (ok) await act("/api/policies", body, (r) => `Policy ${r.state}`);
+  if (ok) await act("/api/policies", body, (r) => `${kindWord(kind)}: ${stateWord(r.state)}`);
 }
 
 async function policyAction(id, verb) {
-  const label = { approve: "Approve", reject: "Reject", revoke: "Revoke" }[verb];
-  if (!(await confirmDialog({ title: `${label} this decision?`, body: `<p class="mono">${esc(id)}</p>`, confirmLabel: label}))) return;
-  await act(`/api/policies/${id}/${verb}`, verb === "approve" ? {} : { reason: `${verb} from dashboard` }, (r) => `${label}d: ${r.state}`);
+  const [title, text, label] = { approve: ["Apply this restriction?", "It is applied on the device, checked, and ends by itself.", "Approve"], reject: ["Reject this restriction?", "It will not be applied.", "Reject"], revoke: ["End this restriction now?", "It is removed from the device, and the removal is checked.", "End now"] }[verb];
+  if (!(await confirmDialog({ title, body: `<p>${text}</p>`, confirmLabel: label }))) return;
+  await act(`/api/policies/${id}/${verb}`, verb === "approve" ? {} : { reason: `${verb} from dashboard` }, (r) => `Decision: ${stateWord(r.state)}`);
 }
 
 // Protected addresses (lab infrastructure, probes) are tagged, and never counted as a threat.
@@ -608,38 +613,46 @@ async function loadProtected() {
 function computeStatus(o, h, dets, pols = [], sessions = null) {
   const bad = [], warn = [], good = [];
   const be = (n) => (h.backends || []).find((b) => b.backend === n) || {};
-  if (!be("opnsense").reachable) bad.push("FW01 firewall API is not reachable"); else good.push("FW01 firewall reachable");
-  if (!be("waf").reachable) bad.push("WAF is not reachable"); else good.push("WAF reachable");
-  if (h.model_error) bad.push("Model error: " + h.model_error);
-  if (h.session_detector && !["off", "observing", "acting"].includes(h.session_detector)) bad.push("Session detector: " + h.session_detector);
+  if (!be("opnsense").reachable) bad.push("The firewall (FW01) does not answer"); else good.push("firewall working");
+  if (!be("waf").reachable) bad.push("The web firewall (WAF01) does not answer"); else good.push("web firewall working");
+  if (h.model_error) bad.push("The AI model has a problem: " + h.model_error);
+  if (h.session_detector && !["off", "observing", "acting"].includes(h.session_detector)) bad.push("The visit check has a problem: " + h.session_detector);
   const stale = Object.entries((o.telemetry || {}).sensors || {}).filter(([, v]) => v.stale).map(([k]) => k);
-  if (stale.length) bad.push(`Sensor${stale.length > 1 ? "s" : ""} silent: ${stale.join(", ")}`); else {
+  if (stale.length) bad.push(`No report from: ${stale.map((k) => SENSOR_WORDS[k] || k).join(", ")}`); else {
     const waiting = Object.entries((o.telemetry || {}).sensors || {}).filter(([, v]) => v.heartbeat_age_s === null).map(([k]) => k);
-    if (waiting.length) warn.push(`Waiting for first heartbeat: ${waiting.join(", ")}`); else good.push("all sensors reporting");
+    if (waiting.length) warn.push(`Waiting for the first report from: ${waiting.map((k) => SENSOR_WORDS[k] || k).join(", ")}`); else good.push("all sensors reporting");
   }
-  if (o.telemetry_degraded && !stale.length) warn.push("Telemetry degraded");
+  if (o.telemetry_degraded && !stale.length) warn.push("Some sensor data is missing, so the AI does not act on its own");
   const hot = (o.live_sources || []).filter((s) => s.risk >= 45);
-  hot.forEach((s) => warn.push(`Suspicious source ${s.source_ip || s.source} (risk ${fmt(s.risk, 0)})`));
+  hot.forEach((s) => warn.push(`${s.source_ip || s.source} looks suspicious (risk ${fmt(s.risk, 0)} of 100)`));
   const recent = (dets || []).filter((d) => !isProtected(d.source_ip)).filter((d) => Date.now() - new Date(d.window_end).getTime() < 15 * 60 * 1000);
-  const lately = (iso) => Date.now() - new Date(iso).getTime() < 15 * 60 * 1000, n = (k, w) => `${k} ${w}${k > 1 ? "s" : ""}`;
+  const lately = (iso) => Date.now() - new Date(iso).getTime() < 15 * 60 * 1000, addresses = (k) => `${k} address${k > 1 ? "es" : ""}`;
   const judged = sessions && ["observing", "acting"].includes(sessions.state);
   const strange = judged ? sessions.sightings.filter((s) => lately(s.last_seen) && !isProtected(s.source_ip)) : [];
-  if (strange.length) warn.push(`${n(strange.length, "source")} behaved unlike any user: ${strange.slice(0, 3).map((s) => s.source_ip).join(", ")}`);
+  if (strange.length) warn.push(`${addresses(strange.length)} behaved unlike any user: ${strange.slice(0, 3).map((s) => s.source_ip).join(", ")}`);
   const watchedFor = new Set((pols || []).filter((p) => p.intent.kind === "watch" && lately(p.created_at) && !(p.intent.reason_codes || []).includes("anomaly_only_observe")).map((p) => p.intent.target.source_ip));
-  if (watchedFor.size) warn.push(`${n(watchedFor.size, "source")} watched after an alert: ${[...watchedFor].slice(0, 3).join(", ")}`);
+  if (watchedFor.size) warn.push(`${addresses(watchedFor.size)} watched after an alert: ${[...watchedFor].slice(0, 3).join(", ")}`);
   // Without a working session detector nothing else tells a scraper from a user, so every unusual window counts.
-  if (recent.length) (judged ? good : warn).push(`${recent.length} unusual window${recent.length > 1 ? "s" : ""} in the last 15 min, listed under Threats`);
+  if (recent.length) (judged ? good : warn).push(`${recent.length} unusual check${recent.length > 1 ? "s" : ""} in the last 15 minutes, listed under Threats`);
   const acted = new Set((pols || []).filter((p) => p.intent.origin === "ai" && p.intent.kind !== "watch" && lately(p.created_at)).map((p) => p.intent.target.source_ip || p.intent.kind));
-  if (acted.size) warn.push(`The AI decided to restrict ${acted.size} source${acted.size > 1 ? "s" : ""} in the last 15 min`);
+  if (acted.size) warn.push(`The AI decided to restrict ${addresses(acted.size)} in the last 15 minutes`);
   if (o.pending_approval) warn.push(`${o.pending_approval} decision${o.pending_approval > 1 ? "s" : ""} waiting for your approval`);
   const held = o.active_policies.filter((p) => p.intent.kind !== "watch").length, watched = o.active_policies.length - held;
   if (held) good.push(`${held} active restriction${held > 1 ? "s" : ""}`);
-  if (watched) good.push(`${watched} source${watched > 1 ? "s" : ""} on the watch list`);
+  if (watched) good.push(`${addresses(watched)} on the watch list`);
   good.push(o.mode === "monitor" ? "monitor mode: the AI only records" : `${o.mode} mode`);
   const level = bad.length ? "bad" : hot.length ? "alert" : warn.length ? "warn" : "ok";
-  const title = { bad: "System needs attention", alert: "Possible malicious activity", warn: "Watch: something needs a look", ok: "All clear" }[level];
-  const sub = { bad: "A component is down or silent; detection may be blind.", alert: "A source is behaving like an attacker. Open Threats.", warn: "No source is attacking right now; review the items below.", ok: "No source needs action. Firewall, WAF and sensors are healthy." }[level];
-  return { level, title, sub, items: [...bad, ...warn].concat(level === "ok" || !bad.length ? good : []) };
+  const title = { bad: "The system needs attention", alert: "Possible attack", warn: "Worth a look", ok: "All clear" }[level];
+  const sub = { bad: "Something is not working, so an attack could be missed.", alert: "An address is behaving like an attacker. Open Threats.", warn: "No attack is going on, but something happened recently.", ok: "Everything is working and nobody needs your attention." }[level];
+  return { level, title, sub, problems: [...bad, ...warn], items: [...bad, ...warn].concat(level === "ok" || !bad.length ? good : []) };
+}
+function drawStatus(s) {
+  const el = $("#status");
+  el.className = "status " + s.level;
+  el.querySelector(".status-title").textContent = s.title;
+  el.querySelector(".status-sub").textContent = s.sub;
+  setHtml($("#status-reasons"), s.problems.map((i) => `<li>${esc(i)}</li>`).join(""));
+  document.title = (s.level === "ok" ? "" : "(!) ") + "AI Adaptive Firewall";
 }
 async function renderStatus() {
   if (!overview) return;
@@ -651,48 +664,42 @@ async function renderStatus() {
   try { pols = await api("/api/policies?limit=60"); } catch (_) { /* optional */ }
   let sessions = null;
   try { sessions = await api("/api/sessions?limit=20"); } catch (_) { /* treated as not working */ }
-  const s = computeStatus(overview, h, dets, pols, sessions);
-  const el = $("#status");
-  el.className = "status " + s.level;
-  el.querySelector(".status-title").textContent = s.title;
-  el.querySelector(".status-sub").textContent = s.sub;
-  $("#status-reasons").innerHTML = s.items.map((i) => `<li>${esc(i)}</li>`).join("");
-  document.title = (s.level === "ok" ? "" : "(!) ") + "AFW Console";
+  drawStatus(computeStatus(overview, h, dets, pols, sessions));
 }
 
 // ------------------------------------------------------------ threats + network + config
 async function renderDetections() {
   if (!PROTECTED.length) await loadProtected();
   let ds;
-  try { ds = await api("/api/detections?limit=25&anomalous=true"); } catch (_) { return; }
-  const tb = $("#detections tbody");
-  if (!ds.length) { tb.innerHTML = `<tr><td colspan="5" class="empty">No anomalous windows recorded. The detectors are running; they flag nothing right now.</td></tr>`; return; }
-  tb.innerHTML = ds.map((d) => `<tr><td>${tShort(d.window_end)}</td><td class="mono">${esc(d.source_ip)}${isProtected(d.source_ip) ? " " + badge("var(--neutral)", "lab infrastructure") : ""}</td><td>${esc(DETECTOR_WORDS[d.detector] || plain(d.detector))}</td><td class="num">${fmt(d.score, 3)} / ${fmt(d.threshold, 3)}</td><td class="num">${esc(d.n_requests)}</td></tr>`).join("");
+  try { ds = await api("/api/detections?limit=200&anomalous=true"); } catch (_) { return; }
+  const groups = groupBy(ds, (d) => d.source_ip, (d) => d.score / (d.threshold || 1));
+  setHtml($("#detections tbody"), groups.slice(0, 12).map((g) => {
+    const what = [...(g.top.contributions || [])].sort((a, b) => b.score_delta - a.score_delta).slice(0, 3).map((c) => (FEATURE_WORDS[c.feature] || [plain(c.feature)])[0]).join(", ");
+    return `<tr><td class="mono">${esc(g.key)}${isProtected(g.key) ? ` <span class="muted">lab equipment</span>` : ""}</td><td>${tShort(g.items[0].window_end)}</td><td class="num">${g.items.length}</td><td class="num">${fmt(g.top.score, 1)}</td><td>${esc(sentence(what)) || "–"}</td></tr>`;
+  }).join("") || `<tr><td colspan="5" class="empty">Nobody has behaved unusually. The checks are running.</td></tr>`);
+  const line = ds.length && Math.min(...ds.map((d) => d.threshold));
+  $("#detections-note").textContent = ds.length ? `Counted over the last ${ds.length} unusual checks. Each address is checked every 5 seconds, and a score counts as unusual from ${fmt(line, 1)}.` : "";
 }
 function renderNetSummary() {
   const c = ((overview || {}).telemetry || {}).counts || {};
-  const box = (k, v, n) => `<div class="fwbox"><div class="k">${esc(k)}</div><div class="v">${esc(v ?? 0)}</div><div class="n">${esc(n)}</div></div>`;
-  $("#netsummary").innerHTML = `<div class="fwgrid">
-    ${box("Connections seen", c.net_flow, "flows reported by FW01's IDS sensor")}
-    ${box("DNS lookups", c.net_dns, "names resolved by lab clients")}
-    ${box("TLS sessions", c.net_tls, "encrypted sessions observed")}
-    ${box("Unfamiliar behaviour", c.net_unfamiliar, "windows unlike the benign baseline")}
-    ${box("Blocked at the firewall", (c.pf_block_client || 0) + (c.pf_block_protected || 0), "inbound IPv4 packets pf blocked (logged)")}
-    ${box("Telemetry messages", c.received, "all sensors, since start")}
-  </div>`;
+  const box = (k, v, n) => `<div class="tile"><div class="label">${esc(k)}</div><div class="value">${esc(Number(v ?? 0).toLocaleString("en-US"))}</div><div class="note">${esc(n)}</div></div>`;
+  setHtml($("#netsummary"), `<div class="tiles">
+    ${box("Connections", c.net_flow, "since the controller started")}
+    ${box("Name lookups", c.net_dns, "website names asked for (DNS)")}
+    ${box("Encrypted connections", c.net_tls, "contents stay private (TLS)")}
+    ${box("Dropped by the firewall", (c.pf_block_client || 0) + (c.pf_block_protected || 0), "attempts that are not allowed")}
+  </div>`);
 }
 async function renderConfig() {
   let x;
   try { x = await api("/api/config"); } catch (_) { return; }
-  const row = (k, v) => `<dt>${esc(k)}</dt><dd class="mono">${esc(v)}</dd>`;
-  const r = x.risk, s = x.safety;
-  $("#config").innerHTML = `<div class="grid2">
-    <div><h3>Risk thresholds (evidence score 0–100)</h3><dl class="kv">${row("watch", r.watch)}${row("rate-limit", r.rate_limit)}${row("block", r.block)}${row("escalate", r.escalate)}${row("history half-life", r.history_half_life_s + " s")}${row("base block time", r.base_block_s + " s")}</dl>
-      <h3>Detection window</h3><dl class="kv">${row("length / hop", `${x.window.length_s} s / ${x.window.hop_s} s`)}${row("min requests", x.window.min_requests)}</dl>
-      <h3>Protected application</h3><dl class="kv">${x.services.map((v) => row(v.name, `${v.address}:${v.port}`)).join("")}${x.applications.map((v) => row(v.app_id, `${v.routes} allowed routes`)).join("")}</dl></div>
-    <div><h3>Safety limits</h3><dl class="kv">${row("shortest action", s.min_duration_s + " s")}${row("longest automatic", s.max_auto_duration_s + " s")}${row("longest any", s.max_duration_s + " s")}${row("max active policies", s.max_active_policies)}${row("max auto actions / min", s.max_auto_actions_per_minute)}${row("may apply automatically", s.auto_kinds.join(", "))}</dl>
-      <h3>Never blocked (protected)</h3><div class="table-wrap short"><table><tbody>${s.protected.map((p) => `<tr><td class="mono">${esc(p.network)}</td><td>${esc(p.reason)}</td></tr>`).join("")}</tbody></table></div></div>
-  </div>`;
+  const row = (k, v) => `<dt>${esc(k)}</dt><dd>${esc(v)}</dd>`, r = x.risk, s = x.safety, mins = (v) => (v % 60 ? `${v} seconds` : `${v / 60} minute${v === 60 ? "" : "s"}`);
+  $("#risk-note").textContent = `The most suspicious address at each moment, from 0 to 100. From ${r.rate_limit} it may be slowed down, from ${r.block} it may be blocked.`;
+  setHtml($("#config"), `<div class="grid2"><dl class="kv">
+      ${row("Watched from", `risk ${r.watch} of 100`)}${row("May be slowed down from", `risk ${r.rate_limit}`)}${row("May be blocked from", `risk ${r.block}, with two independent kinds of evidence`)}
+      ${row("Longest block by the AI", mins(s.max_auto_duration_s))}${row("Actions per minute by the AI", `at most ${s.max_auto_actions_per_minute}`)}${row("Restrictions at the same time", `at most ${s.max_active_policies}`)}</dl>
+    <div><h3>Never blocked</h3><dl class="kv">${s.protected.map((p) => `<dt class="mono">${esc(p.network)}</dt><dd>${esc(sentence(p.reason))}</dd>`).join("")}</dl></div></div>
+    <details class="more"><summary>Technical details</summary><dl class="kv">${row("Longer block when it comes back, from", `risk ${r.escalate}`)}${row("First block lasts", mins(r.base_block_s))}${row("Shortest restriction", mins(s.min_duration_s))}${row("Longest restriction by a person", mins(s.max_duration_s))}${row("Earlier behaviour is half forgotten after", mins(r.history_half_life_s))}${row("The AI may apply alone", s.auto_kinds.map(kindWord).join(", "))}${row("Each check looks at", `the last ${x.window.length_s} seconds, every ${x.window.hop_s} seconds, from ${x.window.min_requests} requests`)}${x.services.map((v) => row("Protected website", `${v.address}:${v.port}`)).join("")}${row("Set in", "config/lab.yaml")}</dl></details>`);
 }
 
 
@@ -701,70 +708,57 @@ async function renderConfig() {
 // script (scripts/demo_control.sh) is the one place the actual attack tooling runs.
 // One entry per scenario; the Live tab's launcher and the Demo panel both read it. "expect" says what
 // a live run really showed (docs/engineering/DEMO_ATTACKS.md), so change it only with a new measurement.
-const DEMO_GROUPS = [["inject", "Break into the application"], ["login", "Guess passwords"], ["unknown", "No known signature"], ["recon", "Look for a way in"]];
+const DEMO_GROUPS = [["inject", "Break into the website"], ["login", "Guess passwords"], ["unknown", "Behave oddly"], ["recon", "Look for a way in"]];
 const DEMO_SCENARIOS = {
-  "web-sqli-probe": { group: "inject", name: "SQL injection", does: "sqlmap tries to read the database through the car search.", expect: "WAF rules and unusual behaviour agree." },
-  "web-xss-probe": { group: "inject", name: "Cross-site scripting", does: "Script tags planted in the search box.", expect: "WAF rules and unusual behaviour agree." },
-  "web-path-traversal": { group: "inject", name: "Server file theft", does: "Asks for files such as /etc/passwd.", expect: "WAF rules and unusual behaviour agree." },
-  "web-command-injection": { group: "inject", name: "Command injection", does: "Tries to run shell commands on the server.", expect: "WAF rules and unusual behaviour agree." },
-  "web-bruteforce-login": { group: "login", name: "Password guessing", does: "One address, three accounts, many passwords.", expect: "Repeated failures slow its logins only." },
-  "web-credential-spraying": { group: "login", name: "Password spraying", does: "Two common passwords across twelve accounts.", expect: "Many accounts failing from one address." },
-  "web-distributed-guessing": { group: "login", name: "Distributed guessing", does: "One account, eight addresses, four tries each.", expect: "No address looks bad alone; together they do." },
-  "net-portscan": { group: "recon", name: "Port scan", does: "nmap looks for open services.", expect: "The firewall drops it; the sensor reports it." },
-  "net-ssh-guessing": { group: "recon", name: "SSH guessing", does: "hydra tries SSH passwords.", expect: "The firewall drops it before any server." },
-  "web-content-discovery": { group: "recon", name: "Content discovery", does: "ffuf hunts for hidden pages.", expect: "Many unknown pages and WAF hits." },
-  "web-catalog-scraping": { group: "unknown", name: "Catalogue scraping", does: "Harvests every car with valid requests.", expect: "Noticed as unusual and watched, never auto-blocked." },
+  "web-sqli-probe": { group: "inject", name: "SQL injection", does: "Tries to read the database through the car search.", expect: "The web firewall and the AI both notice." },
+  "web-xss-probe": { group: "inject", name: "Cross-site scripting", does: "Hides a script in the search box.", expect: "The web firewall and the AI both notice." },
+  "web-path-traversal": { group: "inject", name: "Server file theft", does: "Asks the server for its private files.", expect: "The web firewall and the AI both notice." },
+  "web-command-injection": { group: "inject", name: "Command injection", does: "Tries to run commands on the server.", expect: "The web firewall and the AI both notice." },
+  "web-bruteforce-login": { group: "login", name: "Password guessing", does: "One address, three accounts, many passwords.", expect: "Only its logins are slowed down." },
+  "web-credential-spraying": { group: "login", name: "Password spraying", does: "Two common passwords on twelve accounts.", expect: "Many accounts failing from one address stands out." },
+  "web-distributed-guessing": { group: "login", name: "Distributed guessing", does: "One account, eight addresses, four tries each.", expect: "No address looks bad alone. Together they do." },
+  "net-portscan": { group: "recon", name: "Port scan", does: "Looks for open services on the network.", expect: "The firewall drops it and the sensor reports it." },
+  "net-ssh-guessing": { group: "recon", name: "SSH guessing", does: "Tries passwords for remote access.", expect: "The firewall drops it before it reaches a server." },
+  "web-content-discovery": { group: "recon", name: "Hidden-page search", does: "Guesses the names of hidden pages.", expect: "Many unknown pages stand out." },
+  "web-catalog-scraping": { group: "unknown", name: "Catalogue scraping", does: "Copies every car using only valid requests.", expect: "Noticed as unusual and watched, not blocked." },
 };
 const demoName = (id) => (DEMO_SCENARIOS[id] || { name: id }).name;
 function demoCards(ids, attr, disabled) {
   const known = DEMO_GROUPS.map(([g, title]) => [title, ids.filter((s) => (DEMO_SCENARIOS[s] || {}).group === g)]);
   const other = ids.filter((s) => !DEMO_SCENARIOS[s]);
-  return `<div class="atk-groups">${[...known, ["Other", other]].filter(([, list]) => list.length).map(([title, list]) => `<section class="atk-group n${Math.min(list.length, 4)}"><h4>${esc(title)}</h4><div class="atk-cards">${list.map((s) => {
+  return `<div class="atk-groups">${[...known, ["Other", other]].filter(([, list]) => list.length).map(([title, list]) => `<section class="atk-group n${Math.min(list.length, 4)}"><h3>${esc(title)}</h3><div class="atk-cards">${list.map((s) => {
     const d = DEMO_SCENARIOS[s] || { name: s, does: "", expect: "" };
     return `<button type="button" class="atk-card" ${attr}="${esc(s)}" ${disabled ? "disabled" : ""}><b>${esc(d.name)}</b><span>${esc(d.does)}</span><span class="exp">${esc(d.expect)}</span></button>`;
   }).join("")}</div></section>`).join("")}</div>`;
 }
-const DEMO_LABEL = { idle: "Idle", starting: "Starting…", running: "Running", capturing: "Capturing dataset…", done: "Done", aborted: "Aborted", error: "Error" };
+const DEMO_LABEL = { idle: "Idle", starting: "Starting", running: "Running", capturing: "Saving the recording", done: "Finished", aborted: "Stopped early", error: "Failed" };
 const DEMO_LIVE = new Set(["starting", "running", "capturing"]);
 let DEMO_CFG = null;
 async function renderDemo() {
   const el = $("#demo");
   if (!el) return;
-  if (!canOperate() || ROLE !== "admin") {
-    el.innerHTML = `<div class="empty">Starting a demo attack needs an admin token (role: ${esc(ROLE)}). Click <b>API token</b> and use an admin token.</div>`;
-    return;
-  }
-  try {
-    if (!DEMO_CFG) DEMO_CFG = await api("/api/demo/config");
-  } catch (e) { el.innerHTML = `<div class="empty">${esc(e.message.replace(/^\d+ /, ""))}</div>`; return; }
-  if (!DEMO_CFG.enabled) {
-    el.innerHTML = `<div class="empty">The demo attack trigger is disabled in this lab's config (<code>demo.enabled: false</code> in <code>config/lab.yaml</code>).</div>`;
-    return;
-  }
+  const say = (html) => setHtml(el, `<div class="empty">${html}</div>`);
+  if (ROLE !== "admin") { say(`Launching an attack needs an admin token. <button type="button" data-switch>Use a different token</button>`); el.onclick = (e) => { if (e.target.closest("[data-switch]")) switchToken(); }; return; }
   let st;
-  try { st = await api("/api/demo/status"); } catch (e) { el.innerHTML = `<div class="empty">${esc(e.message.replace(/^\d+ /, ""))}</div>`; return; }
-  const live = DEMO_LIVE.has(st.state);
-  el.innerHTML = `${demoCards(DEMO_CFG.scenarios || [], "data-demo-start", live)}
-    <p class="hint">Pick one. It takes several minutes end to end (benign background traffic, the attack itself, then a benign tail before the dataset is captured) — watch Threats and Firewall &amp; controls while it runs.</p>
-    <div class="status-sub" style="margin-top:8px"><b>${esc(DEMO_LABEL[st.state] || st.state)}</b>${st.scenario ? ` — ${esc(demoName(st.scenario))}` : ""}${st.dataset_id ? ` — dataset <code>${esc(st.dataset_id)}</code>` : ""}${st.error ? ` — ${esc(st.error)}` : ""}</div>
-    ${live ? `<button type="button" class="danger" id="demo-abort" style="margin-top:8px">Abort run</button>` : ""}`;
-  el.querySelectorAll("[data-demo-start]").forEach((b) => b.addEventListener("click", () => demoStart(b.dataset.demoStart)));
-  const ab = $("#demo-abort");
-  if (ab) ab.addEventListener("click", demoAbort);
+  try { if (!DEMO_CFG) DEMO_CFG = await api("/api/demo/config"); if (DEMO_CFG.enabled) st = await api("/api/demo/status"); } catch (e) { say(esc(cleanError(e))); return; }
+  if (!DEMO_CFG.enabled) { say("Test attacks are switched off in this lab's configuration."); return; }
+  const live = DEMO_LIVE.has(st.state), run = `${esc(DEMO_LABEL[st.state] || st.state)}${st.scenario ? `: ${esc(demoName(st.scenario))}` : ""}${st.error ? `. ${esc(st.error)}` : ""}`;
+  setHtml(el, `${st.state === "idle" ? "" : `<p class="runline">${live ? badge("var(--warning)", "Running now") : `<span class="muted">Last run</span>`} <b>${run}</b>${live ? ` <button type="button" class="danger" data-stop>Stop the attack</button>` : ""}</p>`}${demoCards(DEMO_CFG.scenarios || [], "data-demo-start", live)}`);
+  el.onclick = (e) => { const b = e.target.closest("[data-demo-start]"); if (b && !b.disabled) demoStart(b.dataset.demoStart); else if (e.target.closest("[data-stop]")) demoAbort(); };
 }
 async function demoStart(scenario) {
   const label = demoName(scenario);
   if (!(await confirmDialog({
-    title: `Launch attack: ${label}?`,
-    body: `<p>This sends real attack traffic from ATK01 at this lab's own WAF, with fresh benign background traffic alongside it. It is captured as dataset purpose <code>demo</code> and is <b>never</b> counted as scorecard evidence.</p>`,
-    confirmLabel: "Start", danger: true,
+    title: `Launch ${label}?`,
+    body: `<p>Real attack traffic goes from the lab's attacker machine to the lab's own website, while normal users keep browsing. Nothing leaves the lab. You can stop it at any time.</p>`,
+    confirmLabel: "Launch", danger: true,
   }))) return;
-  await act(`/api/demo/start/${encodeURIComponent(scenario)}`, {}, (r) => `Demo: ${DEMO_LABEL[r.state] || r.state}`);
+  if (await act(`/api/demo/start/${encodeURIComponent(scenario)}`, {}, () => `${label} is starting`)) showTab("live");
   renderDemo();
 }
 async function demoAbort() {
-  if (!(await confirmDialog({ title: "Abort the running demo?", body: "<p>Stops the attack tool and the scenario run.</p>", confirmLabel: "Abort", danger: true }))) return;
-  await act("/api/demo/abort", {}, (r) => `Demo: ${DEMO_LABEL[r.state] || r.state}`);
+  if (!(await confirmDialog({ title: "Stop the attack?", body: "<p>The attack tool is stopped and the attacker machine is restarted.</p>", confirmLabel: "Stop it", danger: true }))) return;
+  await act("/api/demo/abort", {}, () => "The attack is being stopped");
   renderDemo();
 }
 
@@ -776,6 +770,7 @@ async function slow(force) {
   if (liveShowing() && !force) { renderStatus(); return; }
   renderStatus(); renderDetections(); renderConfig(); renderControls(); renderFirewall(); renderPolicies(); renderLearning(); renderResults(); renderSessions(); renderIdsOnly(); renderNetwork(); renderAuthCtl(); renderExperiments(); renderAudit(); renderDemo(); if (selected) renderBaseline(); }
 
+setGate(TOKEN ? "connecting" : "signin");
 loadRole().then(() => { refresh(); slow(); });
 setInterval(refresh, 2000);
 setInterval(slow, 6000);

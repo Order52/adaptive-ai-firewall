@@ -1,24 +1,34 @@
 "use strict";
 // One place for the words an operator reads. The controller's identifiers stay as they are in the
 // API, the audit log and the tooltips; anything without a name here is shown unchanged, never hidden.
-const KIND_WORDS = { watch: "Watch", rate_limit: "Rate limit", login_control: "Login limit", source_block: "Firewall block", waf_deny: "WAF block", http_contract: "Route rule", geo_block: "Country block" };
-const STATE_WORDS = { proposed: "proposed", validated: "passed the safety check", rejected: "refused by the safety check", pending_approval: "waiting for approval", applying: "being applied", applied_unverified: "applied, not yet verified", enforced: "in force", failed: "failed", unknown: "state unknown", expiring: "being removed", expired: "expired", rollback_pending: "being removed", rolled_back: "removed early", superseded: "replaced" };
+const KIND_WORDS = { watch: "Watch", rate_limit: "Slow down", login_control: "Limit logins", source_block: "Block from network", waf_deny: "Block from website", http_contract: "Page rule", geo_block: "Block country" };
+const STATE_WORDS = { proposed: "proposed", validated: "passed the safety check", rejected: "refused by the safety check", pending_approval: "waiting for approval", applying: "being applied", applied_unverified: "applied, not yet verified", enforced: "in force", failed: "failed", unknown: "state unknown", expiring: "being removed", expired: "ended", rollback_pending: "being removed", rolled_back: "removed early", superseded: "replaced" };
+const MODE_WORDS = { monitor: ["Monitor", "The AI watches and records. It changes nothing on its own."], assisted: ["Assisted", "The AI proposes a restriction and waits for your approval."], auto: ["Auto", "The AI slows down or blocks attackers itself, for a few minutes at a time."] };
+const ROLE_WORDS = { viewer: "Viewer", operator: "Operator", admin: "Administrator" };
+const SENSOR_WORDS = { app: "Website", waf: "Web firewall", ids: "Network sensor" };
 const plain = (s) => String(s ?? "").replaceAll("_", " ");
+const sentence = (s) => String(s ?? "").charAt(0).toUpperCase() + String(s ?? "").slice(1);
 const kindWord = (k) => KIND_WORDS[k] || plain(k);
 const stateWord = (s) => STATE_WORDS[s] || plain(s);
 
 // Who decided. An AI agent working through MCP is neither this AI nor a person.
-const ORIGIN_WORDS = { ai: "AI", operator: "Operator", mcp: "AI agent (MCP)" };
+const ORIGIN_WORDS = { ai: "AI", operator: "Operator", mcp: "AI assistant" };
 const originWord = (o) => ORIGIN_WORDS[o] || plain(o);
-const decidedBy = (o) => (o === "ai" ? "decided by the AI" : o === "mcp" ? "set through an AI agent (MCP)" : o === "operator" ? "set by an operator" : `set by ${plain(o)}`);
+// Share of checks a trained model found unusual for users it had never seen (RESULTS.md section 3c,
+// 16 new users). The figure stored with a model comes from the traffic its limit was set on.
+const NEW_USER_ALARMS = { "robust_stats 2": 0.3687, "isolation_forest 2": 0.8434 };
+const AUTO_WARNING = "It can be wrong about real people: it finds many checks unusual when it has never seen the user before. A block always needs two independent kinds of evidence.";
+const decidedBy = (o) => (o === "ai" ? "decided by the AI" : o === "mcp" ? "set by an AI assistant (MCP)" : o === "operator" ? "set by an operator" : `set by ${plain(o)}`);
 
 // What the controller checked on the device after applying a restriction. Returns plain sentences (unescaped).
 function verificationFacts(v, kind) {
   const out = [], byWaf = ["rate_limit", "login_control", "waf_deny", "http_contract"].includes(kind);
   for (const [k, x] of Object.entries(v || {})) {
-    if (k === "readback") out.push(x === true ? "rule read back from the device" : "rule NOT found on the device");
-    else if (k === "traffic" && byWaf && x === "blocked") out.push("WAF self-test passed"); // the helper tests the rule itself
-    else if (k === "traffic") out.push({ blocked: "test traffic was blocked", "NOT blocked": "test traffic was NOT blocked", unverified: "traffic not tested", waf_helper_selftest: "WAF self-test passed", "n/a": "no effect on traffic" }[x] || `traffic: ${x}`);
+    if (k === "readback") out.push(x === true ? "the rule is on the device" : "the rule is NOT on the device");
+    else if (k === "traffic" && byWaf && x === "blocked") out.push("the web firewall's own test passed"); // the helper tests the rule itself
+    else if (k === "traffic") out.push({ blocked: "test traffic was blocked", "NOT blocked": "test traffic was NOT blocked", unverified: "traffic not tested", waf_helper_selftest: "the web firewall's own test passed", "n/a": "traffic is not touched", "blocked (outbound egress probe)": "test traffic was blocked", "read-back only": "traffic not tested" }[x] || `traffic: ${x}`);
+    else if (k === "traffic_inbound" && /^n\/a/.test(x)) out.push("incoming traffic not tested, because no foreign traffic reaches this lab");
+    else if (k === "traffic_outbound") out.push(`outgoing test: ${x}`);
     else if (k === "states_killed" && Number(x) < 0) out.push("open connections could NOT be cut");
     else if (k === "states_killed") out.push(`${x} open connection${Number(x) === 1 ? "" : "s"} cut`);
     else if (k === "probed_sources") out.push(Number(x) ? `tested from ${x} address${Number(x) === 1 ? "" : "es"}` : "no address could be tested");
@@ -29,7 +39,8 @@ function verificationFacts(v, kind) {
   return out;
 }
 
-const CATEGORY_WORDS = { waf: "web attack rules", auth: "failed logins", ids: "intrusion sensor", behavior_ml: "unusual behaviour", behavior_stat: "unusual behaviour", history: "restricted before", network_novelty: "unfamiliar network behaviour" };
+const CATEGORY_WORDS = { waf: "web attack patterns", auth: "failed logins", ids: "intrusion sensor", behavior_ml: "unusual behaviour", behavior_stat: "unusual behaviour", history: "restricted before", network_novelty: "unfamiliar network behaviour" };
+const CATEGORY_TITLES = { waf: "The web firewall recognised attack patterns", auth: "Logins kept failing", ids: "The network sensor raised an alert", behavior_ml: "It behaved unlike normal users (machine learning)", behavior_stat: "It behaved unlike normal users (statistics)", history: "It was restricted or high-risk before", network_novelty: "Its network traffic was unfamiliar", session: "Its visit was unlike any user's" };
 const categoryWords = (cs) => [...new Set((cs || []).map((c) => CATEGORY_WORDS[c] || plain(c)))].join(", ");
 const EVIDENCE_WORDS = { suricata_alert: "intrusion sensor alert", prior_activity: "restricted or high-risk before" };
 const evidenceWord = (c) => EVIDENCE_WORDS[c] || plain(c);
@@ -56,3 +67,24 @@ const CHECK_WORDS = {
 const WARNING_SIGNS = { auth_fail_frac: "failed logins", client_err_frac: "refused requests", server_err_frac: "server errors", req_rate: "request rate", login_rate: "login rate", distinct_usernames: "different usernames", unknown_route_frac: "unknown pages", novel_method_frac: "unusual methods", write_frac: "changes", route_count: "pages visited", route_entropy: "spread of pages", req_bytes_p95: "request size", interarrival_cv: "timing" };
 const SIGNAL_WORDS = { new_endpoint: "new page", feature_shift: "different pattern", app_version_change: "new app version", fp_rate_rise: "more reported false alarms" };
 const ATTACK_WORDS = { sql_injection: "SQL injection", xss: "Cross-site scripting", path_traversal: "File theft (path traversal)", command_injection: "Command injection", content_discovery: "Hidden-page search", credential_bruteforce: "Password guessing", credential_spraying: "Password spraying", credential_bruteforce_distributed: "Password guessing from many addresses", scraping: "Scraping" };
+// What a decision applies to, in one short text.
+function targetWord(t) {
+  if (!t) return "–";
+  if (t.source_ip || t.route) return t.source_ip || t.route;
+  let name = t.country_code;
+  try { name = new Intl.DisplayNames(["en"], { type: "region" }).of(t.country_code); } catch (_) { /* keep the code */ }
+  return `${name}, ${{ inbound: "incoming", outbound: "outgoing", both: "both ways" }[t.direction] || t.direction}${t.simulated ? " (SIMULATED)" : ""}`;
+}
+const targetCell = (t) => (t && t.source_ip ? `<span class="mono">${esc(t.source_ip)}</span>` : esc(targetWord(t)));
+// The activity log in words; the exact action name stays in the row's tooltip.
+const ACTOR_WORDS = { controller: "Controller", expiry: "Timer", reconciler: "Controller", admin: "Administrator", operator: "Operator", mcp: "AI assistant", auto: "AI", validator: "Safety check" };
+function auditWords(r) {
+  const d = r.detail || {}, step = /^policy\.\w+->(\w+)$/.exec(r.action), on = d.target ? ` on ${targetWord(d.target)}` : "";
+  if (step) return `${kindWord(d.kind || "decision")}${on}: ${stateWord(step[1])}`;
+  if (r.action === "policy.submitted") return `${kindWord(d.kind || "decision")}${on}: requested, ${stateWord(d.state)}`;
+  if (r.action === "policy.rollback requested") return `${kindWord(d.kind || "decision")}${on}: asked to end`;
+  if (r.action === "mode.set") return `Mode changed to ${r.subject}`;
+  if (r.action === "access.waf") return `Website access test from ${r.subject}: ${d.blocked ? "blocked" : "reached"}`;
+  if (r.action.startsWith("access.")) return `Connection test to ${r.subject}: ${d.connected ? "connected" : "no connection"}`;
+  return sentence(`${plain(r.action).replaceAll(".", " ")}${r.subject ? ` (${r.subject})` : ""}`);
+}

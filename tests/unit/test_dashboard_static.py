@@ -105,7 +105,7 @@ def test_mode_control_only_uses_post_api_mode_and_never_forces_auto_silently():
     called = set(re.findall(r"api\(\s*[`\"](/api/[a-z/_]+)", js))
     assert called <= {"/api/mode", "/api/health", "/api/overview"}, called
     # switching to auto always asks first, and the page asks to go back to monitor after a run
-    assert 'm === "auto"' in js and "confirmDialog" in js and "Switch back to monitor" in js
+    assert 'm === "auto"' in js and "confirmDialog" in js and "Switch back to Monitor" in js
     # the page never changes the default: nothing here sets a mode on load
     assert "setMode(" not in js.split("function modeWatch")[0].split("async function setMode")[0]
 
@@ -151,7 +151,7 @@ def test_plain_words_do_not_overclaim():
     js = _read("live.js")
     # below the watch line a source is described as normal, never by its evidence categories
     narrate = js[js.index("function narrate") : js.index("function renderStory")]
-    assert narrate.index("view.score < watch") < narrate.index("is ${why}. Risk")
+    assert narrate.index("view.score < watch") < narrate.index("is ${why}")
     assert "looks normal" in narrate
     # "unaffected" only when every user request was served and no user address is restricted
     assert 'usersHeld ? "a user address is restricted" : okUsers === users.length ?' in js
@@ -283,5 +283,5 @@ def test_a_long_block_stays_listed_after_120_newer_policies():
 
 def test_dropped_connection_count_uses_drops_only():
     # pf_other counts passes, outbound and IPv6 lines: it is not a number of blocks
-    line = next(x for x in _read("app.js").splitlines() if '"Blocked at the firewall"' in x)
+    line = next(x for x in _read("app.js").splitlines() if '"Dropped by the firewall"' in x)
     assert "pf_block_client" in line and "pf_block_protected" in line and "pf_other" not in line

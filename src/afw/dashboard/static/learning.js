@@ -7,7 +7,7 @@ const big = (n) => Number(n ?? 0).toLocaleString("en-US");
 const tile = (k, v, n) => `<div class="kpi"><span class="k">${esc(k)}</span><span class="v">${esc(v)}</span><span class="n">${esc(n)}</span></div>`;
 const share = (x, d = 1) => (x === null || x === undefined ? "–" : `${fmt(100 * x, d)}%`);
 const failedChecks = (e) => (e ? e.checks.filter((c) => !c.passed) : []);
-const loadFailed = (id, e) => setHtml($(id), `<div class="empty">Could not be loaded: ${esc(e.message)}</div>`);
+const loadFailed = (id, e) => setHtml($(id), `<div class="empty">This part could not be loaded. ${esc(cleanError(e))}</div>`);
 
 async function renderLearning() {
   const ids = ["#decides", "#models", "#adaptation", "#shadow", "#challenger"];
@@ -28,12 +28,13 @@ function decidesHtml(o, models, shadow, gate) {
   const active = models.filter((m) => m.status === "active"), m = o.strategy === "static" ? null : active.find((x) => x.detector === (o.strategy === "ml" ? "isolation_forest" : "robust_stats"));
   const st = shadow.status, last = gate.evaluations[0], failed = failedChecks(last);
   const promoted = gate.history.some((h) => h.status === "passed");
-  const trial = gate.probation, tested = !last ? "not tested yet" : !last.passed ? `last test failed ${failed.length} of ${last.checks.length} checks` : waiting(last, gate) ? "last test passed; an administrator decides" : "last test passed";
+  const unseen = m ? NEW_USER_ALARMS[`${m.detector} ${m.profile_version}`] : undefined;
+  const trial = gate.probation, tested = !last ? "not tested yet" : !last.passed ? `the last candidate failed ${failed.length} of ${last.checks.length} questions` : waiting(last, gate) ? "the last candidate passed; an administrator decides" : "the last candidate passed";
   return `<div class="kpis">
-    ${tile("Deciding now", STRATEGY_WORDS[o.strategy] || plain(o.strategy), m ? `profile v${m.profile_version}, together with the WAF, login and intrusion evidence` : o.strategy === "static" ? "no model: the WAF, login and intrusion evidence only" : "no trained model is loaded")}
-    ${tile("False alarms in validation", m ? share(m.validation_metrics.fpr) : "–", m ? `of ${m.validation_metrics.n_benign} windows of ordinary traffic` : "nothing to measure")}
-    ${tile("Learning in the background", st && st.challenger ? `${big(st.challenger.n_learned)} windows` : "off", "it never restricts anyone")}
-    ${tile("New model promoted", trial ? "on trial" : promoted ? "yes" : "none", trial ? "it goes back by itself if it misbehaves" : tested)}</div>`;
+    ${tile("Deciding now", STRATEGY_WORDS[o.strategy] || plain(o.strategy), m ? `version ${m.profile_version}, together with the web firewall, logins and network sensor` : o.strategy === "static" ? "no model: only the web firewall, logins and network sensor" : "no trained model is loaded")}
+    ${unseen === undefined ? tile("False alarms, familiar traffic", m ? share(m.validation_metrics.fpr) : "–", m ? "the traffic its limit was set on" : "nothing to measure") : tile("False alarms on new users", share(unseen), `of checks on 16 users it had never seen; ${share(m.validation_metrics.fpr)} on familiar traffic`)}
+    ${tile("Learning in the background", st && st.challenger ? `${big(st.challenger.n_learned)} checks` : "off", "it never restricts anyone")}
+    ${tile("Replaced by a new model", trial ? "on trial" : promoted ? "yes" : "not yet", trial ? "it goes back by itself if it misbehaves" : tested)}</div>`;
 }
 
 function modelsHtml(ms, ps) {
@@ -44,11 +45,11 @@ function modelsHtml(ms, ps) {
     const cells = detectors.map((d) => { const m = ms.find((x) => x.detector === d && x.profile_version === p.version); return `<td class="num">${m ? share(m.validation_metrics.fpr) : "–"}</td>`; }).join("");
     return `<tr><td><b>v${esc(p.version)}</b></td><td>${badge(c, w)}</td><td class="num">${big(p.provenance.n_windows)}</td><td class="num">${esc(p.provenance.n_sources)}</td>${cells}</tr>`;
   }).join("");
-  if (!rows) return `<div class="empty">No profile has been trained.</div>`;
+  if (!rows) return `<div class="empty">No model has been trained yet.</div>`;
   const cost = ms.slice(0, 12).map((m) => `<tr><td>${esc(DETECTOR_WORDS[m.detector] || plain(m.detector))}</td><td>v${esc(m.profile_version)}</td><td>${esc(m.status)}</td><td class="num">${fmt(m.validation_metrics.mean_latency_us / 1000, 2)} ms</td><td class="num">${m.validation_metrics.model_bytes ? `${fmt(m.validation_metrics.model_bytes / 1024, 0)} KiB` : "–"}</td></tr>`).join("");
-  return `<div class="table-wrap"><table><thead><tr><th>Profile</th><th>State</th><th class="num">Trained on windows</th><th class="num">From users</th>${detectors.map((d) => `<th class="num">${esc(DETECTOR_WORDS[d])} false alarms</th>`).join("")}</tr></thead><tbody>${rows}</tbody></table></div>
-    <p class="sub after">A low figure here is only the first step. “Not qualified” means the profile did not pass the later tests on unseen users, so it is kept for the record and decides nothing.</p>
-    <details class="more"><summary>Speed and size of each model</summary><div class="table-wrap"><table><thead><tr><th>Model</th><th>Profile</th><th>State</th><th class="num">Time per decision</th><th class="num">Size</th></tr></thead><tbody>${cost}</tbody></table></div></details>`;
+  return `<div class="table-wrap"><table><thead><tr><th>Version</th><th>State</th><th class="num">Trained on checks</th><th class="num">From users</th>${detectors.map((d) => `<th class="num">${esc(DETECTOR_WORDS[d])} false alarms</th>`).join("")}</tr></thead><tbody>${rows}</tbody></table></div>
+    <p class="sub after">A low figure is only the first step. “Not qualified” means it failed the later tests on users it had never seen, so it is kept for the record and decides nothing.</p>
+    <details class="more"><summary>Speed and size of each model</summary><div class="table-wrap"><table><thead><tr><th>Model</th><th>Version</th><th>State</th><th class="num">Time per decision</th><th class="num">Size</th></tr></thead><tbody>${cost}</tbody></table></div></details>`;
 }
 
 // The same finding repeated every ten minutes is one finding, seen several times.
@@ -66,35 +67,38 @@ function adaptationHtml(a) {
   const rows = groupDrift(a.drift_reports).slice(0, 5).map((g) => {
     const d = g.d, what = d.signals.map((s) => SIGNAL_WORDS[s] || plain(s)).join(", "), more = shifted(d).map((k) => WARNING_SIGNS[k] || plain(k)).join(", ");
     const many = pages(d.details.new_endpoints), few = pages(d.details.concentrated_new_routes);
-    const by = !g.sources ? "not known" : d.assessment === "population" ? "many users" : d.assessment === "concentrated" ? "a few sources" : esc(plain(d.assessment));
-    return `<tr><td>${esc(what)}${more ? `<br><span class="sub">${esc(more)}</span>` : ""}</td><td><span class="mono">${esc(many || (few ? "" : "–"))}</span>${few ? `${many ? "<br>" : ""}<span class="sub">only a few sources:</span> <span class="mono">${esc(few)}</span>` : ""}</td><td>${by}</td><td class="num">${g.sources ? esc(g.sources) : "–"}</td><td class="num">${esc(g.n)}</td><td>${tShort(g.last)}</td></tr>`;
+    const by = !g.sources ? "not known" : d.assessment === "population" ? "many users" : d.assessment === "concentrated" ? "a few addresses" : esc(plain(d.assessment));
+    return `<tr><td>${esc(what)}${more ? `<br><span class="sub">${esc(more)}</span>` : ""}</td><td><span class="mono">${esc(many || (few ? "" : "–"))}</span>${few ? `${many ? "<br>" : ""}<span class="sub">only a few addresses:</span> <span class="mono">${esc(few)}</span>` : ""}</td><td>${by}</td><td class="num">${g.sources ? esc(g.sources) : "–"}</td><td class="num">${esc(g.n)}</td><td>${tShort(g.last)}</td></tr>`;
   }).join("");
   const none = !mon ? "No trusted profile is loaded, so nothing is compared." : mon.accepted_windows > 0 ? "No change found in the traffic compared so far." : "Nothing has been compared yet.";
-  return `${rows ? `<div class="table-wrap"><table><thead><tr><th>What changed</th><th>Pages</th><th>Caused by</th><th class="num">Sources</th><th class="num">Times seen</th><th>Last seen</th></tr></thead><tbody>${rows}</tbody></table></div>` : `<div class="empty">${none}</div>`}
-    ${mon ? `<p class="sub after">Since the controller started: ${esc(mon.accepted_windows)} windows compared, ${esc(Object.values(mon.rejected || {}).reduce((s, n) => s + n, 0))} left out because their source was not trusted.</p>` : rows ? `<p class="sub after">${none}</p>` : ""}`;
+  return `${rows ? `<div class="table-wrap"><table><thead><tr><th>What changed</th><th>Pages</th><th>Caused by</th><th class="num">Addresses</th><th class="num">Times</th><th>Last seen</th></tr></thead><tbody>${rows}</tbody></table></div>` : `<div class="empty">${none}</div>`}
+    ${mon ? `<p class="sub after">Since the controller started: ${esc(mon.accepted_windows)} checks compared, ${esc(Object.values(mon.rejected || {}).reduce((s, n) => s + n, 0))} left out because the address was not trusted.</p>` : rows ? `<p class="sub after">${none}</p>` : ""}`;
 }
 
 function shadowHtml(sh) {
   const st = sh.status, ag = sh.agreement;
   if (!st) return `<div class="empty">Background learning is switched off.</div>`;
-  const parts = ag ? [["both normal", ag.both_normal, "a"], ["only the current model raises an alarm", ag.champion_only_anomalous, "b"], ["only the learning model raises an alarm", ag.challenger_only_anomalous, "c"], ["both raise an alarm", ag.both_anomalous, "d"]] : [];
+  const parts = ag ? [["both normal", ag.both_normal, "a"], ["only the original raises an alarm", ag.champion_only_anomalous, "b"], ["only the learning copy raises an alarm", ag.challenger_only_anomalous, "c"], ["both raise an alarm", ag.both_anomalous, "d"]] : [];
   const total = parts.reduce((s, p) => s + p[1], 0);
   const split = total ? `<div class="split" aria-hidden="true">${parts.filter((p) => p[1]).map(([, n, c]) => `<i class="s-${c}" style="flex-grow:${Number(n)}"></i>`).join("")}</div>
-    <ul class="split-key">${parts.map(([w, n, c]) => `<li><i class="s-${c}"></i><b>${esc(n)}</b> ${esc(w)}</li>`).join("")}</ul>` : `<div class="empty">No window has been judged by both models yet.</div>`;
+    <ul class="split-key">${parts.map(([w, n, c]) => `<li><i class="s-${c}"></i><b>${esc(n)}</b> ${esc(w)}</li>`).join("")}</ul>` : `<div class="empty">Nothing has been judged by both yet.</div>`;
   const learned = sh.recent_learned.slice(0, 6).map((w) => `<tr><td>${tShort(w.learned_at)}</td><td class="mono">${esc(w.source_ip)}</td><td class="num">${fmt(w.champion_score, 2)}</td><td class="mono">${esc(w.fingerprint.slice(0, 12))}</td></tr>`).join("");
   const ck = st.last_checkpoint;
-  return `<p class="lead">Last ${total || "–"} windows judged by both half-space-trees models</p>${split}
-    <p class="sub after">Neither of these two models decides anything today. The comparison uses the current model's alarm line.</p>
-    <dl class="kv"><dt>Learned so far</dt><dd>${big((st.challenger || {}).n_learned)} windows</dd><dt>Last saved</dt><dd>${ck ? `${tShort(ck.created_at)} (number ${esc(ck.seq)})` : "not yet"}</dd><dt>Held back for checking</dt><dd>${esc(st.quarantine)}</dd><dt>Not learned from</dt><dd>${esc(Object.entries(st.excluded || {}).map(([k, n]) => `${n} ${plain(k)}`).join(", ") || "none since the controller started")}</dd></dl>
-    ${learned ? `<details class="more"><summary>The last windows it learned from</summary><div class="table-wrap"><table><thead><tr><th>Learned</th><th>Source</th><th class="num">Score</th><th>Fingerprint</th></tr></thead><tbody>${learned}</tbody></table></div></details>` : ""}`;
+  return `<p class="lead">How the original and the learning copy judged the last ${total || "–"} checks</p>${split}
+    <p class="sub after">Neither of the two decides anything today.</p>
+    <details class="more"><summary>Technical details</summary><dl class="kv"><dt>Kind of model</dt><dd>Half-space trees, both compared at the original's alarm line</dd><dt>Learned so far</dt><dd>${big((st.challenger || {}).n_learned)} checks</dd><dt>Last saved</dt><dd>${ck ? `${tShort(ck.created_at)} (number ${esc(ck.seq)})` : "not yet"}</dd><dt>Held back for checking</dt><dd>${esc(st.quarantine)}</dd><dt>Not learned from</dt><dd>${esc(Object.entries(st.excluded || {}).map(([k, n]) => `${n} ${plain(k)}`).join(", ") || "none since the controller started")}</dd></dl>
+    ${learned ? `<h3>The last checks it learned from</h3><div class="table-wrap"><table><thead><tr><th>Learned</th><th>Address</th><th class="num">Score</th><th>Fingerprint</th></tr></thead><tbody>${learned}</tbody></table></div>` : ""}</details>`;
 }
 
 function gateHtml(c) {
   const evs = c.evaluations.slice(0, 4), last = evs[0], p = c.probation;
-  const probation = p ? `<p class="lead">On trial: ${esc(p.model_id)} until ${tShort(p.until)} · ${esc(p.anomalous)} of ${esc(p.windows)} windows raised an alarm</p>` : "";
+  const probation = p ? `<p class="lead">On trial: ${esc(p.model_id)} until ${tShort(p.until)} · ${esc(p.anomalous)} of ${esc(p.windows)} checks raised an alarm</p>` : "";
   if (!last) return `${probation}<div class="empty">No model has been tested for promotion yet.</div>`;
   const names = [...new Set(evs.flatMap((e) => e.checks.map((x) => x.name)))];
   const cell = (e, n) => { const x = e.checks.find((y) => y.name === n); return x ? `<td>${mark(x.passed)}</td>` : `<td class="muted">not asked</td>`; };
+  const table = (es) => `<div class="table-wrap"><table class="gate"><thead><tr><th>Question</th>${es.map((e) => `<th>${tShort(e.evaluated_at)}</th>`).join("")}</tr></thead><tbody>
+      ${names.map((n) => `<tr><th scope="row">${esc(CHECK_WORDS[n] || plain(n))}</th>${es.map((e) => cell(e, n)).join("")}</tr>`).join("")}
+      <tr><th scope="row">Checks it had learned from</th>${es.map((e) => `<td>${big(e.n_learned)}</td>`).join("")}</tr></tbody></table></div>`;
   const failed = failedChecks(last);
   // "Not measured" and "measured and worse" are different answers, and only the second one is a No.
   const why = failed.map((x) => {
@@ -105,11 +109,9 @@ function gateHtml(c) {
   const raw = evs.map((e) => `<h3>${tShort(e.evaluated_at)}</h3>${checks(e.checks)}`).join("");
   const hist = c.history.map((h) => `<li>${esc(h.model_id)}: ${esc(plain(h.status))}${h.reason ? ` (${esc(h.reason)})` : ""}</li>`).join("");
   return `${probation}${last.passed ? `<p class="lead">${waiting(last, c) ? "The last test passed. The model waits for an administrator." : "The last test passed, and an administrator promoted the model."}</p>` : `<p class="lead">Refused. The current model stays.</p><ul class="why">${why}</ul>`}
-    <div class="table-wrap"><table class="gate"><thead><tr><th>Question</th>${evs.map((e, i) => `<th>${i ? "" : "Latest · "}${tShort(e.evaluated_at)}</th>`).join("")}</tr></thead><tbody>
-      ${names.map((n) => `<tr><th scope="row">${esc(CHECK_WORDS[n] || plain(n))}</th>${evs.map((e) => cell(e, n)).join("")}</tr>`).join("")}
-      <tr><th scope="row">Windows learned at the time</th>${evs.map((e) => `<td>${big(e.n_learned)}</td>`).join("")}</tr></tbody></table></div>
-    ${hist ? `<h3>Promotions</h3><ul class="why">${hist}</ul>` : ""}
-    <details class="more"><summary>Measured values and limits</summary>${raw}</details>`;
+    ${table([last])}
+    ${hist ? `<h3>Models that took over</h3><ul class="why">${hist}</ul>` : ""}
+    <details class="more"><summary>${evs.length > 1 ? "Earlier tests and measured values" : "Measured values"}</summary>${evs.length > 1 ? table(evs) : ""}${raw}</details>`;
 }
 
 async function renderExperiments() {
@@ -134,10 +136,11 @@ async function renderResults() {
   const secs = (x) => (x === null ? "–" : `${fmt(x, 0)} s`);
   const rows = r.attacks.map((a) => `<tr><td>${esc(ATTACK_WORDS[a.type] || plain(a.type))}</td><td class="num">${esc(a.sources)}</td><td>${a.judged ? mark(a.recognised === a.judged, "Yes", "No") : `<span class="muted">too few requests to judge</span>`}</td><td class="num">${secs(a.median_seconds)}</td><td>${a.alone_judged ? (a.alone_recognised === a.alone_judged ? `yes, ${secs(a.alone_median_seconds)}` : "no") : `<span class="muted">cannot be judged</span>`}</td></tr>`).join("");
   $("#results").innerHTML = `<div class="kpis">
-      ${tile("Ordinary users flagged", `${r.users.flagged} of ${r.users.total}`, `the true rate is at most ${share(r.users.upper_bound_95)} (95% interval)`)}
-      ${tile("Attackers recognised", `${r.attackers.recognised} of ${r.attackers.judged}`, `of the sources that send enough to judge; ${r.attackers.sources - r.attackers.judged} more send too little`)}
-      ${tile("Typical time to recognise", secs(r.attackers.median_seconds), "after the attack starts")}</div>
-    <div class="table-wrap"><table><thead><tr><th>Attack</th><th class="num">Sources</th><th>Recognised</th><th class="num">After</th><th>Without the WAF's help</th></tr></thead><tbody>${rows}</tbody></table></div>
-    <p class="sub after">${big(r.requests)} requests by the users on ${esc(r.date)}, scored once against a target fixed beforehand. The users were scripted, not real people. Whether this model may restrict anyone is shown under “Sessions unlike any user's”. Source: <code>${esc(r.evidence)}</code></p>`;
+      ${tile("Users wrongly flagged", `${r.users.flagged} of ${r.users.total}`, `so the real rate is very likely below ${share(r.users.upper_bound_95)}`)}
+      ${tile("Attackers recognised", `${r.attackers.recognised} of ${r.attackers.judged}`, `${r.attackers.sources - r.attackers.judged} more sent too little to judge`)}
+      ${tile("Time to recognise", secs(r.attackers.median_seconds), "typically, after the attack starts")}</div>
+    <div class="table-wrap"><table><thead><tr><th>Attack</th><th class="num">Attackers</th><th>Recognised</th><th class="num">After</th><th>Without the web firewall's help</th></tr></thead><tbody>${rows}</tbody></table></div>
+    <p class="sub after">The users were scripts, not real people. The model tested here is the one under “Visits unlike any user's”. It only observes today unless that section says otherwise.</p>
+    <details class="more"><summary>How it was measured</summary><p>${big(r.requests)} requests by the users on ${esc(r.date)}, scored once against a target that was fixed beforehand. The bound on false flags is a 95% interval. Full record: <code>${esc(r.evidence)}</code></p></details>`;
   resultsDrawn = true;
 }
