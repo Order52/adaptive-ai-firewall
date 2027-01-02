@@ -15,7 +15,7 @@ afw lab deploy            # idempotent Ansible (re-run is changed=0 when in sync
 ```
 
 Dashboard: `ssh -N -L 18080:10.77.50.10:8080 gns3@<host>` → `https://localhost:18080/`,
-click **API token**, paste `~/.config/afw/api/dashboard.token`. From a named computer on Tailscale no
+paste the content of `~/.config/afw/api/dashboard.token` and select **Sign in**. From a named computer on Tailscale no
 tunnel is needed: `REMOTE_ACCESS.md`.
 
 ## AI / profiles / models

@@ -18,8 +18,8 @@ curl -s --cacert ~/.config/afw/pki/lab-ca.pem -H "Authorization: Bearer $(cat ~/
 ```
 
 Dashboard, from the presenting laptop: use the one command in `TEAM_HANDOFF.md` §11.1
-(`ssh -tt -L 18080:… gns3@100.103.204.8 …`), then open `https://localhost:18080/`, click
-**API token**, paste a **viewer** token and press Connect. The new **Firewall & enforcement
+(`ssh -tt -L 18080:… gns3@100.103.204.8 …`), then open `https://localhost:18080/` and
+sign in with a **viewer** token. The new **Firewall & enforcement
 (live)** panel under the key figures shows FW01 and WAF reachability, blocked sources, WAF
 denies and rate limits, country blocks, the mode and the latest decisions; the bar under the
 header jumps to each section.
@@ -86,7 +86,7 @@ The dashboard opens on **Live**, a console meant to be presented without leaving
   whether its window was learned, the promotion gate result).
 * **Launching an attack:** with an **admin** token the dock above the topology has one button per
   allow-listed scenario (SQL injection, port scan, SSH guessing, content discovery, password guessing). They call
-  the same `/api/demo/start/<id>` as the Demo tab, with the same confirmation, and every ADR-046
+  the same `/api/demo/start/<id>` as the Test attacks page, with the same confirmation, and every ADR-046
   safety property is unchanged (disabled by default, forced-command SSH, `Purpose.DEMO` never
   evidence). A viewer token sees the run state read-only.
 * **Replay last attack (R):** re-plays the controller's own **recorded** history of the richest

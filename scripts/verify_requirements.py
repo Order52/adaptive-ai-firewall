@@ -641,8 +641,8 @@ def browser_static(ui: UI) -> None:
     rec(
         "R5",
         "R5.5",
-        "USR01" in txt and ("access" in txt.lower() or "check" in txt.lower()),
-        "clicking USR01 opens its device panel with access checks",
+        "USR01" in txt and "reach" in txt.lower(),
+        "clicking USR01 opens its device panel with reachability tests",
         txt[:100].replace("\n", " "),
     )
     ui.shot("req-r5-device-panel-usr01")
