@@ -27,6 +27,9 @@ header jumps to each section.
 **Five minutes before:** start benign background traffic (step 2) so the charts are not flat.
 The lab is idle otherwise: no sources, no requests, risk 0.
 
+**After a controller restart or deployment, wait a minute.** Until the sensors have caught up the AI asks for approval
+instead of acting, by design. On 2027-01-02 an attack 25 s after a restart was acted on 5 s later than usual.
+
 Keep the mode **monitor** for the whole demo except step 6. The trusted profile v2 has
 too many false positives for enforce mode on new users (step 2, `RESULTS.md` §3a–3b).
 

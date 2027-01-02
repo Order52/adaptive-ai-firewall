@@ -702,6 +702,13 @@ def wait(fn: Any, timeout: float, every: float = 2.0) -> Any:
     return None
 
 
+def is_action(p: dict[str, Any]) -> bool:
+    """An AI decision that restricted somebody or still may. A watch never does, and neither does a
+    proposal that a newer decision replaced before it was applied: there is nothing to expire."""
+    applied = any(h["to_state"] == "enforced" for h in p["history"])
+    return p["intent"]["kind"] != "watch" and (applied or p["state"] != "superseded")
+
+
 def live_demo(c: httpx.Client, ui: UI | None) -> None:
     created: list[str] = []
     t_start = now()
@@ -786,8 +793,7 @@ def live_demo(c: httpx.Client, ui: UI | None) -> None:
             ]
 
         def acting() -> list[dict[str, Any]]:
-            # a WATCH is observation only (no traffic effect, 10 min); the bounds below are for actions
-            return [p for p in ai_pols() if p["intent"]["kind"] != "watch"]
+            return [p for p in ai_pols() if is_action(p)]
 
         first = wait(lambda: next((p for p in acting() if "enforced" in hist(p)), None), 120, 2)
         if not first:
